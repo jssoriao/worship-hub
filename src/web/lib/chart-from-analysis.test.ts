@@ -125,6 +125,15 @@ describe('chartFromAnalysis', () => {
     expect(chartFromAnalysis(a, { quickChords: true })).toContain('[D]aa bb [G]c[D]c dd [Bm]ee [A]ff')
   })
 
+  it('leaves out a short chord that is followed by no chord', () => {
+    // 120 bpm: the 0.3 s E before the first beat is quick, though the next chord is 2.7 s away
+    const a = song({
+      chords: [chord(0, 0.3, 'E'), { t: 0.3, end: 2.7, basic: 'N', simple: 'N', complex: 'N', bass: '' }, chord(2.7, 8, 'D')],
+      lines: [line(3, 'aa bb')],
+    })
+    expect(chartFromAnalysis(a)).not.toContain('[E]')
+    expect(chartFromAnalysis(a, { quickChords: true })).toContain('[E]')
+  })
   it('places a change inside a held word where it falls', () => {
     const lines: Line[] = [{ t: 0, end: 4, words: [{ w: 'Ohhhhhhh', t: 0, end: 4 }] }]
     const text = chartFromAnalysis(song({ chords: [chord(0, 2, 'D'), chord(2, 4, 'G')], lines }))
