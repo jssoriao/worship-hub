@@ -272,6 +272,7 @@ export default function ChartsPage() {
           onCancel={() => setEditing(false)}
           build={build}
           startBuilt={startBuilt}
+          fallbackKey={songMusic?.key}
         />
       )}
 
