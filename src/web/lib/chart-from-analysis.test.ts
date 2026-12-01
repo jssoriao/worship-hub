@@ -116,15 +116,24 @@ describe('chartFromAnalysis', () => {
   })
 
   it('leaves out quick chords unless asked, joining the chords around them', () => {
-    // 120 bpm: a beat is 0.5 s, so the 0.5 s G is quick and the 1 s Bm is not
+    // 120 bpm: a beat is 0.5 s, so the 0.25 s G is quick and the 1 s Bm is not
     const a = song({
-      chords: [chord(0, 2, 'D'), chord(2, 2.5, 'G'), chord(2.5, 4, 'D'), chord(4, 5, 'Bm'), chord(5, 8, 'A')],
+      chords: [chord(0, 2, 'D'), chord(2, 2.25, 'G'), chord(2.25, 4, 'D'), chord(4, 5, 'Bm'), chord(5, 8, 'A')],
       lines: [line(0, 'aa bb cc dd ee ff')],
     })
     expect(chartFromAnalysis(a)).toContain('[D]aa bb cc dd [Bm]ee [A]ff')
     expect(chartFromAnalysis(a, { quickChords: true })).toContain('[D]aa bb [G]c[D]c dd [Bm]ee [A]ff')
   })
 
+  it('keeps a one-beat passing chord', () => {
+    // 64 bpm: a beat is about 0.94 s; the D/F# lasts a little under that, as detected beats do
+    const a = song({
+      bpm: 64,
+      chords: [chord(0, 2.8, 'G'), chord(2.8, 3.73, 'D', { bass: 'F#' }), chord(3.73, 6, 'Em7')],
+      lines: [line(0, 'aa bb cc dd ee ff')],
+    })
+    expect(chartFromAnalysis(a)).toContain('[D/F#]')
+  })
   it('leaves out a short chord that is followed by no chord', () => {
     // 120 bpm: the 0.3 s E before the first beat is quick, though the next chord is 2.7 s away
     const a = song({

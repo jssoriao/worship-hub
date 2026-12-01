@@ -11,7 +11,7 @@
  * - A chord goes in front of the word sung when it changes (a long word is split where it changes).
  * - A line starts with the chord already playing only when it is not the last chord written (and in
  *   a section's first line), so a chord held across lines is written once.
- * - Quick chords (shorter than about a beat and a half) are left out unless asked for.
+ * - Quick chords (shorter than about three quarters of a beat) are left out unless asked for; a one-beat passing chord stays.
  * - Chords between sung lines become chord-only lines, a few per line.
  * - Every section gets a `{cue}` from where it starts, so the chart follows the stems.
  * - Chords are spelled for the key (G# becomes Ab in a song in Ab).
@@ -27,7 +27,7 @@ export interface BuildOptions {
   level?: ChordLevel
   /** lines with more words are split at their longest pause */
   maxWords?: number
-  /** keep chords shorter than about a beat and a half (passing chords); left out by default */
+  /** keep chords shorter than about three quarters of a beat (detector noise, mostly); left out by default */
   quickChords?: boolean
 }
 
@@ -35,8 +35,8 @@ export interface BuildOptions {
 const LEAD = 0.25
 /** chords per chord-only line */
 const PER_LINE = 4
-/** a chord lasting less than this many beats is a quick (passing) chord */
-const QUICK_BEATS = 1.5
+/** a chord lasting less than this many beats is a quick chord (a one-beat passing chord is not: detected beats are not exact) */
+const QUICK_BEATS = 0.75
 
 type Change = { t: number; name: string; end?: number }
 type Section = { t: number; label: string }
