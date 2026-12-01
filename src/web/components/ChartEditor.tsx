@@ -130,7 +130,7 @@ export default function ChartEditor({ initial, syncing, onSave, onCancel, build,
                 </option>
               ))}
             </NativeSelect>
-            <Hint text="Passing chords shorter than about a beat and a half">
+            <Hint text="Chords shorter than about three quarters of a beat">
               <label className="flex items-center gap-2 text-sm text-muted-foreground">
                 <input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} disabled={saving} className="size-4 accent-primary" />
                 Quick chords
