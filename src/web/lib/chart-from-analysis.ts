@@ -38,7 +38,7 @@ const PER_LINE = 4
 /** a chord lasting less than this many beats is a quick (passing) chord */
 const QUICK_BEATS = 1.5
 
-type Change = { t: number; name: string }
+type Change = { t: number; name: string; end?: number }
 type Section = { t: number; label: string }
 
 export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): string {
@@ -50,7 +50,9 @@ export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): str
   const spelled: Change[] = []
   for (const c of chordChanges(a, level)) {
     const name = spell(c.name)
-    if (spelled[spelled.length - 1]?.name !== name) spelled.push({ t: c.t, name })
+    const last = spelled[spelled.length - 1]
+    if (last?.name !== name) spelled.push({ t: c.t, name, end: c.end })
+    else last.end = c.end
   }
   const changes = opts.quickChords ? spelled : withoutQuick(spelled, (QUICK_BEATS * 60) / (a.bpm > 0 ? a.bpm : 100))
   const lines = a.lines
@@ -131,7 +133,8 @@ function withoutQuick(changes: Change[], min: number): Change[] {
   const out: Change[] = []
   changes.forEach((c, i) => {
     const next = changes[i + 1]
-    if (next && next.t - c.t < min) return
+    // quick when the next chord comes soon, or when it stops soon (a chord before the first beat, then no chord, say)
+    if ((next && next.t - c.t < min) || (c.end !== undefined && c.end > c.t && c.end - c.t < min)) return
     if (out[out.length - 1]?.name !== c.name) out.push(c)
   })
   return out
