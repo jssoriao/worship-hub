@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import ChartView from './ChartView'
 import type { ChordLevel } from '../lib/analysis'
 import { parseChart } from '../lib/chart'
+import { chordDisplay, loadView } from '../lib/chart-view'
 import { useNowPlaying } from '../lib/now-playing-context'
 import { Hint } from './Hint'
 
@@ -34,6 +35,8 @@ interface Props {
   build?: (level: ChordLevel, quickChords: boolean) => string
   /** open with a chart built from the analysis instead of `initial` (still to be saved) */
   startBuilt?: boolean
+  /** the song's key when the chart has no {key} */
+  fallbackKey?: string
 }
 
 const LEVELS: [ChordLevel, string][] = [
@@ -43,7 +46,7 @@ const LEVELS: [ChordLevel, string][] = [
 ]
 
 /** ChordPro text on one side, how it will look on the other. */
-export default function ChartEditor({ initial, syncing, onSave, onCancel, build, startBuilt }: Props) {
+export default function ChartEditor({ initial, syncing, onSave, onCancel, build, startBuilt, fallbackKey }: Props) {
   const { getTransport } = useNowPlaying()
   const [level, setLevel] = useState<ChordLevel>('simple')
   const [quick, setQuick] = useState(false)
@@ -55,6 +58,12 @@ export default function ChartEditor({ initial, syncing, onSave, onCancel, build,
   const [error, setError] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const chart = useMemo(() => parseChart(text), [text])
+  // the preview writes chords as numbers when the chart view is set to (the text itself stays chord names)
+  const [view] = useState(loadView)
+  const show = useMemo(
+    () => (view.numbers ? chordDisplay(chart.key || fallbackKey || '', { transpose: 0, capo: 0 }, view).show : undefined),
+    [view, chart.key, fallbackKey],
+  )
   const dirty = text !== initial
 
   const save = async () => {
@@ -176,7 +185,7 @@ export default function ChartEditor({ initial, syncing, onSave, onCancel, build,
           <div className="mt-1 md:max-h-[70dvh] md:overflow-y-auto">
             <h3 className="text-lg font-semibold">{chart.title}</h3>
             <p className="mb-3 text-sm text-muted-foreground">{[chart.artist, chart.key && `Key of ${chart.key}`].filter(Boolean).join(' · ')}</p>
-            <ChartView chart={chart} />
+            <ChartView chart={chart} show={show} />
           </div>
         </div>
       </div>

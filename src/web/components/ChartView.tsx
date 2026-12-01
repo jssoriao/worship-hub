@@ -8,10 +8,12 @@ interface Props {
   onJump?: (t: number) => void
   /** receives each section's element, so the page can scroll to the active one */
   sectionRef?: (index: number, el: HTMLElement | null) => void
+  /** how a chord is written (Nashville numbers, say); the chord as it is in the text when absent */
+  show?: (chord: string) => string
 }
 
 /** A chart as chords over lyrics, one box per section. */
-export default function ChartView({ chart, active = -1, onJump, sectionRef }: Props) {
+export default function ChartView({ chart, active = -1, onJump, sectionRef, show }: Props) {
   return (
     <div className="space-y-3">
       {chart.sections.map((section, i) => {
@@ -45,7 +47,7 @@ export default function ChartView({ chart, active = -1, onJump, sectionRef }: Pr
               <div key={j} className="flex flex-wrap leading-tight">
                 {line.map((seg, k) => (
                   <span key={k} className="inline-flex flex-col">
-                    <span className="min-h-[1.25em] whitespace-pre pr-2 text-sm font-semibold text-highlight">{seg.chord}</span>
+                    <span className="min-h-[1.25em] whitespace-pre pr-2 text-sm font-semibold text-highlight">{show ? show(seg.chord) : seg.chord}</span>
                     <span className="whitespace-pre pb-1 text-base">{seg.text === '' && seg.chord !== '' ? '\u00a0' : seg.text}</span>
                   </span>
                 ))}
