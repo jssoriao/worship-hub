@@ -9,6 +9,8 @@ const LANDING_MS = 2000
  * - Only `input` events move it. The browser's `change` after a release can carry the OLD position (the play bar
  *   re-renders before the seek has landed), which used to send a second seek back to where the drag started.
  * - After a release it keeps showing the target until the playhead is there, so the line does not jump back.
+ * - A finger (or pen) moves it to where it touches and then follows it, anywhere along the line: touch browsers
+ *   otherwise only move a slider by its small handle. `data-dragging` is set meanwhile (the handle grows, index.css).
  */
 export function useSeekDrag(position: number, onSeek: (seconds: number) => void) {
   const [drag, setDrag] = useState<number | null>(null)
@@ -17,6 +19,8 @@ export function useSeekDrag(position: number, onSeek: (seconds: number) => void)
   const dragging = useRef(false)
   const last = useRef(0)
   const moved = useRef(false)
+  // a finger drags: its own position counts, not the browser's idea of the slider's (which may lag or stick)
+  const finger = useRef(false)
   // arrived: drop the target during this render (React's pattern for state that follows a prop)
   if (landing !== null && Math.abs(position - landing) < 1) setLanding(null)
   useEffect(() => {
@@ -41,9 +45,17 @@ export function useSeekDrag(position: number, onSeek: (seconds: number) => void)
     }
   }
   const shown = drag ?? landing ?? position
+  // the slider's value under a finger at `x`
+  const valueAt = (el: HTMLInputElement, x: number) => {
+    const r = el.getBoundingClientRect()
+    const min = Number(el.min) || 0
+    const max = Number(el.max) || 0
+    const f = Math.min(1, Math.max(0, (x - r.left) / Math.max(1, r.width)))
+    return min + f * (max - min)
+  }
   const props = {
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
-      if (e.nativeEvent.type !== 'input') return
+      if (e.nativeEvent.type !== 'input' || (dragging.current && finger.current)) return
       const t = Number(e.target.value)
       last.current = t
       moved.current = true
@@ -55,15 +67,31 @@ export function useSeekDrag(position: number, onSeek: (seconds: number) => void)
       moved.current = false
       last.current = position
       setDrag(position)
+      finger.current = e.pointerType !== 'mouse'
+      if (finger.current) {
+        // a finger: the line goes to where it touched, so a tap anywhere seeks there
+        e.preventDefault()
+        const t = valueAt(e.currentTarget, e.clientX)
+        last.current = t
+        moved.current = true
+        setDrag(t)
+      }
       try {
         e.currentTarget.setPointerCapture(e.pointerId)
       } catch {
         /* not capturable: the release still arrives on the slider in most cases */
       }
     },
+    onPointerMove: (e: PointerEvent<HTMLInputElement>) => {
+      if (!dragging.current || !finger.current) return
+      const t = valueAt(e.currentTarget, e.clientX)
+      last.current = t
+      moved.current = true
+      setDrag(t)
+    },
     onPointerUp: release,
     onPointerCancel: release,
     onLostPointerCapture: release,
   }
-  return { shown, props }
+  return { shown, props: { ...props, 'data-dragging': drag !== null ? '' : undefined } }
 }
