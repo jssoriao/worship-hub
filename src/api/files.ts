@@ -5,7 +5,8 @@
  *   /songs/<id>/stems/manifest.json    -> { title, stems: [...] }
  *   /songs/<id>/stems/<group>/<file>   -> audio bytes (Range supported)
  *
- * The object lives at churches/<churchId>/songs/<songId>/<same path> (see keys.ts). The route has
+ * The object lives at churches/<churchId>/songs/<songId>/<same path>, or at library/<audioId>/stems/... for the
+ * shared stems of a song with an audio id (see keys.ts). The route has
  * checked the session and that the active church owns the song before anything here runs, which is
  * why a copy kept in the edge cache can be returned: nobody reaches this point without them.
  */

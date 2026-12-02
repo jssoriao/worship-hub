@@ -36,9 +36,10 @@ export async function songIdByTitle(db: Db, orgId: string, title: string): Promi
 
 /**
  * The song of `orgId` called `title`, created when it does not exist. Fields that are given are written
- * to an existing row too (publishing refreshes key, tempo and whether stems exist).
+ * to an existing row too (publishing refreshes key, tempo and whether stems exist). `audioId` goes on a new
+ * row only; an existing row keeps the audio it has.
  */
-export async function ensureSong(db: Db, orgId: string, title: string, fields: SongFields = {}, createdBy: string | null = null): Promise<{ id: string; created: boolean }> {
+export async function ensureSong(db: Db, orgId: string, title: string, fields: SongFields = {}, createdBy: string | null = null, audioId: string | null = null): Promise<{ id: string; created: boolean }> {
   const id = await songIdByTitle(db, orgId, title)
   if (id) {
     const patch: data.SongPatch = {}
@@ -49,8 +50,8 @@ export async function ensureSong(db: Db, orgId: string, title: string, fields: S
     await data.updateSong(db, orgId, id, patch)
     return { id, created: false }
   }
-  const made = await data.createSong(db, orgId, createdBy, title, { stems: fields.stems ?? false, key: fields.key ?? null, bpm: fields.bpm ?? null, meter: fields.meter ?? null })
-  if (made === 'exists') return ensureSong(db, orgId, title, fields, createdBy) // lost a race: it exists now
+  const made = await data.createSong(db, orgId, createdBy, title, { stems: fields.stems ?? false, key: fields.key ?? null, bpm: fields.bpm ?? null, meter: fields.meter ?? null, audioId })
+  if (made === 'exists') return ensureSong(db, orgId, title, fields, createdBy, audioId) // lost a race: it exists now
   return { id: made.id, created: true }
 }
 

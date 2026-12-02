@@ -55,6 +55,32 @@ beforeEach(async () => {
   store.add(`${churchPrefix(B)}songs/songbbbbbbb1/stems/b.mp3`, 100)
 })
 
+describe('shared stems when deleting a church', () => {
+  const AUD_OWN = 'aud_cccccccccccccccccccccccc'
+  const AUD_SHARED = 'aud_dddddddddddddddddddddddd'
+  beforeEach(async () => {
+    await pg.query(`insert into songs (id, organization_id, title, audio_id) values ('songaaaaaaa2', $1, 'Own', $2), ('songaaaaaaa3', $1, 'Both', $3), ('songbbbbbbb2', $4, 'Both', $3)`, [A, AUD_OWN, AUD_SHARED, B])
+    store.add(`library/${AUD_OWN}/stems/a.mp3`, 50)
+    store.add(`library/${AUD_SHARED}/stems/a.mp3`, 50)
+  })
+  it('plans to delete audio only this church uses, and to keep the audio another church uses', async () => {
+    const plan = await planChurchDelete(db, store, church)
+    expect(plan).toMatchObject({ ownAudio: 1, sharedAudio: 1, files: { count: 6, bytes: 550 } })
+    expect(describePlan(plan).join('\n')).toContain('kept')
+  })
+  it('deletes the first and keeps the second', async () => {
+    const r = await deleteChurch(db, store, church)
+    expect(r.filesDeleted).toBe(6)
+    expect(store.objects.has(`library/${AUD_OWN}/stems/a.mp3`)).toBe(false)
+    expect(store.objects.has(`library/${AUD_SHARED}/stems/a.mp3`)).toBe(true)
+  })
+  it('deletes the shared audio too once the other church is gone', async () => {
+    await deleteChurch(db, store, { id: B, slug: 'church-b', name: 'Church B' })
+    expect(store.objects.has(`library/${AUD_SHARED}/stems/a.mp3`)).toBe(true)
+    await deleteChurch(db, store, church)
+    expect(store.objects.has(`library/${AUD_SHARED}/stems/a.mp3`)).toBe(false)
+  })
+})
 describe('pnpm churches delete', () => {
   it('plans without changing anything', async () => {
     const plan = await planChurchDelete(db, store, church)

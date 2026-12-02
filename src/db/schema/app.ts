@@ -1,5 +1,5 @@
 /**
- * The app's own tables. A song belongs to one church (organization) and is never shared; an
+ * The app's own tables. A song belongs to one church (organization). Its stems can be shared with other churches' songs through audio_id (files under library/<audioId>/stems/); everything else of a song is per church; an
  * arrangement belongs to a song, so it is scoped to the church through it. A service (a gathering with
  * a setlist) belongs to a church; its items are scoped through it. Join links let people add
  * themselves to a church (src/api/join.ts).
@@ -24,6 +24,8 @@ export const songs = pgTable(
     bpm: numeric('bpm', { precision: 5, scale: 1, mode: 'number' }),
     meter: smallint('meter'),
     hasStems: boolean('has_stems').notNull().default(false),
+    // null = the stems are still in the song's own folder; set = they are at library/<audioId>/stems/, shared by every song with this id
+    audioId: text('audio_id'),
     createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
@@ -32,7 +34,7 @@ export const songs = pgTable(
     archivedBy: text('archived_by').references(() => users.id, { onDelete: 'set null' }),
   },
   // the unique index leads with organization_id, so it also serves "songs of this church"
-  (t) => [unique('songs_organization_id_title_key').on(t.organizationId, t.title)],
+  (t) => [unique('songs_organization_id_title_key').on(t.organizationId, t.title), index('songs_audio_id_idx').on(t.audioId)],
 )
 
 export const arrangements = pgTable(

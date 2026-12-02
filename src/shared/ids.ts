@@ -29,6 +29,7 @@ export const ID_PREFIX = {
   service: 'svc',
   serviceItem: 'sit',
   aiJob: 'aij',
+  audio: 'aud',
 } as const
 export type IdKind = keyof typeof ID_PREFIX
 
