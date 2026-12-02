@@ -17,15 +17,18 @@ interface Props {
   className?: string
   /** which edge of the button the panel lines up with */
   align?: 'start' | 'center' | 'end'
+  /** to open and close it from outside (a choice in the panel that closes it); left alone, it opens on its own */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
  * A play-bar button with a small panel above it. Radix handles focus, Escape, a tap outside and
  * keeping the panel on screen.
  */
-export function Popover({ label, button, title, children, active = false, className, align = 'end' }: Props) {
+export function Popover({ label, button, title, children, active = false, className, align = 'end', open, onOpenChange }: Props) {
   return (
-    <Root>
+    <Root open={open} onOpenChange={onOpenChange}>
       <Hint text={label}>
         <PopoverTrigger asChild>
           <Button

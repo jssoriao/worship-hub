@@ -3,6 +3,7 @@ import { CopyFrom } from './CopyFrom'
 import { EditPopover } from './EditPopover'
 import { barsOf, chordAt, chordName, halfBeatChord, halfBeatTime, indexAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
 import { Segmented } from './panels'
+import { inLoop, type LoopItem } from '../../lib/loop-context'
 
 interface Props {
   analysis: SongAnalysis
@@ -26,6 +27,14 @@ interface Props {
   onPasteBars?: (to: number) => void
   /** the chords are shown as Nashville numbers: the chord box asks for one (the page turns it back into a chord) */
   numbers?: boolean
+  /** the loop playing (its beats are marked) */
+  loop?: LoopItem | null
+  /** choosing a loop: a tap picks a beat instead of playing from it; `anchor` is the first one picked */
+  picking?: boolean
+  anchor?: LoopItem | null
+  onPick?: (beat: LoopItem) => void
+  /** the end of the song (where the last beat ends) */
+  end?: number
 }
 /** Bars copied in the Chords view: `count` bars from bar `from` (from 0). */
 export interface BarClip {
@@ -42,7 +51,7 @@ const COPY_COUNTS = [1, 2, 4, 8] as const
  * the chord on the beat on the left, the new one on the right. In edit mode a chord is placed "on the beat"
  * (the default) or on the half beat.
  */
-export function ChordGrid({ analysis, level, position, onSeek, follow, editing = false, lyrics = false, onChord, onRemoveChord, onSection, onCopySection, clipboard = null, onCopyBars, onPasteBars, numbers = false }: Props) {
+export function ChordGrid({ analysis, level, position, onSeek, follow, editing = false, lyrics = false, onChord, onRemoveChord, onSection, onCopySection, clipboard = null, onCopyBars, onPasteBars, numbers = false, loop = null, picking = false, anchor = null, onPick, end = 0 }: Props) {
   // `empty`: a beat where no chord starts (its box is blank), so there is nothing to change yet; `k`/`half`: which beat of the bar, and whether the chord is on its half beat
   const [open, setOpen] = useState<{ kind: 'chord' | 'section'; bar: number; k?: number; half?: boolean; t: number; value: string; empty?: boolean } | null>(null)
   // the section heading (by bar) whose copy box is open
@@ -203,8 +212,13 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
               {beats.map((b, k) => {
                 const now = i === bar && k === beat
                 const tone = now ? 'border-highlight/70 bg-primary text-white' : k === 0 ? 'border-slate-500 bg-accent' : 'border-transparent bg-accent/70'
-                const press = (half: boolean) => (editing ? setOpen(boxFor(i, k, half)) : onSeek(half ? (b.half?.t ?? b.halfT) : b.t))
-                const label = `Bar ${i + 1}, beat ${k + 1}${b.name ? `, ${b.name}` : ''}${editing ? ': edit chord' : ''}`
+                // a beat lasts until the next one (the last until the song ends)
+                const beatEnd = beats[k + 1]?.t ?? bars[i + 1]?.[0].t ?? Math.max(end, b.t + 0.5)
+                const pickThis = () => onPick?.({ a: b.t, b: beatEnd, label: k === 0 ? `Bar ${i + 1}` : `Bar ${i + 1} beat ${k + 1}` })
+                const press = (half: boolean) => (picking ? pickThis() : editing ? setOpen(boxFor(i, k, half)) : onSeek(half ? (b.half?.t ?? b.halfT) : b.t))
+                const label = `Bar ${i + 1}, beat ${k + 1}${b.name ? `, ${b.name}` : ''}${editing ? ': edit chord' : picking ? ': pick for the loop' : ''}`
+                // in the loop: a ring; the first beat picked: a brighter one
+                const mark = anchor && inLoop(anchor, b.t) ? 'ring-2 ring-highlight' : inLoop(loop, b.t) ? 'ring-1 ring-highlight/70' : ''
                 const sung = lyrics && (
                   <span aria-hidden={b.words ? undefined : true} className="mt-0.5 block h-4 truncate px-0.5 text-[11px] leading-4 text-muted-foreground mobile:text-xs">
                     {b.words}
@@ -214,7 +228,7 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
                   // a chord changes between this beat and the next: the box splits, the new chord on the right
                   return (
                     <div key={k} className="min-w-0">
-                    <div className={`flex h-11 overflow-hidden rounded-md border-l-2 text-sm font-semibold transition-colors ${tone} `}>
+                    <div className={`flex h-11 overflow-hidden rounded-md border-l-2 text-sm font-semibold transition-colors ${tone} ${mark}`}>
                       <button type="button" onClick={() => press(false)} aria-label={label} className="flex min-w-0 flex-1 items-center justify-center px-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <span className="truncate">{b.name}</span>
                       </button>
@@ -237,7 +251,7 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
                     type="button"
                     onClick={() => press(false)}
                     aria-label={label}
-                    className={`flex h-11 w-full items-center justify-center rounded-md border-l-2 text-lg font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
+                    className={`flex h-11 w-full items-center justify-center rounded-md border-l-2 text-lg font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${tone} ${mark}`}
                   >
                     {b.name}
                   </button>

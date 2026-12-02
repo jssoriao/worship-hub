@@ -41,16 +41,37 @@ interface FragmentProps {
   active?: boolean
   /** when set, the cue time is a button that seeks there */
   onJump?: (t: number) => void
+  /** choosing a loop: the whole section is one big target that picks it */
+  onPick?: () => void
+  /** marked as in the loop, or as the first section picked */
+  loopMark?: 'loop' | 'anchor' | null
 }
 
 /** Lines [from, to) of a section, with its heading. */
-export function SectionFragment({ section, from, to, header, continued, show, active = false, onJump }: FragmentProps) {
+export function SectionFragment({ section, from, to, header, continued, show, active = false, onJump, onPick, loopMark = null }: FragmentProps) {
+  // a ring (no size of its own, so the measured layout stays as it is)
+  const mark = loopMark === 'anchor' ? 'ring-4 ring-(--chord)' : loopMark === 'loop' ? 'ring-2 ring-(--chord)/60' : ''
+  const picking = onPick
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': `Section ${section.label || 'here'}: pick for the loop`,
+        onClick: onPick,
+        onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onPick()
+          }
+        },
+      }
+    : {}
   return (
     <section
       aria-current={active ? 'true' : undefined}
-      className={`${SECTION_CLASS} ${active ? 'border-(--chord) bg-(--active)' : 'border-transparent'}`}
+      {...picking}
+      className={`${SECTION_CLASS} ${active ? 'border-(--chord) bg-(--active)' : 'border-transparent'} ${mark} ${onPick ? 'cursor-pointer rounded-md outline-none hover:bg-(--hover) focus-visible:ring-2 focus-visible:ring-ring' : ''}`}
     >
-      {header && <SectionHeading section={section} continued={continued} onJump={onJump} />}
+      {header && <SectionHeading section={section} continued={continued} onJump={onPick ? undefined : onJump} />}
       {section.lines.slice(from, to).map((line, j) => (
         <LineView key={from + j} line={line} show={show} />
       ))}

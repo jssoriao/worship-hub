@@ -1,4 +1,4 @@
-import { FileMusicIcon, GuitarIcon, MetronomeIcon, MicVocalIcon, PencilIcon, RotateCcwIcon, RotateCwIcon, Settings2Icon, SlidersHorizontalIcon, Grid2x2Icon } from 'lucide-react'
+import { FileMusicIcon, IterationCwIcon, GuitarIcon, MetronomeIcon, MicVocalIcon, PencilIcon, RotateCcwIcon, RotateCwIcon, Settings2Icon, SlidersHorizontalIcon, Grid2x2Icon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useChurch } from '../../lib/church-context'
@@ -7,6 +7,7 @@ import { MobileSheet } from '../MobileSheet'
 import { Range } from '../Range'
 import { Toggle } from './panels'
 import { useSeekDrag } from './use-seek-drag'
+import { useLoop } from '../../lib/loop-context'
 import type { PlayerView } from './TransportBar'
 
 /** What the mobile layout shows instead of the desktop play bar's popovers (PracticePage builds it from the same panels). */
@@ -20,6 +21,9 @@ export interface MobileParts {
   /** the click panel, when the song has beats */
   click?: ReactNode
   clickOn: boolean
+  /** the loop's panel, when the song can loop; `close` shuts the sheet */
+  loop?: (close: () => void) => ReactNode
+  loopOn?: boolean
   /** the song's chart (a path), when it may be opened from here */
   chart?: string
   /** starts edit mode, when this person may edit what is on screen (Lyrics or Chords) */
@@ -67,7 +71,9 @@ const round = 'grid size-11 shrink-0 place-items-center rounded-full outline-non
 export function MobileTransport({ title, playing, buffering, position, duration, onToggle, onSeek, loop, onLoop, volume, onVolume, view, onView, onPracticePage = true, slim = false, mobile }: Props) {
   const now = useNowPlaying()
   const church = useChurch()
-  const [sheet, setSheet] = useState<'key' | 'click' | 'settings' | null>(null)
+  // while a loop is chosen, its prompt (App.tsx) takes the place of the floating buttons
+  const picking = useLoop().picking !== null
+  const [sheet, setSheet] = useState<'key' | 'click' | 'loop' | 'settings' | null>(null)
   const seekDrag = useSeekDrag(position, onSeek)
   const shownPos = Math.min(seekDrag.shown, duration)
   const close = () => setSheet(null)
@@ -121,7 +127,7 @@ export function MobileTransport({ title, playing, buffering, position, duration,
   return (
     <div className="relative">
       {/* the views and the settings float over the page just above the bar, taking no room of their own */}
-      <div className={`pointer-events-none absolute inset-x-0 bottom-full mb-2 flex flex-wrap items-center gap-1.5 px-2 ${onPracticePage ? 'justify-center' : 'justify-end'}`}>
+      <div hidden={picking} className={`pointer-events-none absolute inset-x-0 bottom-full mb-2 flex flex-wrap items-center gap-1.5 px-2 ${onPracticePage ? 'justify-center' : 'justify-end'}`}>
         {onPracticePage && view && onView && (
           <nav aria-label="Views" className="surface-glass pointer-events-auto flex items-center gap-0.5 rounded-full border p-1">
             {VIEWS.map(([v, label, Icon]) => (
@@ -149,6 +155,17 @@ export function MobileTransport({ title, playing, buffering, position, duration,
           <Link to={mobile.chart} aria-label="Chart" className={`${round} surface-glass pointer-events-auto border text-secondary-foreground`}>
             <FileMusicIcon aria-hidden="true" className="size-5" />
           </Link>
+        )}
+        {mobile?.loop && (
+          <button
+            type="button"
+            aria-label="Loop"
+            aria-pressed={!!mobile.loopOn}
+            onClick={() => setSheet('loop')}
+            className={`${round} surface-glass pointer-events-auto border ${mobile.loopOn ? 'border-highlight/60 text-highlight' : 'text-secondary-foreground'}`}
+          >
+            <IterationCwIcon aria-hidden="true" className="size-5" />
+          </button>
         )}
         <button type="button" aria-label="Settings" onClick={() => setSheet('settings')} className={`${round} surface-glass pointer-events-auto border text-secondary-foreground`}>
           <Settings2Icon aria-hidden="true" className="size-5" />
@@ -202,6 +219,9 @@ export function MobileTransport({ title, playing, buffering, position, duration,
       </MobileSheet>
       <MobileSheet open={sheet === 'click'} onClose={close} title="Click">
         {mobile?.click}
+      </MobileSheet>
+      <MobileSheet open={sheet === 'loop'} onClose={close} title="Loop">
+        {mobile?.loop?.(close)}
       </MobileSheet>
       <MobileSheet open={sheet === 'settings'} onClose={close} title="Settings">
         <div className="space-y-5">

@@ -7,6 +7,7 @@ import { LineView, SectionFragment, SectionHeading } from './ChartFragment'
 import { ChartSettings } from './ChartSettings'
 import { Hint } from './Hint'
 import { useNowPlaying } from '../lib/now-playing-context'
+import { inLoop, sectionItems, type LoopItem } from '../lib/loop-context'
 import { useChartFull } from '../lib/player-slot'
 
 interface Props {
@@ -25,6 +26,8 @@ interface Props {
   /** the section playing now, -1 for none */
   active: number
   onJump?: (t: number) => void
+  /** the loop of the song being played, when this chart is of that song: sections are marked, and picked while choosing */
+  loopPick?: { loop: LoopItem | null; picking: boolean; anchor: LoopItem | null; onPick: (section: LoopItem) => void }
   hasCues: boolean
   follow: boolean
   onFollow: (follow: boolean) => void
@@ -62,7 +65,7 @@ const PAPER_COLOURS: Record<Paper, CSSProperties> = {
  * is fixed on the sheet and the sheet is scaled to the screen. Text size "Fit" picks the largest
  * text that shows the whole chart at once. Follow turns to the section being played.
  */
-export default function ChartPages({ chart, songId, title, fallbackKey, serviceKey, bpm, active, onJump, hasCues, follow, onFollow, playing, actions, lead, embedded = false }: Props) {
+export default function ChartPages({ chart, songId, title, fallbackKey, serviceKey, bpm, active, onJump, loopPick, hasCues, follow, onFollow, playing, actions, lead, embedded = false }: Props) {
   const [view, setView] = useState<ViewSettings>(() => (embedded ? { ...loadView(), scale: EMBEDDED_SCALE } : loadView()))
   // a key given for this view moves the chart there; that and any change made here are not remembered
   const forced = useMemo(() => {
@@ -78,6 +81,23 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
     if (forced === null) saveSong(songId, song)
   }, [songId, song, forced])
 
+  // each section with a cue as a loop item (to the next cue; the last to the end of the song)
+  const loopItems = useMemo(() => {
+    const cued = chart.sections.flatMap((s, i) => (s.t !== null ? [{ t: s.t, label: s.label, i }] : []))
+    const items = sectionItems(cued, Number.MAX_SAFE_INTEGER)
+    const out = new Map<number, LoopItem>()
+    for (const c of cued) {
+      const item = items.find((x) => Math.abs(x.a - c.t) < 1e-3)
+      if (item) out.set(c.i, item)
+    }
+    return out
+  }, [chart.sections])
+  const loopMarkOf = (i: number) => {
+    const t = chart.sections[i]?.t
+    if (!loopPick || t === null || t === undefined) return null
+    if (loopPick.anchor && inLoop(loopPick.anchor, t)) return 'anchor' as const
+    return inLoop(loopPick.loop, t) ? ('loop' as const) : null
+  }
   const display = useMemo(() => chordDisplay(chart.key || fallbackKey || '', song, view), [chart.key, fallbackKey, song, view])
   const { show } = display
   const meta = [
@@ -360,6 +380,8 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
                               show={show}
                               active={f.section === active}
                               onJump={onJump}
+                              onPick={loopPick?.picking && loopItems.has(f.section) ? () => loopPick.onPick(loopItems.get(f.section)!) : undefined}
+                              loopMark={loopMarkOf(f.section)}
                             />
                           ))}
                         </div>

@@ -5,6 +5,7 @@ import { EditPopover } from './EditPopover'
 import { indexAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
 import { buildRows } from '../../lib/lyric-rows'
 import { sectionLines } from '../../lib/analysis-edit'
+import { inLoop, sectionItems, type LoopItem } from '../../lib/loop-context'
 
 interface Props {
   analysis: SongAnalysis
@@ -28,14 +29,23 @@ interface Props {
   onTapWords?: (index: number) => void
   /** with no lyrics yet: start edit mode from the empty page (editors only) */
   onStartEdit?: () => void
+  /** the loop playing (its sections are marked) */
+  loop?: LoopItem | null
+  /** choosing a loop: the section headings become buttons that pick; `anchor` is the first one picked */
+  picking?: boolean
+  anchor?: LoopItem | null
+  onPick?: (section: LoopItem) => void
+  /** the end of the song (where the last section ends) */
+  end?: number
 }
 
 /** Chords over the lyrics, by section; the line being sung is bright and its words light up as they are sung. */
-export function LyricsView({ analysis, level, position, onSeek, follow, editing = false, onLine, onDeleteLine, onJoinLine, onApproveLine, onListen, onCopyLyrics, onTapWords, onStartEdit }: Props) {
+export function LyricsView({ analysis, level, position, onSeek, follow, editing = false, onLine, onDeleteLine, onJoinLine, onApproveLine, onListen, onCopyLyrics, onTapWords, onStartEdit, loop = null, picking = false, anchor = null, onPick, end = 0 }: Props) {
   const [open, setOpen] = useState<number | null>(null)
   // the section whose heading was tapped (edit mode), as an index in analysis.sections
   const [openSection, setOpenSection] = useState<number | null>(null)
   const rows = useMemo(() => buildRows(analysis, level), [analysis, level])
+  const loopItems = useMemo(() => sectionItems(analysis.sections, end), [analysis.sections, end])
   // checking the lines the speech-to-text was unsure of, one after another: `cursor` is the first line still to look at
   const doubtful = useMemo(() => rows.flatMap((r) => (r.kind === 'line' && r.tokens.some((tk) => tk.doubt) ? [r.index] : [])), [rows])
   const [reviewing, setReviewing] = useState(false)
@@ -109,10 +119,22 @@ export function LyricsView({ analysis, level, position, onSeek, follow, editing 
         if (r.kind === 'section') {
           const sectionIndex = analysis.sections.findIndex((s) => s.t === r.t && s.label === r.label)
           const copyable = editing && !!onCopyLyrics && sectionIndex >= 0
+          const item = loopItems.find((x) => Math.abs(x.a - r.t) < 1e-3)
+          const looped = inLoop(loop, r.t)
           return (
             <div key={i}>
-              <h3 className="pt-4 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                {copyable ? (
+              <h3 className={`pt-4 text-xs font-semibold uppercase tracking-[0.2em] ${looped ? 'text-highlight' : 'text-muted-foreground'}`}>
+                {picking && item && onPick ? (
+                  // choosing a loop: a big target, not the small heading text
+                  <button
+                    type="button"
+                    onClick={() => onPick(item)}
+                    aria-label={`Section ${r.label}: pick for the loop`}
+                    className={`flex min-h-11 w-full items-center rounded-lg border px-3 uppercase tracking-[0.2em] outline-none focus-visible:ring-2 focus-visible:ring-ring ${anchor && inLoop(anchor, r.t) ? 'border-highlight bg-primary/25 text-white' : 'border-highlight/50 bg-primary/10 text-highlight'}`}
+                  >
+                    {r.label}
+                  </button>
+                ) : copyable ? (
                   <button
                     type="button"
                     onClick={() => (setReviewing(false), setOpen(null), setOpenSection(openSection === sectionIndex ? null : sectionIndex))}
