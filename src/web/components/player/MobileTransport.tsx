@@ -43,6 +43,8 @@ interface Props {
   view?: PlayerView
   onView?: (v: PlayerView) => void
   onPracticePage?: boolean
+  /** the slim bar (the song and play) instead of the controls: pages other than Practice and Charts */
+  slim?: boolean
   mobile?: MobileParts
 }
 
@@ -59,9 +61,10 @@ const round = 'grid size-11 shrink-0 place-items-center rounded-full outline-non
 /**
  * The play bar on a phone (and any mobile layout): the position with both times, then the controls one thumb can
  * reach, the views as a floating pill with the settings beside it. Tempo, key, click and everything else open as sheets
- * from the buttons here. Off the Practice page it is one slim row: the song and play.
+ * from the buttons here. On Charts the same controls show without the views, Edit and the chart link; on other pages it
+ * is one slim row: the song and play.
  */
-export function MobileTransport({ title, playing, buffering, position, duration, onToggle, onSeek, loop, onLoop, volume, onVolume, view, onView, onPracticePage = true, mobile }: Props) {
+export function MobileTransport({ title, playing, buffering, position, duration, onToggle, onSeek, loop, onLoop, volume, onVolume, view, onView, onPracticePage = true, slim = false, mobile }: Props) {
   const now = useNowPlaying()
   const church = useChurch()
   const [sheet, setSheet] = useState<'key' | 'click' | 'settings' | null>(null)
@@ -101,7 +104,7 @@ export function MobileTransport({ title, playing, buffering, position, duration,
     />
   )
 
-  if (!onPracticePage) {
+  if (slim) {
     // another page: the song and play, nothing else
     return (
       <div role="region" aria-label="Playback" className="surface-glass border-x-0 border-b-0 border-t pb-safe">
@@ -118,8 +121,8 @@ export function MobileTransport({ title, playing, buffering, position, duration,
   return (
     <div className="relative">
       {/* the views and the settings float over the page just above the bar, taking no room of their own */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex flex-wrap items-center justify-center gap-1.5 px-2">
-        {view && onView && (
+      <div className={`pointer-events-none absolute inset-x-0 bottom-full mb-2 flex flex-wrap items-center gap-1.5 px-2 ${onPracticePage ? 'justify-center' : 'justify-end'}`}>
+        {onPracticePage && view && onView && (
           <nav aria-label="Views" className="surface-glass pointer-events-auto flex items-center gap-0.5 rounded-full border p-1">
             {VIEWS.map(([v, label, Icon]) => (
               <button
@@ -137,12 +140,12 @@ export function MobileTransport({ title, playing, buffering, position, duration,
             ))}
           </nav>
         )}
-        {mobile?.edit && (
+        {onPracticePage && mobile?.edit && (
           <button type="button" aria-label="Edit" onClick={mobile.edit} className={`${round} surface-glass pointer-events-auto border text-secondary-foreground`}>
             <PencilIcon aria-hidden="true" className="size-5" />
           </button>
         )}
-        {mobile?.chart && (
+        {onPracticePage && mobile?.chart && (
           <Link to={mobile.chart} aria-label="Chart" className={`${round} surface-glass pointer-events-auto border text-secondary-foreground`}>
             <FileMusicIcon aria-hidden="true" className="size-5" />
           </Link>
@@ -153,6 +156,12 @@ export function MobileTransport({ title, playing, buffering, position, duration,
       </div>
 
       <div role="region" aria-label="Playback" className="surface-glass border-x-0 border-b-0 border-t px-3 pt-2 pb-safe">
+        {/* off Practice the song playing may not be the one on screen: name it, and lead back */}
+        {!onPracticePage && (
+          <Link to={practiceLink(now, church.id)} className="block truncate rounded-sm text-center text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {title}
+          </Link>
+        )}
         <div className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
           <span className="w-9 text-right">{fmt(shownPos)}</span>
           {seek}

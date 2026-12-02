@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import { Route, Routes, useLocation } from 'react-router'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { AppSidebar } from './components/AppSidebar'
@@ -6,7 +7,7 @@ import { useChurch } from './lib/church-context'
 import { HeaderSlotContext } from './lib/header-slot'
 import { PAGES, pageShown } from './lib/pages'
 import { useNowPlaying } from './lib/now-playing-context'
-import { PlayerSlotContext } from './lib/player-slot'
+import { ChartFullContext, PlayerSlotContext } from './lib/player-slot'
 import ArrangePage from './pages/ArrangePage'
 import ChartsPage from './pages/ChartsPage'
 import HomePage from './pages/HomePage'
@@ -18,11 +19,68 @@ import ServicePage from './pages/ServicePage'
 import ServicesPage from './pages/ServicesPage'
 import SongsAdminPage from './pages/SongsAdminPage'
 
-/** The bottom dock for the play bar: from the sidebar's edge to the right edge of the window. */
-function PlayerDock({ onSlot }: { onSlot: (el: HTMLElement | null) => void }) {
+/** a drag this far up or down on the handle shows or hides the play bar */
+const SWIPE_PX = 24
+
+/**
+ * The bottom dock for the play bar: from the sidebar's edge to the right edge of the window. Over a full-screen chart
+ * it spans the whole width, hidden, under a handle that shows and hides it (a tap, or a swipe up or down).
+ */
+function PlayerDock({ onSlot, overChart, songOpen }: { onSlot: (el: HTMLElement | null) => void; overChart: boolean; songOpen: boolean }) {
   const { state, isMobile } = useSidebar()
-  const left = isMobile ? '0px' : state === 'expanded' ? 'var(--sidebar-width)' : 'var(--sidebar-width-icon)'
-  return <div ref={onSlot} data-player-dock="" className="fixed right-0 bottom-0 z-20 transition-[left] duration-200 ease-linear" style={{ left }} />
+  const [shown, setShown] = useState(false)
+  const swipe = useRef<{ y: number; done: boolean } | null>(null)
+  // each full screen starts with the bar out of the way
+  const [wasOver, setWasOver] = useState(overChart)
+  if (wasOver !== overChart) {
+    setWasOver(overChart)
+    setShown(false)
+  }
+  const handle = overChart && songOpen
+  const left = handle || isMobile ? '0px' : state === 'expanded' ? 'var(--sidebar-width)' : 'var(--sidebar-width-icon)'
+  const down = (e: PointerEvent) => {
+    swipe.current = { y: e.clientY, done: false }
+  }
+  const move = (e: PointerEvent) => {
+    const s = swipe.current
+    if (!s || s.done) return
+    const dy = e.clientY - s.y
+    if (Math.abs(dy) < SWIPE_PX) return
+    s.done = true
+    setShown(dy < 0)
+  }
+  // a tap toggles on its click (so the click cannot land on a play button that shows up under the finger); after a
+  // swipe, which has already chosen, the click that follows is skipped
+  const swiped = useRef(false)
+  const up = () => {
+    swiped.current = !!swipe.current?.done
+    swipe.current = null
+  }
+  return (
+    <div data-player-dock="" className={`fixed right-0 bottom-0 transition-[left] duration-200 ease-linear ${handle ? 'z-50' : 'z-20'}`} style={{ left }}>
+      {handle && (
+        <div className={`flex justify-center ${shown ? 'pb-1' : 'pb-safe'}`}>
+          <button
+            type="button"
+            aria-label={shown ? 'Hide the play bar' : 'Show the play bar'}
+            aria-expanded={shown}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={() => (swipe.current = null)}
+            onClick={() => {
+              if (!swiped.current) setShown((v) => !v)
+              swiped.current = false
+            }}
+            className="surface-glass grid h-11 w-20 touch-none place-items-center rounded-full border text-secondary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {shown ? <ChevronDownIcon aria-hidden="true" className="size-5" /> : <ChevronUpIcon aria-hidden="true" className="size-5" />}
+          </button>
+        </div>
+      )}
+      <div ref={onSlot} hidden={handle && !shown} />
+    </div>
+  )
 }
 
 /**
@@ -41,6 +99,7 @@ export default function App() {
   const shownPath = useRef<string | null>(null)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
+  const [chartFull, setChartFull] = useState(false)
   const headerFor = useMemo(() => ({ shown: { el: headerSlot, shown: true }, practice: { el: headerSlot, shown: onPractice } }), [headerSlot, onPractice])
   const now = useNowPlaying()
   useEffect(() => {
@@ -57,6 +116,7 @@ export default function App() {
   }, [pathname, onPractice, mayManage, church.role])
   return (
     <PlayerSlotContext.Provider value={slot}>
+      <ChartFullContext.Provider value={setChartFull}>
       <SidebarProvider defaultOpen={!/(?:^|; )sidebar_state=false/.test(document.cookie)}>
         <a
           href="#main"
@@ -93,8 +153,9 @@ export default function App() {
           </div>
           </HeaderSlotContext.Provider>
         </SidebarInset>
-        <PlayerDock onSlot={setSlot} />
+        <PlayerDock onSlot={setSlot} overChart={chartFull} songOpen={!!now.title} />
       </SidebarProvider>
+      </ChartFullContext.Provider>
     </PlayerSlotContext.Provider>
   )
 }

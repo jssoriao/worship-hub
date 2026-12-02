@@ -6,6 +6,8 @@ import { keyName, parseKey, semitonesBetween } from '../lib/chords'
 import { LineView, SectionFragment, SectionHeading } from './ChartFragment'
 import { ChartSettings } from './ChartSettings'
 import { Hint } from './Hint'
+import { useNowPlaying } from '../lib/now-playing-context'
+import { useChartFull } from '../lib/player-slot'
 
 interface Props {
   chart: Chart
@@ -100,19 +102,33 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
   const [rootHeight, setRootHeight] = useState<number | undefined>(undefined)
   const [frame, setFrame] = useState({ w: 0, h: 0 })
 
-  // not full screen: fill the window from where the viewer starts
+  // not full screen: fill the window from where the viewer starts down to the play bar (the dock, App.tsx)
   useLayoutEffect(() => {
     if (full) return
+    const dock = document.querySelector<HTMLElement>('[data-player-dock]')
     const fit = () => {
       const el = root.current
       if (!el) return
       const top = el.getBoundingClientRect().top + window.scrollY
-      setRootHeight(Math.max(360, window.innerHeight - top - 8))
+      const reserve = (dock?.getBoundingClientRect().height ?? 0) + 8
+      setRootHeight(Math.max(360, window.innerHeight - top - reserve))
     }
     fit()
+    const watch = new ResizeObserver(fit)
+    if (dock) watch.observe(dock)
     window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    return () => {
+      watch.disconnect()
+      window.removeEventListener('resize', fit)
+    }
   }, [full])
+  // full screen covers the app: the shell then puts the play bar over it, behind a handle
+  const tellFull = useChartFull()
+  const songOpen = !!useNowPlaying().title
+  useEffect(() => {
+    tellFull(full)
+    return () => tellFull(false)
+  }, [full, tellFull])
 
   useEffect(() => {
     const el = scroller.current
@@ -289,7 +305,8 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
   return (
     <div
       ref={root}
-      className={full ? 'fixed inset-0 z-40 flex flex-col bg-background px-3 pb-2 pt-2' : 'flex flex-col'}
+      // in full screen with a song open, the play bar's handle (App.tsx) sits at the bottom edge: the sheets end above it
+      className={full ? `fixed inset-0 z-40 flex flex-col bg-background px-3 pt-2 ${songOpen ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'pb-2'}` : 'flex flex-col'}
       style={full ? undefined : { height: rootHeight }}
     >
       <div className="flex flex-wrap items-center justify-end gap-2 pb-2">
