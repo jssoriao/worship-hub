@@ -46,6 +46,8 @@ interface Props {
   tools?: ReactNode
   /** false on other pages: the views are hidden and the title leads back to Practice */
   onPracticePage?: boolean
+  /** mobile layout only: the slim bar (the song and play) instead of the controls (see MobileTransport) */
+  slim?: boolean
   /** what the mobile layout shows in sheets instead of the popovers in `tools` */
   mobile?: MobileParts
 }

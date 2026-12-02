@@ -486,6 +486,8 @@ export default function PracticePage() {
   const playerSlot = usePlayerSlot()
   const navigate = useNavigate()
   const onPracticePage = pathname === '/practice' || pathname.startsWith('/practice/')
+  // Charts gets the full mobile play bar too (playing along with a chart); other pages the slim one
+  const onChartsPage = pathname === '/charts'
   // Practice stays mounted behind other pages: coming back must not find edit mode still open
   if (editing && !onPracticePage) {
     setEditing(false)
@@ -1018,7 +1020,7 @@ export default function PracticePage() {
     edit: canEditView && !editing ? () => setEditing(true) : undefined,
     settings: (close: () => void) => (
       <div className="space-y-5">
-        {shown && (
+        {shown && onPracticePage && (
           <section aria-label="View">
             <h3 className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">View</h3>
             {viewPanel}
@@ -1030,6 +1032,7 @@ export default function PracticePage() {
             {offlineButton}
           </section>
         )}
+        {onPracticePage && (
         <section aria-label="Song" className="flex flex-wrap items-center gap-2">
           {canEditView && !editing && (
             <button
@@ -1045,6 +1048,7 @@ export default function PracticePage() {
           )}
           {zipButton}
         </section>
+        )}
       </div>
     ),
   }
@@ -1214,6 +1218,7 @@ export default function PracticePage() {
                   mobile={mobileParts}
                   // away from Practice: the views make no sense, and the title leads back
                   onPracticePage={onPracticePage}
+                  slim={!onPracticePage && !onChartsPage}
                 />,
                 playerSlot,
               )}
