@@ -16,6 +16,7 @@ import { useChurch } from '../lib/church-context'
 import { activeSection, parseChart } from '../lib/chart'
 import { chartFromAnalysis } from '../lib/chart-from-analysis'
 import { useNowPlaying } from '../lib/now-playing-context'
+import { useLoop } from '../lib/loop-context'
 import { fetchLibrary, fetchSongMusic, type LibrarySong, type SongMusic } from '../lib/sources'
 
 /** `text` is null when the song has no chart */
@@ -115,6 +116,12 @@ export default function ChartsPage() {
   }
   const syncing = chart !== null && songId === now.songId
   const hasCues = chart?.sections.some((s) => s.t !== null) ?? false
+  // the loop: its sections are marked, and picked here, only on the chart of the song that plays (and has cues)
+  const { loop, picking, anchor, pick: pickForLoop, cancelPicking } = useLoop()
+  const canPick = syncing && hasCues && !editing
+  useEffect(() => {
+    if (picking && !canPick) cancelPicking()
+  }, [picking, canPick, cancelPicking])
 
   // read the playhead while the song plays (and once after a seek or pause)
   const { getTransport, playing } = now
@@ -287,6 +294,7 @@ export default function ChartsPage() {
             bpm={songMusic?.bpm}
             active={active}
             onJump={syncing ? jump : undefined}
+            loopPick={syncing ? { loop, picking: picking === 'sections' && canPick, anchor, onPick: pickForLoop } : undefined}
             hasCues={hasCues}
             follow={follow}
             onFollow={setFollow}

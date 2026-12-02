@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FileMusicIcon } from 'lucide-react'
+import { FileMusicIcon, IterationCwIcon } from 'lucide-react'
 import { Link, useBlocker, useLocation, useNavigate } from 'react-router'
 import { usePlayerSlot } from '../lib/player-slot'
 import { audioCache } from '../lib/audio-cache'
@@ -12,6 +12,8 @@ import { savedTempo, saveTempo, stepTempo } from '../lib/tempo'
 import { loadSong as loadSongSettings, saveSong as saveSongSettings } from '../lib/chart-view'
 import { describeMusic, fetchLibrary, sourcesFromSong, sourcesFromZip, type LibrarySong, type QualityTier, type SongMusic, type StemSource } from '../lib/sources'
 import { useNowPlaying } from '../lib/now-playing-context'
+import { sectionItems, useLoop, type LoopItem, type PickKind } from '../lib/loop-context'
+import { LoopPanel } from '../components/player/LoopPanel'
 import { StemRow } from '../components/StemRow'
 import { SongPicker } from '../components/SongPicker'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -147,6 +149,12 @@ function preferredTier(): string | undefined {
 export default function PracticePage() {
   const nowPlaying = useNowPlaying()
   const engineRef = useRef<StemEngine | null>(null)
+  // the loop (shared with the play bar and Charts, loop-context.tsx); a ref for the callbacks that outlive a render
+  const { loop, setLoop, picking, anchor, pick, startPicking, cancelPicking } = useLoop()
+  const sectionLoopRef = useRef<LoopItem | null>(null)
+  useEffect(() => {
+    sectionLoopRef.current = loop
+  }, [loop])
   const [stems, setStems] = useState<StemInfo[]>([])
   const [mix, setMix] = useState<MixState[]>([])
   const [playing, setPlaying] = useState(false)
@@ -406,6 +414,12 @@ export default function PracticePage() {
     setTransport({
       position: () => engineRef.current?.position ?? 0,
       seek: async (t) => {
+        // past the end of the loop: the loop ends (as in seekTo)
+        const l = sectionLoopRef.current
+        if (l && t >= l.b - 1e-3) {
+          await engineRef.current?.setLoop(null)
+          setLoop(null)
+        }
         await engineRef.current?.seek(t)
         setPos(engineRef.current?.position ?? t)
       },
@@ -418,7 +432,7 @@ export default function PracticePage() {
       },
     })
     return () => setTransport(null)
-  }, [setTransport])
+  }, [setTransport, setLoop])
 
   // ref mirrors state so rapid taps always build on the latest mix
   const mixRef = useRef<MixState[]>([])
@@ -464,6 +478,8 @@ export default function PracticePage() {
       setTitle(songTitle)
       if (restore) {
         await engine.seek(restore.pos)
+        // the same song in another quality keeps its loop (the engine forgot it when it unloaded)
+        if (sectionLoopRef.current) await engine.setLoop(sectionLoopRef.current)
         setPos(engine.position)
         if (restore.playing) {
           setPlaying(true)
@@ -663,12 +679,37 @@ export default function PracticePage() {
     refreshOffline()
   }
 
+  /** A move past the end of the loop ends it (before it, playback runs on into the loop). */
+  const leaveLoopFor = async (t: number) => {
+    const l = sectionLoopRef.current
+    if (!l || t < l.b - 1e-3) return
+    await engineRef.current?.setLoop(null)
+    setLoop(null)
+  }
+  // the engine follows the loop; a new song starts without one, and a choice in progress ends
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    void engine.setLoop(loop).then(() => setPos(engine.position))
+  }, [loop])
+  useEffect(() => {
+    setLoop(null)
+    cancelPicking()
+  }, [songId, title, setLoop, cancelPicking])
+  useEffect(() => {
+    if (editing) cancelPicking()
+  }, [editing, cancelPicking])
+  // what is tapped to choose depends on the view and the page: changing either ends the choice
+  useEffect(() => {
+    cancelPicking()
+  }, [prefs.view, pathname, cancelPicking])
   // where "Listen" stops (null = not listening to a line)
   const listenUntil = useRef<number | null>(null)
   const seekTo = async (t: number) => {
     const engine = engineRef.current
     if (!engine) return
     listenUntil.current = null
+    await leaveLoopFor(t)
     await engine.seek(t)
     setPos(engine.position)
   }
@@ -832,8 +873,36 @@ export default function PracticePage() {
       canNumber={canNumber}
     />
   )
+  // the loop: a section with one tap, or Choose on the page (beats in Chords, sections in Lyrics and Charts)
+  const loopSections = useMemo(() => (analysis ? sectionItems(analysis.sections, duration) : []), [analysis, duration])
+  const pickKind: PickKind | undefined = editing
+    ? undefined
+    : onChartsPage
+      ? 'sections'
+      : onPracticePage && prefs.view === 'chords' && analysis && analysis.beats.length > 0
+        ? 'beats'
+        : onPracticePage && prefs.view === 'lyrics' && loopSections.length > 0
+          ? 'sections'
+          : undefined
+  const [loopOpen, setLoopOpen] = useState(false)
+  const canLoop = stems.length > 0 && (loopSections.length > 0 || !!pickKind)
+  const loopPanel = (done: () => void) => (
+    <LoopPanel sections={loopSections} loop={loop} onLoop={setLoop} pickKind={pickKind} onPick={startPicking} onDone={done} />
+  )
   const tools = (
     <>
+      {canLoop && (
+        <Popover
+          label={loop ? `Loop: ${loop.label}` : 'Loop'}
+          title="Loop"
+          active={!!loop}
+          open={loopOpen}
+          onOpenChange={setLoopOpen}
+          button={<IterationCwIcon aria-hidden="true" className="size-5" />}
+        >
+          {loopPanel(() => setLoopOpen(false))}
+        </Popover>
+      )}
       {music && music.beats.length > 0 && (
         <Popover
           label={click.on ? 'Click: on' : 'Click: off'}
@@ -1016,6 +1085,8 @@ export default function PracticePage() {
     tempoKey: stems.length > 0 ? tempoKeyPanel : undefined,
     click: music && music.beats.length > 0 ? clickPanel : undefined,
     clickOn: click.on,
+    loop: canLoop ? loopPanel : undefined,
+    loopOn: !!loop,
     chart: chartLink,
     edit: canEditView && !editing ? () => setEditing(true) : undefined,
     settings: (close: () => void) => (
@@ -1171,6 +1242,11 @@ export default function PracticePage() {
                 onCopyLyrics={(from, to) => change((a) => copySectionLyrics(a, from, to))}
                 onTapWords={(line) => setTapRequest((r) => ({ line, n: (r?.n ?? 0) + 1 }))}
                 onStartEdit={canEditView && !editing ? () => setEditing(true) : undefined}
+                loop={loop}
+                picking={picking === 'sections' && !editing}
+                anchor={anchor}
+                onPick={pick}
+                end={duration}
               />
             )}
             {display && prefs.view === 'chords' && (
@@ -1190,6 +1266,11 @@ export default function PracticePage() {
                 clipboard={editing ? barClip : null}
                 onCopyBars={setBarClip}
                 onPasteBars={(to) => barClip && change((a) => copyBars(a, barClip.from, barClip.count, to))}
+                loop={loop}
+                picking={picking === 'beats' && !editing}
+                anchor={anchor}
+                onPick={pick}
+                end={duration}
               />
             )}
             {heard && prefs.view === 'shapes' && <ShapesView analysis={heard} level={prefs.level} instrument={prefs.instrument} position={pos} onSeek={(t) => void seekTo(t)} />}

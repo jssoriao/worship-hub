@@ -7,6 +7,7 @@ import { Hint } from '../Hint'
 import { useIsMobileLayout } from '../../lib/layout-context'
 import { MobileTransport, type MobileParts } from './MobileTransport'
 import { useSeekDrag } from './use-seek-drag'
+import { useLoop } from '../../lib/loop-context'
 
 export type PlayerView = 'stems' | 'lyrics' | 'chords' | 'shapes'
 
@@ -70,12 +71,14 @@ function DesktopTransport(props: Props) {
   // while the seek bar is dragged it shows where you are going, and seeks when you let go
   const seekDrag = useSeekDrag(position, onSeek)
   const shownPos = seekDrag.shown
+  // while a loop is chosen, its prompt (App.tsx) takes the place of the views
+  const picking = useLoop().picking !== null
   const iconBase = 'relative flex size-9 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring'
   const iconBtn = `${iconBase} text-secondary-foreground hover:bg-accent hover:text-accent-foreground`
 
   return (
     <div className="relative">
-      {onPracticePage && view && onView && (
+      {onPracticePage && view && onView && !picking && (
         // floats over the page just above the bar, taking no room of its own
         <nav aria-label="Views" className="pointer-events-none absolute inset-x-0 bottom-full mb-3 flex justify-center">
           <div className="surface-glass pointer-events-auto flex items-center gap-1 rounded-full border p-1">

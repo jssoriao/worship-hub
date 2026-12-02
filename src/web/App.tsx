@@ -8,6 +8,8 @@ import { HeaderSlotContext } from './lib/header-slot'
 import { PAGES, pageShown } from './lib/pages'
 import { useNowPlaying } from './lib/now-playing-context'
 import { ChartFullContext, PlayerSlotContext } from './lib/player-slot'
+import { useLoop } from './lib/loop-context'
+import { LoopProvider } from './lib/loop-provider'
 import ArrangePage from './pages/ArrangePage'
 import ChartsPage from './pages/ChartsPage'
 import HomePage from './pages/HomePage'
@@ -18,6 +20,31 @@ import PracticePage from './pages/PracticePage'
 import ServicePage from './pages/ServicePage'
 import ServicesPage from './pages/ServicesPage'
 import SongsAdminPage from './pages/SongsAdminPage'
+
+/** While a loop is being chosen on the page: what to tap next, and Cancel (Esc too). It sits just above the play bar. */
+function LoopPickBar() {
+  const { picking, anchor, cancelPicking } = useLoop()
+  useEffect(() => {
+    if (!picking) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelPicking()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [picking, cancelPicking])
+  if (!picking) return null
+  const what = picking === 'beats' ? 'beat' : 'section'
+  return (
+    <div className="flex justify-center px-3 pb-2">
+      <div role="status" className="surface-glass flex items-center gap-3 rounded-full border border-highlight/50 py-1 pr-1 pl-4 text-sm shadow-lg">
+        <span>{anchor ? `Tap the last ${what}` : `Tap the first ${what}`}</span>
+        <button type="button" onClick={cancelPicking} className="rounded-full border border-input px-3 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring mobile:min-h-11 mobile:px-4">
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
 
 /** a drag this far up or down on the handle shows or hides the play bar */
 const SWIPE_PX = 24
@@ -78,6 +105,7 @@ function PlayerDock({ onSlot, overChart, songOpen }: { onSlot: (el: HTMLElement 
           </button>
         </div>
       )}
+      {!(handle && !shown) && <LoopPickBar />}
       <div ref={onSlot} hidden={handle && !shown} />
     </div>
   )
@@ -117,6 +145,7 @@ export default function App() {
   return (
     <PlayerSlotContext.Provider value={slot}>
       <ChartFullContext.Provider value={setChartFull}>
+      <LoopProvider>
       <SidebarProvider defaultOpen={!/(?:^|; )sidebar_state=false/.test(document.cookie)}>
         <a
           href="#main"
@@ -155,6 +184,7 @@ export default function App() {
         </SidebarInset>
         <PlayerDock onSlot={setSlot} overChart={chartFull} songOpen={!!now.title} />
       </SidebarProvider>
+      </LoopProvider>
       </ChartFullContext.Provider>
     </PlayerSlotContext.Provider>
   )

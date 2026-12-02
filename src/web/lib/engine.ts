@@ -1,4 +1,5 @@
 import { openStem } from './audio-cache'
+import { beatsIn, loopPieces, MIN_LOOP_SEC, srcAt, type LoopPiece, type LoopRange } from './loop'
 import { HttpError, type ByteStream } from './bytestream'
 import { Mp3Feed, createDecoder, peaksOfBytes, sniffSampleRate, streamingMp3Decoder, type StemDecoder } from './decoders'
 import { KeyBus } from './key-shift'
@@ -154,6 +155,14 @@ export class StemEngine {
   private segAt: number[] = []
   private timelineLength = 0
   private nextUnit = 0
+  // ---- a loop (plain playback only): play time (see loop.ts) runs on; the units and pieces are made as it goes
+  private range: LoopRange | null = null
+  private loopUnits: Unit[] = []
+  private loopPieces: LoopPiece[] = []
+  /** play time and recording time where the next piece starts */
+  private loopNext = { at: 0, src: 0 }
+  /** clicks are queued up to this play time */
+  private loopClicked = 0
   onEnded?: () => void
   onError?: (e: unknown) => void
   /** The key could not be changed (the pitch shifter did not load); the stems play in their own key. */
@@ -269,9 +278,32 @@ export class StemEngine {
   }
 
   get position() {
-    // song time runs `rate` times as fast as the clock
-    const p = this.playing ? (this.ctx.currentTime - this.startedAt) * this.rate : this.pausedAt
+    // song time runs `rate` times as fast as the clock; a loop takes it round
+    const p = this.playing ? srcAt(this.playTime, this.range) : this.pausedAt
     return Math.min(Math.max(p, 0), this.duration)
+  }
+  /** Seconds of the recording played since play started, counted straight on (loop.ts). */
+  private get playTime() {
+    return (this.ctx.currentTime - this.startedAt) * this.rate
+  }
+  /** The loop playing, or null. */
+  get loop(): LoopRange | null {
+    return this.range ? { ...this.range } : null
+  }
+  /**
+   * Plays `a`..`b` of the recording again and again, with no gap (null: straight on again). When the playhead is
+   * outside it, it moves to the start of the loop. Not with an arrangement timeline.
+   */
+  async setLoop(range: LoopRange | null) {
+    const sr = this.ctx.sampleRate
+    const total = this.recordingDuration
+    const snap = (x: number) => Math.round(Math.min(Math.max(x, 0), total) * sr) / sr
+    const next = range && !this.segments ? { a: snap(range.a), b: snap(range.b) } : null
+    const r = next && next.b - next.a >= MIN_LOOP_SEC ? next : null
+    if (r?.a === this.range?.a && r?.b === this.range?.b) return
+    const at = this.position
+    this.range = r
+    await this.seek(r && (at < r.a || at >= r.b) ? r.a : at)
   }
 
   private setBuffering(value: boolean) {
@@ -404,6 +436,7 @@ export class StemEngine {
     this.stallToken++
     this.setBuffering(false)
     this.loadGen++
+    this.range = null // a loop belongs to the song
     this.abort.abort() // stop every download of the song being left
     clearInterval(this.progressTimer)
     this.progressTimer = undefined
@@ -559,6 +592,7 @@ export class StemEngine {
       return
     }
     if (this.segments) return this.joinTimeline(t)
+    if (this.range) return this.joinLoop(t)
     const gen = this.gen
     let k: number
     do {
@@ -591,11 +625,17 @@ export class StemEngine {
     this.stallToken++
     const resumed = this.ctx.resume() // call inside the tap for iOS
     const gen = ++this.gen
-    const offset = this.pausedAt >= this.duration ? 0 : this.pausedAt
+    const loop = this.range
+    // a loop plays from where the playhead is before its end, else from its start
+    const offset = this.pausedAt >= this.duration ? (loop ? loop.a : 0) : loop && this.pausedAt >= loop.b ? loop.a : this.pausedAt
     const k0 = Math.floor(offset / this.chunkSec)
     // in timeline mode, the chunks of the first two pieces to play from here
     const u0 = this.segments ? this.unitAt(offset) : 0
-    const firstChunks = this.segments ? this.units.slice(u0, u0 + 2).map((u) => u.k) : [k0, k0 + 1]
+    const firstChunks = this.segments
+      ? this.units.slice(u0, u0 + 2).map((u) => u.k)
+      : loop
+        ? [...new Set([k0, Math.floor(Math.min(offset + this.chunkSec, loop.b - 1e-6) / this.chunkSec), Math.floor(loop.a / this.chunkSec)])]
+        : [k0, k0 + 1]
     // The first two chunks of every stem that is heard must be here before starting. Silent stems
     // never hold playback up; they start decoding now and join when their audio arrives.
     const heard = this.tracks.filter((t, i) => t.ready && this.audible[i])
@@ -625,6 +665,13 @@ export class StemEngine {
     this.nextChunk = k0
     this.nextUnit = u0
     this.nextBeat = this.beatAt(offset)
+    if (loop) {
+      this.loopUnits = []
+      this.loopPieces = []
+      this.loopNext = { at: offset, src: offset }
+      this.loopClicked = offset
+      this.nextUnit = 0
+    }
     this.pump(gen)
     this.timer = setInterval(() => this.pump(gen), PUMP_MS)
   }
@@ -689,7 +736,12 @@ export class StemEngine {
   private isStarved(positionSec: number): boolean {
     const sr = this.ctx.sampleRate
     // how far into the recording the next moments reach (a timeline may jump ahead)
-    const need = this.segments ? this.furthestSrc(positionSec, positionSec + STALL_MARGIN_SEC) : positionSec + STALL_MARGIN_SEC
+    // (a loop goes back to audio that is already here)
+    const need = this.segments
+      ? this.furthestSrc(positionSec, positionSec + STALL_MARGIN_SEC)
+      : this.range
+        ? Math.min(positionSec + STALL_MARGIN_SEC, this.range.b)
+        : positionSec + STALL_MARGIN_SEC
     return this.tracks.some((t, i) => {
       const d = t.decoder
       if (!t.ready || !d || !this.audible[i]) return false
@@ -709,7 +761,11 @@ export class StemEngine {
   private async resumeWhenBuffered(token: number) {
     const sr = this.ctx.sampleRate
     const target = Math.floor(
-      (this.segments ? this.furthestSrc(this.pausedAt, this.pausedAt + RESUME_AHEAD_SEC) : this.pausedAt + RESUME_AHEAD_SEC) * sr,
+      (this.segments
+        ? this.furthestSrc(this.pausedAt, this.pausedAt + RESUME_AHEAD_SEC)
+        : this.range
+          ? Math.min(this.pausedAt + RESUME_AHEAD_SEC, this.range.b)
+          : this.pausedAt + RESUME_AHEAD_SEC) * sr,
     )
     try {
       await Promise.all(
@@ -740,6 +796,10 @@ export class StemEngine {
     }
     if (this.isStarved(pos)) {
       this.stall()
+      return
+    }
+    if (this.range) {
+      this.pumpLoop(gen, this.range)
       return
     }
     this.scheduleClicks(pos)
@@ -867,6 +927,7 @@ export class StemEngine {
     const at = this.position
     if (this.playing) this.halt()
     this.segments = segments && segments.length > 0 ? segments.map((s) => ({ ...s })) : null
+    if (this.segments) this.range = null
     if (this.segments && this.rate !== 1) {
       // timelines play at the recorded tempo (their scheduling has no rate)
       this.rate = 1
@@ -1020,6 +1081,145 @@ export class StemEngine {
     t.ready = true
     if (gen !== this.gen || !this.playing) return
     for (let v = this.unitAt(this.position); v < this.nextUnit; v++) this.queueUnit(gen, t, i, this.units[v])
+  }
+
+  // ---------------------------------------------------------------- loop
+
+  /** Makes the pieces (and their chunk units) of the loop up to play time `until`. */
+  private extendLoop(loop: LoopRange, until: number) {
+    if (this.loopNext.at >= until) return
+    const cs = this.chunkSec
+    for (const p of loopPieces(this.loopNext.at, this.loopNext.src, loop, until)) {
+      // every pass ends with a short fade out past the loop end and the next one fades in: the join does not click
+      const wrapped = this.loopPieces.length > 0
+      this.loopPieces.push(p)
+      for (let k = Math.floor(p.src / cs); k * cs < p.end; k++) {
+        const a = Math.max(p.src, k * cs)
+        const b = Math.min(p.end, (k + 1) * cs)
+        if (b <= a) continue
+        this.loopUnits.push({ seg: 0, k, at: p.at + (a - p.src), offset: a - k * cs, dur: b - a, fadeIn: wrapped && a === p.src, fadeOut: b === p.end })
+      }
+      this.loopNext = { at: p.at + (p.end - p.src), src: loop.a }
+    }
+  }
+
+  private pumpLoop(gen: number, loop: LoopRange) {
+    const v = this.playTime
+    const horizon = v + AHEAD_SEC
+    this.extendLoop(loop, horizon + this.chunkSec)
+    while (this.nextUnit < this.loopUnits.length && this.loopUnits[this.nextUnit].at < horizon) {
+      const u = this.loopUnits[this.nextUnit++]
+      for (const t of this.tracks) if (t.ready) this.queueLoopUnit(gen, t, u)
+    }
+    this.scheduleLoopClicks(v)
+    // keep the chunks of what plays from a second ago to a little past the horizon
+    const keep = new Set(this.loopUnits.filter((u) => u.at + u.dur >= v - 1 && u.at < horizon + this.chunkSec).map((u) => u.k))
+    for (const t of this.tracks) for (const k of t.cache.keys()) if (!keep.has(k)) t.cache.delete(k)
+    // forget what has played long ago (a loop can go on for hours)
+    const done = this.loopUnits.findIndex((u) => u.at + u.dur >= v - 5)
+    if (done > 64 && done <= this.nextUnit) {
+      this.loopUnits.splice(0, done)
+      this.nextUnit -= done
+      this.loopPieces = this.loopPieces.filter((p) => p.at + (p.end - p.src) >= v - 5)
+    }
+  }
+
+  private queueLoopUnit(gen: number, t: Track, u: Unit) {
+    this.chunk(t, u.k).then(
+      (buf) => {
+        if (buf && gen === this.gen) this.scheduleLoopUnit(t, buf, u)
+      },
+      (e) => {
+        t.cache.delete(u.k)
+        if (gen === this.gen) this.onError?.(e)
+      },
+    )
+  }
+
+  private scheduleLoopUnit(t: Track, buf: AudioBuffer, u: Unit) {
+    const rate = this.rate
+    let when = this.startedAt + u.at / rate
+    let offset = u.offset
+    let dur = Math.min(u.dur, buf.duration - offset)
+    let fadeIn = u.fadeIn
+    const now = this.ctx.currentTime + 0.005
+    if (when < now) {
+      // late (or the first piece after a seek): start partway in, faded in so it does not click
+      const late = (now - when) * rate
+      offset += late
+      dur -= late
+      when = now
+      fadeIn = true
+    }
+    if (dur <= 0.002) return
+    // the end of a pass rings on for a moment, fading, while the next pass fades in
+    const tail = u.fadeOut ? Math.max(0, Math.min(FADE_SEC * rate, buf.duration - offset - dur)) : 0
+    const clockDur = dur / rate
+    const src = this.ctx.createBufferSource()
+    src.buffer = buf
+    src.playbackRate.value = rate
+    const g = this.ctx.createGain()
+    g.gain.setValueAtTime(fadeIn ? 0 : 1, when)
+    if (fadeIn) g.gain.linearRampToValueAtTime(1, when + Math.min(FADE_SEC, clockDur / 2))
+    const end = when + clockDur + tail / rate
+    if (u.fadeOut) {
+      const from = tail > 0 ? when + clockDur : Math.max(when, when + clockDur - FADE_SEC)
+      g.gain.setValueAtTime(1, from)
+      g.gain.linearRampToValueAtTime(0, end)
+    }
+    src.connect(g).connect(t.gain)
+    src.start(when, offset)
+    src.stop(end)
+    src.onended = () => {
+      src.disconnect()
+      g.disconnect()
+      this.sources.delete(src)
+    }
+    this.sources.add(src)
+  }
+
+  /** Queues the clicks of the loop's next CLICK_AHEAD_SEC. */
+  private scheduleLoopClicks(v: number) {
+    if (this.beats.length === 0) return
+    const until = v + CLICK_AHEAD_SEC * this.rate
+    if (until <= this.loopClicked) return
+    const from = this.loopClicked
+    this.loopClicked = until
+    const out = this.clickOn ? this.clickOut() : null
+    if (!out) return
+    const now = this.ctx.currentTime + 0.005
+    for (const [at, i] of beatsIn(this.loopPieces, this.beats, from, until)) {
+      const when = this.startedAt + at / this.rate
+      if (when < now) continue
+      const src = this.ctx.createBufferSource()
+      src.buffer = this.beats[i].accent ? out.sounds.accent : out.sounds.beat
+      src.connect(out.gain)
+      src.start(when)
+      src.onended = () => {
+        src.disconnect()
+        this.sources.delete(src)
+      }
+      this.sources.add(src)
+    }
+  }
+
+  /** A stem that arrives while a loop plays: queue what the others have queued, from the playhead. */
+  private async joinLoop(t: Track) {
+    const gen = this.gen
+    const unitAt = () => {
+      const v = this.playTime
+      const i = this.loopUnits.findIndex((u) => u.at + u.dur > v)
+      return i < 0 ? this.loopUnits.length : i
+    }
+    let u: number
+    do {
+      u = unitAt()
+      if (u >= this.loopUnits.length) break
+      await this.chunk(t, this.loopUnits[u].k)
+    } while (gen === this.gen && this.playing && u !== unitAt())
+    t.ready = true
+    if (gen !== this.gen || !this.playing) return
+    for (let i = unitAt(); i < this.nextUnit; i++) this.queueLoopUnit(gen, t, this.loopUnits[i])
   }
 
   private schedule(t: Track, buf: AudioBuffer, k: number) {
