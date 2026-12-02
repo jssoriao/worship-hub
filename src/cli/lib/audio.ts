@@ -33,3 +33,9 @@ export async function resolvePublishAudio(db: Db, orgId: string, title: string):
   if (!row.audioId) return { audioId: null, sharedWith: 0, isNew: false }
   return { audioId: row.audioId, sharedWith: await audioUsers(db, row.audioId, row.id), isNew: false }
 }
+
+/** A publish into audio that other songs use changes it for all of them: stop unless --shared-ok was given. */
+export function assertSharedOk(audio: PublishAudio, title: string, sharedOk: boolean): void {
+  if (audio.sharedWith > 0 && !sharedOk)
+    throw new Error(`"${title}" shares its stems with ${audio.sharedWith} other song(s) (other churches too): publishing changes them for all of them. Rerun with --shared-ok to go ahead.`)
+}

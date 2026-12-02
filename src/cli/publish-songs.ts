@@ -16,6 +16,7 @@
  *   pnpm songs:publish --dry-run          print what would be uploaded
  *   pnpm songs:publish --manifest-only    upload only the manifest (and index), no audio
  *   pnpm songs:publish --force            upload audio even if it looks unchanged
+ *   pnpm songs:publish --shared-ok        needed when other songs share this song's stems (it changes them for all)
  *   pnpm songs:publish --tiers=standard   upload only some qualities (default: all three)
  *   pnpm songs:publish <song> --analysis  replace the analysis online (it is otherwise only uploaded once,
  *                                         because it is edited in the app afterwards)
@@ -60,7 +61,7 @@ import { ANALYSIS_FILE, currentAnalysis } from './lib/analysis.ts'
 import { CHART_FILE, MIME, TIERS, cachedVariant, fileHash, fileMd5, isDir, listSongs, manifest, songMusic, stemFiles, tierPath, tierSizes, variantFile } from './lib/song-files.ts'
 import { openDb } from '../db/client.ts'
 import { loadTarget, splitTarget } from './lib/env.ts'
-import { audioRoot, resolvePublishAudio } from './lib/audio.ts'
+import { assertSharedOk, audioRoot, resolvePublishAudio } from './lib/audio.ts'
 import { churchBySlug, ensureSong, songIdByTitle, userIdByEmail } from './lib/songs-db.ts'
 import { findSong } from './lib/song-delete.ts'
 import { WranglerStore } from './lib/r2.ts'
@@ -84,6 +85,7 @@ for (let i = 0; i < argv.length; i++) {
 const dryRun = args.includes('--dry-run')
 const manifestOnly = args.includes('--manifest-only')
 const force = args.includes('--force')
+const sharedOk = args.includes('--shared-ok')
 const only = args.filter((a) => !a.startsWith('--'))
 if (!churchSlug) {
   console.error('Say which church: --church <slug> (pnpm churches list)')
@@ -225,6 +227,7 @@ try {
     // the song's row (found by title in this church, created when new; a dry run creates nothing)
     let songId: string
     const audio = await resolvePublishAudio(db, church.id, song.title)
+    assertSharedOk(audio, song.title, sharedOk)
     // an archived song stays archived: publishing into it would change what its owners hid on purpose
     if ((await findSong(db, church.id, song.title))?.archived) throw new Error(`"${song.title}" is archived. Restore it in the app (Songs page) before publishing.`)
     if (dryRun) {
@@ -237,7 +240,7 @@ try {
     const songRoot = rootOf(songId)
     const stemsRoot = audio.audioId === '<new audio id>' ? 'library/<new audio id>' : stemsRootOf(songId, audio.audioId)
     console.log(`\n${song.title} -> ${remote ? '' : 'local R2: '}${stemsRoot} (stems), ${songRoot} (chart, analysis)${dryRun ? ' (dry run)' : ''}`)
-    if (audio.sharedWith > 0) console.log(`  stems shared with ${audio.sharedWith} other song(s): a changed audio changes it for all of them`)
+    if (audio.sharedWith > 0) console.log(`  stems shared with ${audio.sharedWith} other song(s) (--shared-ok given): the change reaches all of them`)
     const songDir = path.join(root, song.dir)
     const stems = stemFiles(songDir).map((stem) => ({ stem, src: path.join(songDir, ...stem.parts) }))
     // what is online already (the manifest and the files in the bucket), and sizes known without encoding

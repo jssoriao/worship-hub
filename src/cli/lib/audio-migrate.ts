@@ -7,7 +7,7 @@
  *  1. migrate: copy, check that both sides have the same keys and sizes, then set audio_id (only while it
  *     is still null). The legacy stems stay, so a Worker that has not seen the new row still finds them.
  *  2. finish: for songs that have an audio_id and still have legacy stems, check the shared copy again and
- *     delete the legacy stems. Wait at least a minute after phase 1 (the Worker remembers a song row for 30 s).
+ *     delete the legacy stems. Refuses a song until 30 s after its audio_id was set (the Worker remembers a song row for 30 s; updated_at records when).
  * analysis.json, chart.pro and the analysis history are never touched.
  *
  * The audio id comes from the song's id (not its title), so a run that stopped halfway resumes into the
@@ -42,11 +42,14 @@ export interface SongToMove {
   organizationId: string
   title: string
   audioId: string | null
+  updatedAt: Date
 }
 export interface MigrateOptions {
   orgId?: string
   title?: string
   dryRun?: boolean
+  /** the clock, for tests */
+  now?: Date
   log?: (line: string) => void
 }
 export interface SongResult {
@@ -58,11 +61,13 @@ export interface SongResult {
   note?: string
 }
 const BATCH = 20
+/** The Worker remembers a song row for 30 s: legacy stems may go only after that long since audio_id was set. */
+export const MEMO_MS = 30_000
 const mb = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`
 const sum = (files: MoverFile[]) => files.reduce((t, f) => t + f.size, 0)
 async function candidates(db: Db, opts: MigrateOptions, migrated: boolean): Promise<SongToMove[]> {
   const rows = await db
-    .select({ id: songs.id, organizationId: songs.organizationId, title: songs.title, audioId: songs.audioId })
+    .select({ id: songs.id, organizationId: songs.organizationId, title: songs.title, audioId: songs.audioId, updatedAt: songs.updatedAt })
     .from(songs)
     .where(and(eq(songs.hasStems, true), migrated ? isNotNull(songs.audioId) : isNull(songs.audioId)))
   return rows.filter((r) => (!opts.orgId || r.organizationId === opts.orgId) && (!opts.title || r.title === opts.title))
@@ -110,7 +115,7 @@ export async function migrateSongs(db: Db, mover: Mover, opts: MigrateOptions = 
     }
     const updated = await db
       .update(songs)
-      .set({ audioId })
+      .set({ audioId, updatedAt: opts.now ?? new Date() })
       .where(and(eq(songs.id, song.id), isNull(songs.audioId)))
       .returning({ id: songs.id })
     results.push(result({ status: 'migrated', files: files.length, bytes: sum(files), note: updated.length === 0 ? 'audio_id was set by someone else meanwhile' : undefined }))
@@ -127,6 +132,14 @@ export async function finishSongs(db: Db, mover: Mover, opts: MigrateOptions = {
     const from = legacyStems(song.organizationId, song.id)
     const files = await mover.list(from)
     if (files.length === 0) continue
+    // updated_at is set together with audio_id (and moves on with any later edit, which only waits longer)
+    const waitMs = MEMO_MS - ((opts.now ?? new Date()).getTime() - song.updatedAt.getTime())
+    if (waitMs > 0) {
+      const note = `audio_id was set less than 30 s ago, wait ${Math.ceil(waitMs / 1000)} s and run --finish again`
+      results.push(result({ status: 'skipped', files: files.length, bytes: sum(files), note }))
+      log(`  ${song.id}: legacy stems kept, ${note}`)
+      continue
+    }
     if (opts.dryRun) {
       results.push(result({ status: 'planned', files: files.length, bytes: sum(files) }))
       log(`  ${song.id}: would delete ${files.length} legacy file(s), ${mb(sum(files))}`)

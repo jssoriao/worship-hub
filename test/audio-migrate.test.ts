@@ -11,6 +11,7 @@ const ONE = 'song_aaaaaaaaaaaaaaaaaaaaaaa1'
 const TWO = 'song_aaaaaaaaaaaaaaaaaaaaaaa2'
 const CHART = 'song_aaaaaaaaaaaaaaaaaaaaaaa3'
 const TOKEN = 't'
+const LATER = () => new Date(Date.now() + 60_000)
 let pg: PGlite
 let db: Db
 let bucket: FakeR2
@@ -93,20 +94,32 @@ describe('audio:migrate', () => {
     const audio = audioIdFor(ONE)
     // damaged shared copy: nothing is deleted
     bucket.objects.delete(`${sharedStems(audio)}s5.mp3`)
-    const kept = await finishSongs(db, moverOver())
+    const kept = await finishSongs(db, moverOver(), { now: LATER() })
     expect(kept[0]).toMatchObject({ status: 'failed' })
     expect(keys(legacyStems(A, ONE))).toHaveLength(26)
     await migrateSongs(db, moverOver()) // nothing to move (audio_id is set), repair the copy by hand
     put(`${sharedStems(audio)}s5.mp3`, 6)
-    const dry = await finishSongs(db, moverOver(), { dryRun: true })
+    const dry = await finishSongs(db, moverOver(), { dryRun: true, now: LATER() })
     expect(dry[0].status).toBe('planned')
     expect(keys(legacyStems(A, ONE))).toHaveLength(26)
-    const done = await finishSongs(db, moverOver())
+    const done = await finishSongs(db, moverOver(), { now: LATER() })
     expect(done[0]).toMatchObject({ status: 'migrated', files: 26 })
     expect(keys(legacyStems(A, ONE))).toEqual([])
     expect(keys(sharedStems(audio))).toHaveLength(26)
     expect(keys(`churches/${A}/songs/${ONE}/`).sort()).toEqual([`churches/${A}/songs/${ONE}/analysis.json`, `churches/${A}/songs/${ONE}/analysis/history/x.json`, `churches/${A}/songs/${ONE}/chart.pro`])
-    expect(await finishSongs(db, moverOver())).toEqual([])
+    expect(await finishSongs(db, moverOver(), { now: LATER() })).toEqual([])
+  })
+  it('--finish refuses until 30 s after audio_id was set', async () => {
+    const t0 = new Date('2030-01-01T00:00:00Z')
+    await migrateSongs(db, moverOver(), { now: t0 })
+    const at = (s: number) => new Date(t0.getTime() + s * 1000)
+    const early = await finishSongs(db, moverOver(), { now: at(10) })
+    expect(early[0]).toMatchObject({ songId: ONE, status: 'skipped' })
+    expect(early[0].note).toContain('wait 20 s')
+    expect((await finishSongs(db, moverOver(), { dryRun: true, now: at(29) }))[0].status).toBe('skipped')
+    expect(keys(legacyStems(A, ONE))).toHaveLength(26)
+    expect((await finishSongs(db, moverOver(), { now: at(30) }))[0].status).toBe('migrated')
+    expect(keys(legacyStems(A, ONE))).toEqual([])
   })
   it('filters by church and title', async () => {
     expect(await migrateSongs(db, moverOver(), { title: 'Nope' })).toEqual([])

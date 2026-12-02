@@ -126,7 +126,7 @@ moves only small files (KBs).
 3. Dry run: `MOVER_TOKEN=<token> pnpm audio:migrate --mover <url> --target prod --dry-run` (songs, files and bytes to move).
 4. Copy: the same without `--dry-run`. For each song it copies the stems, checks keys and sizes on both sides, then sets `audio_id`. The legacy stems stay. Safe to repeat.
 5. Check the app plays a migrated song (manifest and Practice).
-6. Wait at least 1 minute (the Worker remembers a song row for 30 s), then `... --target prod --finish` deletes the legacy stems after checking the shared copy again.
+6. `... --target prod --finish` deletes the legacy stems after checking the shared copy again. It refuses a song until 30 s after its `audio_id` was set (the Worker remembers a song row for 30 s; `songs.updated_at` records the time): it prints "wait N s" and keeps the files, so run it again.
 7. Delete the mover: `pnpm exec wrangler delete --config src/mover/wrangler.jsonc`.
 8. Share songs with another church: `pnpm songs:share "<title>" --from <slug> --to <slug> --target prod` (dry run), then add `--apply`.
 9. Add a History entry below with the date and the counts.
