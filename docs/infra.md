@@ -116,7 +116,24 @@ pnpm songs:pack "Song Folder"        # write packs/<slug>.zip: manifest.json + a
 pnpm cf-typegen                      # regenerate src/api/worker-configuration.d.ts after editing wrangler.jsonc
 ```
 
+## Shared stems: production migration (run after the PR is merged)
+The PR is safe to merge before any of this: the deploy only adds the nullable `songs.audio_id` column, every production
+song keeps `audio_id` null, and the Worker keeps serving the legacy folders. Nothing below is run by the deploy. All large
+transfers happen inside Cloudflare (the mover Worker, `src/mover`); nothing big passes through the laptop. `songs:share`
+moves only small files (KBs).
+1. Merge. The deploy runs `pnpm db:migrate --target prod` and deploys the Worker. Behaviour is unchanged.
+2. Deploy the mover and give it a token: `pnpm exec wrangler deploy --config src/mover/wrangler.jsonc`, then `pnpm exec wrangler secret put MOVER_TOKEN --config src/mover/wrangler.jsonc`. Use the same token as `MOVER_TOKEN` below. The URL is `https://worship-hub-audio-mover.<account>.workers.dev`.
+3. Dry run: `MOVER_TOKEN=<token> pnpm audio:migrate --mover <url> --target prod --dry-run` (songs, files and bytes to move).
+4. Copy: the same without `--dry-run`. For each song it copies the stems, checks keys and sizes on both sides, then sets `audio_id`. The legacy stems stay. Safe to repeat.
+5. Check the app plays a migrated song (manifest and Practice).
+6. Wait at least 1 minute (the Worker remembers a song row for 30 s), then `... --target prod --finish` deletes the legacy stems after checking the shared copy again.
+7. Delete the mover: `pnpm exec wrangler delete --config src/mover/wrangler.jsonc`.
+8. Share songs with another church: `pnpm songs:share "<title>" --from <slug> --to <slug> --target prod` (dry run), then add `--apply`.
+9. Add a History entry below with the date and the counts.
+10. A later PR can remove `src/mover`, `audio:migrate` and the legacy-folder fallback in `src/api/keys.ts`.
+
 ## History
+- (date): stems moved to the shared layout (`library/<audioId>/stems/`): fill in songs, files and MB from `audio:migrate`.
 
 - 2026-11-12: moved to churches (multi-tenancy). A one-off migration created the first church, made every
   person a member, gave each song a database row and id, copied `songs/<slug>/...` to

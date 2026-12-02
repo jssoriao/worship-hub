@@ -82,6 +82,7 @@ and groups live in the manifest, so regrouping never moves or re-uploads audio.
 Saved-offline songs are kept per device in Cache Storage, keyed by URL (`src/web/lib/audio-cache.ts`).
 The library URL carries `?church=<id>` so the offline copy of the list is per church. Signing out clears it.
 How the data got here from the single-church layout: docs/infra.md, History.
+Existing stems move to the shared layout with `pnpm audio:migrate`: a temporary mover Worker (`src/mover`) copies inside Cloudflare, the driver checks keys and sizes and sets `audio_id`, and `--finish` deletes the legacy stems later. The audio id is derived from the song id, so a stopped run resumes into the same folder. Production steps: docs/infra.md, "Shared stems: production migration".
 
 ## Build order
 

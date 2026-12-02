@@ -207,9 +207,11 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   `app.request()` over PGlite and a fake bucket (`test/app.ts`).
   Regenerate types with `pnpm cf-typegen`.
 - `src/cli/`: `publish-songs.ts` (`pnpm songs:publish --church <slug> --target prod`), `churches.ts`,
-  `members.ts`, `analyse.ts`, `pack-song.ts`, `db-migrate.ts` (`pnpm db:migrate`).
+  `members.ts`, `analyse.ts`, `pack-song.ts`, `db-migrate.ts` (`pnpm db:migrate`), `share-song.ts` (`pnpm songs:share`),
+  `audio-migrate.ts` (`pnpm audio:migrate`, drives the mover).
   Scripts default to the dev database; `--target prod` uses `.prod.vars`. Scripts use the owner login
   (`DATABASE_OWNER_URL`); `pnpm db:app-role` manages the app's role.
+- `src/mover/`: a temporary Worker that moves stems inside the bucket (legacy folder to `library/<audioId>/stems/`); deployed only for the production migration, then deleted (docs/infra.md).
 - `src/redirect/`: the redirect Worker for the previous address (`pnpm cf:deploy:redirect`).
 - `songs/` is gitignored. Song folders or symlinks go there for local testing.
 
