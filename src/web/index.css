@@ -203,3 +203,38 @@
     font-size: max(16px, 1em);
   }
 }
+
+/*
+ * On touch screens a slider's handle is big enough to see under a finger and grows while it is dragged
+ * (`data-dragging`, set by the position slider), and the page does not scroll when a drag starts on it.
+ */
+@media (pointer: coarse) {
+  .slim-range {
+    touch-action: none;
+  }
+  .slim-range::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -9px;
+    transition: transform 120ms ease-out;
+  }
+  .slim-range::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    transition: transform 120ms ease-out;
+  }
+  .slim-range[data-dragging]::-webkit-slider-thumb,
+  .slim-range:active::-webkit-slider-thumb {
+    transform: scale(1.4);
+  }
+  .slim-range[data-dragging]::-moz-range-thumb,
+  .slim-range:active::-moz-range-thumb {
+    transform: scale(1.4);
+  }
+}
+@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .slim-range::-webkit-slider-thumb,
+  .slim-range::-moz-range-thumb {
+    transition: none;
+  }
+}

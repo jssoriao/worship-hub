@@ -98,11 +98,17 @@ function DesktopTransport(props: Props) {
       )}
 
       <div role="region" aria-label="Playback" className="surface-glass relative rounded-none border-x-0 border-b-0 border-t">
-        {/* the seek line along the top edge; a taller invisible slider on it takes the drags and arrow keys */}
-        <div className="group absolute inset-x-0 -top-1.5 h-3 focus-within:[&>div]:h-1">
-          <div aria-hidden="true" className="absolute inset-x-0 top-1.5 h-0.5 bg-white/10 transition-[height] group-hover:h-1">
+        {/* the seek line along the top edge; a taller invisible slider on it takes the drags and arrow keys. On a touch
+            screen the area a finger hits is taller and a handle shows where the song is, larger while it is dragged */}
+        <div className="group absolute inset-x-0 -top-1.5 h-3 focus-within:[&>div]:h-1 pointer-coarse:-top-4 pointer-coarse:h-8">
+          <div aria-hidden="true" className="absolute inset-x-0 top-1.5 h-0.5 bg-white/10 transition-[height] group-hover:h-1 pointer-coarse:top-4 pointer-coarse:h-1">
             <div className="bg-brand-gradient h-full" style={{ width: `${duration > 0 ? (Math.min(shownPos, duration) / duration) * 100 : 0}%` }} />
           </div>
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute top-[18px] hidden -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1px_oklch(0_0_0/0.25)] transition-[width,height] motion-reduce:transition-none pointer-coarse:block ${seekDrag.props['data-dragging'] === '' ? 'size-8' : 'size-5'}`}
+            style={{ left: `${duration > 0 ? (Math.min(shownPos, duration) / duration) * 100 : 0}%` }}
+          />
           <input
             type="range"
             min={0}
@@ -112,7 +118,7 @@ function DesktopTransport(props: Props) {
             aria-label="Position"
             aria-valuetext={`${fmt(shownPos)} of ${fmt(duration)}`}
             {...seekDrag.props}
-            className="absolute inset-0 w-full cursor-pointer opacity-0"
+            className="absolute inset-0 w-full cursor-pointer touch-none opacity-0"
           />
         </div>
         {/* one row (song, play buttons, tools) when the bar is wide enough for all three, else the play buttons go on a

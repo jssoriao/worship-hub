@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Range } from '../Range'
 import { barsOf, chordAt, chordChanges, chordName, indexAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
 import type { StemInfo } from '../../lib/engine'
 import type { MixState } from '../../lib/mix'
@@ -79,51 +80,45 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
     const isOpen = open.has(r.index)
     return (
       <div key={r.index} className={`flex h-14 items-stretch border-b border-border/80 ${part ? 'bg-background/40' : ''}`}>
-        <div className={`flex w-56 shrink-0 flex-col justify-center gap-1 border-r border-border px-2 ${part ? 'pl-6' : ''}`}>
-          <div className="flex items-center gap-1">
-            {r.parts.length > 0 ? (
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-label={`${isOpen ? 'Hide' : 'Show'} the parts of ${r.stem.name}`}
-                onClick={() => setOpen((s) => (s.has(r.index) ? new Set([...s].filter((x) => x !== r.index)) : new Set([...s, r.index])))}
-                className="w-4 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {isOpen ? '▾' : '▸'}
-              </button>
-            ) : (
-              <span className="w-4" />
-            )}
-            <span className={`min-w-0 flex-1 truncate text-sm ${r.parts.length ? 'font-semibold' : 'font-medium'} ${r.audible ? '' : 'text-muted-foreground'}`} title={r.note}>
+        {/* the name with its volume under it, then Mute and Solo: big enough for a finger on a touch screen */}
+        <div className={`flex w-56 shrink-0 items-center gap-1 border-r border-border px-2 ${part ? 'pl-6' : ''}`}>
+          {r.parts.length > 0 ? (
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-label={`${isOpen ? 'Hide' : 'Show'} the parts of ${r.stem.name}`}
+              onClick={() => setOpen((s) => (s.has(r.index) ? new Set([...s].filter((x) => x !== r.index)) : new Set([...s, r.index])))}
+              className="grid w-4 shrink-0 place-items-center self-stretch text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:w-7"
+            >
+              {isOpen ? '▾' : '▸'}
+            </button>
+          ) : (
+            <span className="w-4 shrink-0 pointer-coarse:w-7" />
+          )}
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+            <span className={`min-w-0 truncate text-sm ${r.parts.length ? 'font-semibold' : 'font-medium'} ${r.audible ? '' : 'text-muted-foreground'}`} title={r.note}>
               {r.stem.name}
             </span>
-            <button
-              aria-pressed={r.mix.muted}
-              aria-label={`Mute ${r.stem.name}`}
-              onClick={() => onPatch(r.index, { muted: !r.mix.muted })}
-              className={`h-6 w-6 rounded text-xs font-bold ${r.mix.muted ? 'bg-red-600 text-white' : 'bg-accent text-slate-300'}`}
-            >
-              M
-            </button>
-            <button
-              aria-pressed={r.mix.solo}
-              aria-label={`Solo ${r.stem.name}`}
-              onClick={() => onPatch(r.index, { solo: !r.mix.solo })}
-              className={`h-6 w-6 rounded text-xs font-bold ${r.mix.solo ? 'bg-amber-500 text-slate-950' : 'bg-accent text-slate-300'}`}
-            >
-              S
-            </button>
+            <Range max={1} step={0.01} value={r.mix.volume} aria-label={`Volume ${r.stem.name}`} onChange={(e) => onPatch(r.index, { volume: Number(e.target.value) })} className="h-4 w-full pointer-coarse:h-6" />
           </div>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={r.mix.volume}
-            aria-label={`Volume ${r.stem.name}`}
-            onChange={(e) => onPatch(r.index, { volume: Number(e.target.value) })}
-            className="ml-5 w-[calc(100%-1.25rem)] accent-primary"
-          />
+          <button
+            type="button"
+            aria-pressed={r.mix.muted}
+            aria-label={`Mute ${r.stem.name}`}
+            onClick={() => onPatch(r.index, { muted: !r.mix.muted })}
+            className={`size-7 shrink-0 rounded text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:rounded-lg pointer-coarse:text-sm ${r.mix.muted ? 'bg-red-600 text-white' : 'bg-accent text-slate-300'}`}
+          >
+            M
+          </button>
+          <button
+            type="button"
+            aria-pressed={r.mix.solo}
+            aria-label={`Solo ${r.stem.name}`}
+            onClick={() => onPatch(r.index, { solo: !r.mix.solo })}
+            className={`size-7 shrink-0 rounded text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:rounded-lg pointer-coarse:text-sm ${r.mix.solo ? 'bg-amber-500 text-slate-950' : 'bg-accent text-slate-300'}`}
+          >
+            S
+          </button>
         </div>
         <div className={`min-w-0 flex-1 px-0 py-1 ${r.waiting ? 'animate-pulse' : ''}`} aria-busy={r.waiting}>
           {r.stem.peaks.length > 0 ? (
