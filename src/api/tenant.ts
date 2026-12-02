@@ -34,7 +34,7 @@ export interface Deps {
 }
 export type AppEnv = {
   Bindings: Pick<Bindings, 'FILES'>
-  Variables: { deps: Deps; tenant: Tenant }
+  Variables: { deps: Deps; tenant: Tenant; song: { audioId: string | null } }
 }
 /** An error answer, always JSON `{ error }`; `error` is shown to people, so it is written for them. */
 // generic, so the typed client sees the exact status and keeps errors out of the ok answer's type
@@ -76,7 +76,9 @@ export const need = (permission: Permission) =>
 export const songOwned = createMiddleware<AppEnv>(async (c, next) => {
   const songId = c.req.param('songId')
   const { db, memo } = c.get('deps')
-  if (!isId('song', songId) || !(await songBelongs(db, c.get('tenant').orgId, songId, memo))) return fail(c, 404, 'not found')
+  const song = isId('song', songId) ? await songBelongs(db, c.get('tenant').orgId, songId, memo) : null
+  if (!song) return fail(c, 404, 'not found')
+  c.set('song', song)
   await next()
 })
 /** Paths of the Better Auth organization plugin the app uses. The plugin has more (create, invite, ...) which stay closed. */

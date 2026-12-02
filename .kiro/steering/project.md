@@ -36,7 +36,7 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   `has: {stems, analysis, chart}` from `has_stems` and two R2 `head`s) archives and restores; archived songs are absent
   from `/songs/index.json` and `songBelongs` (so every route about them answers not found) and keep their title
   (a new song with it gets "in the archive"). A real delete is `pnpm songs:delete` (platform admin, typed title,
-  `src/cli/lib/song-delete.ts`); `songs:publish` refuses an archived song. Regenerating AI data costs credits, so the app
+  `src/cli/lib/song-delete.ts`; it keeps shared stems while another song row uses them); `songs:publish` refuses an archived song. Regenerating AI data costs credits, so the app
   also never deletes parts of a song.
 - Music.AI credits (`musicai:run`, owners only for now): per church a monthly limit in cents (its plan's allowance, `church_plans` + `src/shared/plans.ts`: free $0, team $20 of a $25 plan, no billing provider yet; `ai_limits` overrides) and a
   cap over all churches (`app_settings` key `ai.platformCapCents`, default $30), months are UTC; a ledger `ai_jobs`
@@ -61,17 +61,24 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   applied by `pnpm db:migrate`). snake_case columns, plural tables: Better Auth's `users` (`platform_admin`),
   `sessions`, `accounts`, `verifications`, `organizations` (church), `members` (person, church, role),
   `invitations`, `rate_limits`; the app's `songs` (per church: title unique per church, artist, key, bpm,
-  meter, has_stems) and `arrangements` (per song, owner, `data` jsonb). Better Auth uses its Drizzle adapter
+  meter, has_stems, audio_id) and `arrangements` (per song, owner, `data` jsonb). Better Auth uses its Drizzle adapter
   (`usePlural`); `test/auth-schema.test.ts` checks the tables match its options. Ids are `<prefix>_<24 random [0-9a-z]>` for every table, Better Auth's included (`src/shared/ids.ts`: nanoid; `user_`, `sess_`, `org_`, `mem_`, `song_`, `arr_`, ...; Drizzle `$defaultFn` and Better Auth `generateId`). The address bar shows them without the prefix (`?song=<24 chars>`, `src/web/lib/address.ts`).
-- R2: every file of a song under `churches/<churchId>/songs/<songId>/`: `stems/manifest.json`,
-  `stems/<file>` (original), `stems/standard|saver/<file>`, `chart.pro`, `analysis.json`,
-  `analysis/history/<time>.json`. URLs are `/songs/<songId>/...`; the church always comes from the
-  session, never the URL.
+- R2: the per-church files of a song under `churches/<churchId>/songs/<songId>/`: `chart.pro`, `analysis.json`,
+  `analysis/history/<time>.json`. The stems (`stems/manifest.json`, `stems/<file>` (original), `stems/standard|saver/<file>`)
+  of a song with `songs.audio_id` set live at `library/<audioId>/stems/...`, shared by every song row with that id; a
+  song with a null `audio_id` still has them in its own folder (`churches/<churchId>/songs/<songId>/stems/`). URLs are
+  always `/songs/<songId>/...`; the church always comes from the session, never the URL.
 - Isolation lives in the Worker (a Hono app, `src/api/app.ts`): the `church` middleware in
   `src/api/tenant.ts` (session -> active church -> `members` row read from the database, memoised 30 s),
-  then `songOwned` (`data.songBelongs(orgId, songId)`) before any handler or key, then `src/api/keys.ts` builds keys only from validated ids (no path can leave the
-  song's prefix). `src/api/data.ts` is the only SQL for church data; every function takes `orgId` first.
-- Songs, stems included, are never shared between churches (per-church edits and stem licences).
+  then `songOwned` (`data.songBelongs(orgId, songId)`, which also gives the row's `audioId`) before any handler or key, then `src/api/keys.ts` (`songKey`, `songFileKey`: `stems/**` of a song with an audio id maps to `library/<audioId>/`) builds keys only from validated ids (no path can leave the
+  song's or the audio's prefix). Shared stems are reachable only through a song row of the member's own church. `src/api/data.ts` is the only SQL for church data; every function takes `orgId` first.
+- Only the stems are shared between churches, through `songs.audio_id` (`aud_<24>`, minted by `songs:publish` or a
+  migration, never derived from a title; files at `library/<audioId>/stems/`, manifest included: it holds audio facts only).
+  Everything else is per church: song row, `analysis.json` and its history, `chart.pro`, arrangements, services, members.
+  `pnpm songs:share "<title>" --from <slug> --to <slug> [--as "<title>"] [--apply] [--target prod]` (dry run first; `--all`) gives
+  another church its own row with the same `audio_id` and copies only `analysis.json` and `chart.pro`. Deleting a song or a
+  church (`songs:delete`, `churches delete`) keeps `library/<audioId>/` while another song row (archived too) uses it.
+  `songs:publish` writes new audio under `library/`, and into the existing audio of a row that has one.
 
 ## Roles
 - Per church, permission bundles in `src/shared/permissions.ts` (`createAccessControl`), shared by the
@@ -200,9 +207,11 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   `app.request()` over PGlite and a fake bucket (`test/app.ts`).
   Regenerate types with `pnpm cf-typegen`.
 - `src/cli/`: `publish-songs.ts` (`pnpm songs:publish --church <slug> --target prod`), `churches.ts`,
-  `members.ts`, `analyse.ts`, `pack-song.ts`, `db-migrate.ts` (`pnpm db:migrate`).
+  `members.ts`, `analyse.ts`, `pack-song.ts`, `db-migrate.ts` (`pnpm db:migrate`), `share-song.ts` (`pnpm songs:share`),
+  `audio-migrate.ts` (`pnpm audio:migrate`, drives the mover).
   Scripts default to the dev database; `--target prod` uses `.prod.vars`. Scripts use the owner login
   (`DATABASE_OWNER_URL`); `pnpm db:app-role` manages the app's role.
+- `src/mover/`: a temporary Worker that moves stems inside the bucket (legacy folder to `library/<audioId>/stems/`); deployed only for the production migration, then deleted (docs/infra.md).
 - `src/redirect/`: the redirect Worker for the previous address (`pnpm cf:deploy:redirect`).
 - `songs/` is gitignored. Song folders or symlinks go there for local testing.
 

@@ -1,10 +1,11 @@
 /**
- * R2 object keys. Every file of a song lives under one prefix:
+ * R2 object keys. The files of a song live under one prefix:
  *
  *   churches/<churchId>/songs/<songId>/<rest>
  *
  * <rest> is stems/manifest.json, stems/<file>, stems/<tier>/<file>, chart.pro, analysis.json,
- * analysis/history/<time>.json. The public URL is /songs/<songId>/<rest>: the church comes from the
+ * analysis/history/<time>.json. A song with an audio id (songs.audio_id) keeps its stems apart, shared by
+ * every song row with that id: library/<audioId>/stems/<...>. A song without one keeps them in its own folder. The public URL is /songs/<songId>/<rest>: the church comes from the
  * session, never from the URL. A key can only be built for ids of the right shape, and <rest> can
  * never climb out of the song's prefix.
  */
@@ -23,6 +24,16 @@ export function songKey(orgId: string, songId: string, rest: string[]): string |
   return prefix + rest.join('/')
 }
 
+/** library/<audioId>/<rest>: the stems that songs of several churches share. Null for a malformed id or an unsafe segment. */
+export function audioKey(audioId: string, rest: string[]): string | null {
+  if (!isId('audio', audioId) || rest.length === 0 || rest.some(unsafe)) return null
+  return `library/${audioId}/${rest.join('/')}`
+}
+/** The key to read a file of a song: stems of a song with an audio id come from library/, everything else from the song's folder. */
+export function songFileKey(orgId: string, songId: string, audioId: string | null, rest: string[]): string | null {
+  if (rest[0] === 'stems' && audioId !== null) return audioKey(audioId, rest)
+  return songKey(orgId, songId, rest)
+}
 export type SongPath =
   | { kind: 'index' }
   | { kind: 'new' }

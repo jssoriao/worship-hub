@@ -9,13 +9,14 @@
  *   pnpm songs:publish --church <church> --target prod             all songs in ./songs (or SONGS_DIR)
  *   pnpm songs:publish "Song Folder" --church <church> --target prod   only that song (folder name = title)
  *
- * --church <slug> is required: songs belong to a church (never shared). The song is a row in the
+ * --church <slug> is required: songs belong to a church (their stems can be shared, see below). The song is a row in the
  * database (found by its title, created when new); its id is what names everything in R2. The
  * database is the song list, so there is no index.json. A dev publish
  * creates the song in the dev database (its own id, never the production one); --dry-run creates nothing.
  *   pnpm songs:publish --dry-run          print what would be uploaded
  *   pnpm songs:publish --manifest-only    upload only the manifest (and index), no audio
  *   pnpm songs:publish --force            upload audio even if it looks unchanged
+ *   pnpm songs:publish --shared-ok        needed when other songs share this song's stems (it changes them for all)
  *   pnpm songs:publish --tiers=standard   upload only some qualities (default: all three)
  *   pnpm songs:publish <song> --analysis  replace the analysis online (it is otherwise only uploaded once,
  *                                         because it is edited in the app afterwards)
@@ -28,12 +29,16 @@
  * The folder name is the song's title and identifies it within the church. Renaming a folder makes a
  * new song; rename the title in the app instead.
  *
- * Layout in the bucket (the Worker maps /songs/<songId>/<path> to the key below, church from the session):
- *   churches/<churchId>/songs/<songId>/stems/manifest.json
- *   churches/<churchId>/songs/<songId>/stems/<file name>             "original": the files as they are
- *   churches/<churchId>/songs/<songId>/stems/standard/<file name>    re-encoded, VBR q4
- *   churches/<churchId>/songs/<songId>/stems/saver/<file name>       re-encoded, VBR q6 (data saver)
- *   churches/<churchId>/songs/<songId>/chart.pro, analysis.json
+ * Layout in the bucket (the Worker maps /songs/<songId>/<path> to the key below, church from the session).
+ * The stems are the audio, <audio> is library/<audioId> for a song with an audio id (shared by every song row
+ * with that id, see `pnpm songs:share`) and churches/<churchId>/songs/<songId> for a song without one:
+ *   <audio>/stems/manifest.json
+ *   <audio>/stems/<file name>             "original": the files as they are
+ *   <audio>/stems/standard/<file name>    re-encoded, VBR q4
+ *   <audio>/stems/saver/<file name>       re-encoded, VBR q6 (data saver)
+ *   churches/<churchId>/songs/<songId>/chart.pro, analysis.json     per church
+ * A new song gets a new audio id. Publishing an existing song writes into the audio it has (and says how many
+ * other songs share it: a changed audio changes it for all of them); a song without one stays where it is.
  * charts/ and lyrics/ can sit next to stems/ later. See TIERS in src/cli/lib/song-files.ts. Encoding
  * needs ffmpeg; the re-encoded files are cached in the temp folder.
  *
@@ -56,13 +61,14 @@ import { ANALYSIS_FILE, currentAnalysis } from './lib/analysis.ts'
 import { CHART_FILE, MIME, TIERS, cachedVariant, fileHash, fileMd5, isDir, listSongs, manifest, songMusic, stemFiles, tierPath, tierSizes, variantFile } from './lib/song-files.ts'
 import { openDb } from '../db/client.ts'
 import { loadTarget, splitTarget } from './lib/env.ts'
+import { assertSharedOk, audioRoot, resolvePublishAudio } from './lib/audio.ts'
 import { churchBySlug, ensureSong, songIdByTitle, userIdByEmail } from './lib/songs-db.ts'
 import { findSong } from './lib/song-delete.ts'
 import { WranglerStore } from './lib/r2.ts'
 import { alreadyOnline, offeredTiers, parseTierList, pickVersion, sourcesFromManifest, tiersFromManifest, versionsFromManifest, type Listed, type TierStatus } from './tiers.ts'
 
 const BUCKET = 'worship-hub'
-// Every key is spelled out in full (churches/<churchId>/songs/<songId>/...), see rootOf below
+// Every key is spelled out in full (churches/<churchId>/songs/<songId>/... or library/<audioId>/...), see rootOf below
 const PREFIX = ''
 // `wrangler r2 object put` refuses files larger than this
 const MAX_BYTES = 300 * 1024 * 1024
@@ -79,6 +85,7 @@ for (let i = 0; i < argv.length; i++) {
 const dryRun = args.includes('--dry-run')
 const manifestOnly = args.includes('--manifest-only')
 const force = args.includes('--force')
+const sharedOk = args.includes('--shared-ok')
 const only = args.filter((a) => !a.startsWith('--'))
 if (!churchSlug) {
   console.error('Say which church: --church <slug> (pnpm churches list)')
@@ -107,6 +114,8 @@ if (!church) {
 const operator = await userIdByEmail(db, process.env.WORSHIP_HUB_OPERATOR ?? spawnSync('git', ['config', 'user.email'], { encoding: 'utf8' }).stdout.trim())
 /** The prefix of everything of one song in the bucket. */
 const rootOf = (songId: string) => `churches/${church.id}/songs/${songId}`
+/** The prefix of the song's stems: the shared audio's, or the song's own folder when it has no audio id. */
+const stemsRootOf = (songId: string, audioId: string | null) => (audioId ? audioRoot(audioId) : rootOf(songId))
 const root = path.resolve(process.env.SONGS_DIR || 'songs')
 
 // --tiers=standard,saver,original (default: all). Anything else on the line that starts with --
@@ -167,8 +176,8 @@ function put(key: string, file: string, contentType: string, s?: string) {
  * What the song's manifest in the bucket says now: the qualities it lists and the fingerprints of
  * its files ([] and {} for a new song or an older manifest).
  */
-function remoteManifest(songRoot: string) {
-  const result = run(['r2', 'object', 'get', `${BUCKET}/${PREFIX}${songRoot}/stems/manifest.json`, ...where, '--pipe'], true)
+function remoteManifest(stemsRoot: string) {
+  const result = run(['r2', 'object', 'get', `${BUCKET}/${PREFIX}${stemsRoot}/stems/manifest.json`, ...where, '--pipe'], true)
   return result.status === 0
     ? { tiers: tiersFromManifest(result.stdout), versions: versionsFromManifest(result.stdout), sources: sourcesFromManifest(result.stdout) }
     : { tiers: [], versions: {}, sources: {} }
@@ -180,10 +189,10 @@ function remoteManifest(songRoot: string) {
  * `wrangler dev`, and it lives on this machine, so its record is complete. Undefined if listing fails.
  */
 const store = remote ? new WranglerStore(BUCKET) : undefined
-async function listedAudio(songRoot: string): Promise<Map<string, Listed> | undefined> {
+async function listedAudio(stemsRoot: string): Promise<Map<string, Listed> | undefined> {
   if (!store) return undefined
   try {
-    return new Map((await store.list(`${PREFIX}${songRoot}/stems/`)).map((o) => [o.key.slice(PREFIX.length), { size: o.size, etag: o.etag }]))
+    return new Map((await store.list(`${PREFIX}${stemsRoot}/stems/`)).map((o) => [o.key.slice(PREFIX.length), { size: o.size, etag: o.etag }]))
   } catch (error) {
     console.log(`  (could not list the bucket: ${error instanceof Error ? error.message : error}; going by this machine's record only)`)
     return undefined
@@ -217,21 +226,26 @@ try {
   for (const song of selected) {
     // the song's row (found by title in this church, created when new; a dry run creates nothing)
     let songId: string
+    const audio = await resolvePublishAudio(db, church.id, song.title)
+    assertSharedOk(audio, song.title, sharedOk)
     // an archived song stays archived: publishing into it would change what its owners hid on purpose
     if ((await findSong(db, church.id, song.title))?.archived) throw new Error(`"${song.title}" is archived. Restore it in the app (Songs page) before publishing.`)
     if (dryRun) {
       songId = (await songIdByTitle(db, church.id, song.title)) ?? '<new song id>'
+      if (audio.isNew) audio.audioId = '<new audio id>'
     } else {
       const music = songMusic(path.join(root, song.dir))
-      songId = (await ensureSong(db, church.id, song.title, { stems: true, key: music?.key ?? null, bpm: music?.bpm ?? null, meter: music?.meter ?? null }, operator)).id
+      songId = (await ensureSong(db, church.id, song.title, { stems: true, key: music?.key ?? null, bpm: music?.bpm ?? null, meter: music?.meter ?? null }, operator, audio.audioId)).id
     }
     const songRoot = rootOf(songId)
-    console.log(`\n${song.title} -> ${remote ? '' : 'local R2: '}${songRoot}${dryRun ? ' (dry run)' : ''}`)
+    const stemsRoot = audio.audioId === '<new audio id>' ? 'library/<new audio id>' : stemsRootOf(songId, audio.audioId)
+    console.log(`\n${song.title} -> ${remote ? '' : 'local R2: '}${stemsRoot} (stems), ${songRoot} (chart, analysis)${dryRun ? ' (dry run)' : ''}`)
+    if (audio.sharedWith > 0) console.log(`  stems shared with ${audio.sharedWith} other song(s) (--shared-ok given): the change reaches all of them`)
     const songDir = path.join(root, song.dir)
     const stems = stemFiles(songDir).map((stem) => ({ stem, src: path.join(songDir, ...stem.parts) }))
     // what is online already (the manifest and the files in the bucket), and sizes known without encoding
-    const { tiers: online, versions: onlineVersions, sources: onlineSources } = remoteManifest(songRoot)
-    const listed = await listedAudio(songRoot)
+    const { tiers: online, versions: onlineVersions, sources: onlineSources } = remoteManifest(stemsRoot)
+    const listed = await listedAudio(stemsRoot)
     const known = tierSizes(songDir)
     // per file name and quality: the source fingerprint for the new manifest (see manifest())
     const sources: Record<string, Record<string, string>> = {}
@@ -244,7 +258,7 @@ try {
       const q = tier.q
       const label = `${tier.id} (${q === null ? 'files as they are' : `VBR q${q}`})`
       const items = stems.map(({ stem, src }) => {
-        const key = `${songRoot}/stems/${tierPath(tier.id, stem.base)}`
+        const key = `${stemsRoot}/stems/${tierPath(tier.id, stem.base)}`
         const s = stamp(src, q)
         return {
           stem,
@@ -338,7 +352,7 @@ try {
           uploadedNow: uploadedNow[t.id]?.[i] ?? false,
           measured: file && (q === null || file !== src) ? fileHash(file) : undefined,
           online: onlineVersions[stem.base]?.[t.id],
-          recorded: state[`${stateKey(`${songRoot}/stems/${tierPath(t.id, stem.base)}`)}#v`],
+          recorded: state[`${stateKey(`${stemsRoot}/stems/${tierPath(t.id, stem.base)}`)}#v`],
           local: cached ? fileHash(cached) : undefined,
         })
         if (hash) (versions[stem.base] ??= {})[t.id] = hash
@@ -348,7 +362,7 @@ try {
     // waveforms go in the manifest so the app can draw stems it has not downloaded (needs ffmpeg)
     fs.writeFileSync(manifestFile, JSON.stringify(manifest(songDir, song.title, true, tiers, versions, sources)))
     console.log('  manifest')
-    put(`${songRoot}/stems/manifest.json`, manifestFile, 'application/json')
+    put(`${stemsRoot}/stems/manifest.json`, manifestFile, 'application/json')
     // the analysis (chords, beats, sections, timed lyrics), when the song has been through songs:analyse, or from
     // the stem splitter's beat grid, key and chords (beat_grid.json, key_analysis.json, chords.json in the song folder).
     // Once online it is edited in the app, so it is only uploaded when R2 has none yet, or with --analysis.

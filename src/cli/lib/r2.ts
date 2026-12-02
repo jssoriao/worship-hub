@@ -44,14 +44,20 @@ function wranglerToken(): string {
 }
 
 export class WranglerStore implements ObjectStore {
-  private token = process.env.CLOUDFLARE_API_TOKEN || wranglerToken()
+  private cachedToken: string | undefined
+  /** Only listing needs it, so a local store never asks wrangler for one. */
+  private get token(): string {
+    return (this.cachedToken ??= process.env.CLOUDFLARE_API_TOKEN || wranglerToken())
+  }
   private account: string | undefined = process.env.CLOUDFLARE_ACCOUNT_ID
   private tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'worship-hub-r2-'))
   private n = 0
   readonly bucket: string
-
-  constructor(bucket: string) {
+  /** set: the local R2 that `wrangler dev` serves (in this folder) instead of the real bucket */
+  private local: string | undefined
+  constructor(bucket: string, options: { local?: { persistTo: string } } = {}) {
     this.bucket = bucket
+    this.local = options.local?.persistTo
   }
 
   private async api(pathAndQuery: string): Promise<Response> {
@@ -67,6 +73,7 @@ export class WranglerStore implements ObjectStore {
   }
 
   async list(prefix: string): Promise<R2Entry[]> {
+    if (this.local) throw new Error('The local R2 cannot be listed (wrangler has no listing outside `wrangler dev`).')
     const out: R2Entry[] = []
     let cursor = ''
     for (;;) {
@@ -86,7 +93,7 @@ export class WranglerStore implements ObjectStore {
   }
 
   private run(args: string[]) {
-    return spawnSync(wrangler(), ['r2', 'object', ...args, '--remote'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+    return spawnSync(wrangler(), ['r2', 'object', ...args, ...(this.local ? ['--local', '--persist-to', this.local] : ['--remote'])], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
   }
 
   async read(key: string): Promise<Uint8Array | null> {

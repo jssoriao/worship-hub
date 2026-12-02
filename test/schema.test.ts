@@ -12,6 +12,11 @@ describe('migrations (src/db/migrations)', () => {
     const cols = await pg.query<{ column_name: string }>("select column_name from information_schema.columns where table_schema = 'public'")
     for (const { column_name } of cols.rows) expect(column_name).toMatch(/^[a-z][a-z0-9_]*$/)
   })
+  it('songs.audio_id is nullable with no default', async () => {
+    const { pg } = await freshDb()
+    const { rows } = await pg.query<{ is_nullable: string; column_default: string | null }>("select is_nullable, column_default from information_schema.columns where table_name = 'songs' and column_name = 'audio_id'")
+    expect(rows).toEqual([{ is_nullable: 'YES', column_default: null }])
+  })
   it('makes platform_admin false by default', async () => {
     const { pg } = await freshDb()
     await seedUser(pg, 'u1')

@@ -60,16 +60,21 @@ of a resource name. The app's previous address redirects to the current one (`sr
 
 ## Songs and files (per church)
 
-Songs belong to one church and are never shared (stems included), because each church edits its own
-lyrics, chords and sections. Neon holds the relational data:
-- `songs(id, organization_id, title, artist, music_key, bpm, meter, has_stems, created_by, created_at, updated_at)`,
-  title unique per church. The song list (`GET /songs/index.json`) is a query, scoped to the active church.
+Songs belong to one church, because each church edits its own lyrics, chords and sections. Only the stems
+(large, and the same audio) can be shared: a song row has an optional `audio_id`, and every row with the same id uses
+the files at `library/<audioId>/stems/`. Neon holds the relational data:
+- `songs(id, organization_id, title, artist, music_key, bpm, meter, has_stems, audio_id, created_by, created_at, updated_at)`,
+  title unique per church; `audio_id` null = the stems are still in the song's own folder. The song list (`GET /songs/index.json`) is a query, scoped to the active church.
 - `arrangements(id, song_id, owner_id, name, data jsonb, ...)`, scoped to the church through its song.
 - Tables are plural and snake_case (`src/db/schema`); TypeScript names are camelCase.
 - Ids are `<prefix>_<24 random [0-9a-z]>` (nanoid, about 124 bits) for every table, Better Auth's included (`src/shared/ids.ts`). `?song=` in the address is the song's id without its prefix.
-R2 holds the files, under one prefix per song: `churches/<churchId>/songs/<songId>/` with
-`stems/manifest.json`, `stems/<file>` (original), `stems/standard/<file>`, `stems/saver/<file>`,
-`chart.pro`, `analysis.json`, `analysis/history/<time>.json`. URLs stay `/songs/<songId>/...`: the
+R2 holds the files. Per church, under one prefix per song: `churches/<churchId>/songs/<songId>/` with
+`chart.pro`, `analysis.json`, `analysis/history/<time>.json` (and, for a song with a null `audio_id`, the stems below).
+The stems of a song with an audio id: `library/<audioId>/stems/manifest.json`, `stems/<file>` (original),
+`stems/standard/<file>`, `stems/saver/<file>`. The shared manifest holds audio facts only (stems, groups, qualities,
+peaks, fingerprints, beat grid); anything a church edits is in its own `analysis.json`. `pnpm songs:share` gives another
+church a row with the same audio id and copies only the small files. Deleting a song or church keeps shared stems while
+another song row uses them. A person in two churches who saves the same audio offline in both stores it twice (the cache is keyed by song URL). URLs stay `/songs/<songId>/...`: the
 church comes from the session, never the URL. Before building any key the Worker checks that the song
 belongs to the member's active church (404 otherwise, the same as missing); keys are built only from
 validated ids (`src/api/keys.ts`), so no path can leave the song's prefix. Audio is keyed by file name only
@@ -77,6 +82,7 @@ and groups live in the manifest, so regrouping never moves or re-uploads audio.
 Saved-offline songs are kept per device in Cache Storage, keyed by URL (`src/web/lib/audio-cache.ts`).
 The library URL carries `?church=<id>` so the offline copy of the list is per church. Signing out clears it.
 How the data got here from the single-church layout: docs/infra.md, History.
+Existing stems move to the shared layout with `pnpm audio:migrate`: a temporary mover Worker (`src/mover`) copies inside Cloudflare, the driver checks keys and sizes and sets `audio_id`, and `--finish` deletes the legacy stems later. The audio id is derived from the song id, so a stopped run resumes into the same folder. Production steps: docs/infra.md, "Shared stems: production migration".
 
 ## Build order
 

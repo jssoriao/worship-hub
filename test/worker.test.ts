@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../src/db/client.ts'
 import { Memo } from '../src/api/data.ts'
-import { songKey, songPrefix, parseSongPath } from '../src/api/keys.ts'
+import { audioKey, songFileKey, songKey, songPrefix, parseSongPath } from '../src/api/keys.ts'
 import { authPathAllowed } from '../src/api/tenant.ts'
 import { testApp } from './app.ts'
 import { FakeR2 } from './fake-r2.ts'
@@ -49,6 +49,16 @@ describe('keys', () => {
     expect(songKey('short', SONG_A, ['x'])).toBeNull()
     expect(songKey(A, '../other', ['x'])).toBeNull()
     expect(songPrefix(A, 'song_'+'A'.repeat(24))).toBeNull()
+  })
+  it('maps stems of a song with an audio id to library/, everything else to the song folder', () => {
+    const AUD = 'aud_cccccccccccccccccccccccc'
+    expect(songFileKey(A, SONG_A, AUD, ['stems', 'standard', 'a.mp3'])).toBe(`library/${AUD}/stems/standard/a.mp3`)
+    expect(songFileKey(A, SONG_A, null, ['stems', 'a.mp3'])).toBe(`churches/${A}/songs/${SONG_A}/stems/a.mp3`)
+    expect(songFileKey(A, SONG_A, AUD, ['chart.pro'])).toBe(`churches/${A}/songs/${SONG_A}/chart.pro`)
+    expect(songFileKey(A, SONG_A, AUD, ['analysis', 'history', 'x.json'])).toBe(`churches/${A}/songs/${SONG_A}/analysis/history/x.json`)
+    for (const bad of [['stems', '..'], ['stems', ''], ['stems', 'a/b'], ['stems', 'a\\b'], ['stems', 'x\0']]) expect(songFileKey(A, SONG_A, AUD, bad)).toBeNull()
+    expect(songFileKey(A, SONG_A, 'aud_bad', ['stems', 'a.mp3'])).toBeNull()
+    expect(audioKey(AUD, [])).toBeNull()
   })
   it('parses paths and rejects traversal', () => {
     expect(parseSongPath('/songs/index.json')).toEqual({ kind: 'index' })

@@ -19,7 +19,9 @@
  *   PUT    /songs/<id>/chart.pro                   text
  *   PUT    /songs/<id>/analysis.json               the replaced copy is kept under analysis/history/
  *   GET    /songs/<id>/analysis/history/           [{ file, savedAt, savedBy }], newest first
- *   GET    /songs/<id>/<rest>                      a file (stems/manifest.json, stems/<file>, chart.pro, ...)
+ *   GET    /songs/<id>/<rest>                      a file (stems/manifest.json, stems/<file>, chart.pro, ...); the stems of a
+ *                                                  song with an audio id come from library/<audioId>/stems/, shared with other churches
+ *                                                  and reached only through this church's own song row
  */
 import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
@@ -27,7 +29,7 @@ import * as z from 'zod'
 import { isId } from '../shared/ids.ts'
 import * as data from './data.ts'
 import { serveFile } from './files.ts'
-import { parseSongPath, songKey } from './keys.ts'
+import { parseSongPath, songFileKey, songKey } from './keys.ts'
 import { allowed, church, fail, need, sameOrigin, songOwned, type AppEnv } from './tenant.ts'
 import { body, maxBody, only } from './validate.ts'
 // plain parameters (a regex would show up in the typed client's paths); songOwned and arrangementId check them
@@ -227,7 +229,7 @@ export const songs = new Hono<AppEnv>({ strict: false })
   // GET (and HEAD, which Hono routes here) of any other file of the song
   .get(`${SONG}/*`, need({ song: ['read'] }), async (c) => {
     const path = parseSongPath(new URL(c.req.url).pathname)
-    const key = path?.kind === 'song' ? songKey(c.get('tenant').orgId, path.songId, path.rest) : null
+    const key = path?.kind === 'song' ? songFileKey(c.get('tenant').orgId, path.songId, c.get('song').audioId, path.rest) : null
     if (!key) return fail(c, 404, 'not found')
     return await serveFile(c.req.raw, c.env, key, executionCtx(c))
   })

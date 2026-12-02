@@ -5,7 +5,7 @@
  * Arrangements have no church column; they are scoped through their song, so the two can never disagree.
  * Service items likewise are scoped through their service.
  */
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { customAlphabet } from 'nanoid'
 import { accounts, aiJobs, aiLimits, appSettings, arrangements, churchPlans, joinLinks, joinRequests, members, organizations, serviceItems, services, sessions, songs, users, type ItemKind, type ItemLink, type ItemPerson } from '../db/schema/index.ts'
 import { ID_ALPHABET } from '../shared/ids.ts'
@@ -258,15 +258,15 @@ export async function listSongsAdmin(db: Db, orgId: string): Promise<SongAdminRo
   return rows.map((r) => ({ ...r, archivedAt: r.archivedAt ? iso(r.archivedAt) : null }))
 }
 
-export function songBelongs(db: Db, orgId: string, songId: string, cache: Memo = memo): Promise<true | null> {
+export function songBelongs(db: Db, orgId: string, songId: string, cache: Memo = memo): Promise<{ audioId: string | null } | null> {
   return cache.get(`s:${orgId}:${songId}`, async () => {
     const rows = await db
-      .select({ id: songs.id })
+      .select({ audioId: songs.audioId })
       .from(songs)
       // an archived song is not found: nothing about it is served or changed until it is restored
       .where(and(eq(songs.organizationId, orgId), eq(songs.id, songId), isNull(songs.archivedAt)))
       .limit(1)
-    return rows.length > 0 ? true : null
+    return rows.length > 0 ? { audioId: rows[0].audioId } : null
   })
 }
 
@@ -279,7 +279,7 @@ export async function getSong(db: Db, orgId: string, songId: string): Promise<So
 }
 
 /** 'exists' when the church already has a song with that title. */
-export async function createSong(db: Db, orgId: string, userId: string | null, title: string, extra: Partial<Omit<SongRow, 'id' | 'title'>> = {}): Promise<SongRow | 'exists'> {
+export async function createSong(db: Db, orgId: string, userId: string | null, title: string, extra: Partial<Omit<SongRow, 'id' | 'title'>> & { audioId?: string | null } = {}): Promise<SongRow | 'exists'> {
   try {
     const [row] = await db
       .insert(songs)
@@ -291,6 +291,7 @@ export async function createSong(db: Db, orgId: string, userId: string | null, t
         bpm: extra.bpm ?? null,
         meter: extra.meter ?? null,
         hasStems: extra.stems ?? false,
+        audioId: extra.audioId ?? null,
         createdBy: userId,
       })
       .returning(songColumns)
@@ -301,6 +302,14 @@ export async function createSong(db: Db, orgId: string, userId: string | null, t
   }
 }
 
+/** How many song rows (archived ones too) use this audio, not counting `exceptSongId`. */
+export async function audioUsers(db: Db, audioId: string, exceptSongId?: string): Promise<number> {
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(songs)
+    .where(exceptSongId ? and(eq(songs.audioId, audioId), ne(songs.id, exceptSongId)) : eq(songs.audioId, audioId))
+  return n
+}
 export type SongPatch = Partial<Pick<SongRow, 'title' | 'artist' | 'key' | 'bpm' | 'meter' | 'stems'>>
 
 const patchColumns = { title: 'title', artist: 'artist', key: 'musicKey', bpm: 'bpm', meter: 'meter', stems: 'hasStems' } as const
