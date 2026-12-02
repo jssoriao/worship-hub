@@ -4,10 +4,9 @@ type Stored = { bytes: Uint8Array; contentType?: string; customMetadata?: Record
 export class FakeR2 {
   objects = new Map<string, Stored>()
 
-  put(key: string, value: string | Uint8Array, options?: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> }) {
-    const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value
+  async put(key: string, value: string | Uint8Array | ReadableStream, options?: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> }) {
+    const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value instanceof ReadableStream ? new Uint8Array(await new Response(value).arrayBuffer()) : value
     this.objects.set(key, { bytes, contentType: options?.httpMetadata?.contentType, customMetadata: options?.customMetadata, uploaded: new Date() })
-    return Promise.resolve()
   }
 
   private meta(key: string, o: Stored) {
@@ -17,6 +16,7 @@ export class FakeR2 {
       httpEtag: `"${key.length}-${o.bytes.length}"`,
       uploaded: o.uploaded,
       customMetadata: o.customMetadata,
+      httpMetadata: { contentType: o.contentType },
       writeHttpMetadata: (h: Headers) => {
         if (o.contentType) h.set('Content-Type', o.contentType)
       },
@@ -58,7 +58,10 @@ export class FakeR2 {
 
   async list(options?: { prefix?: string; cursor?: string; limit?: number }) {
     const keys = [...this.objects.keys()].filter((k) => k.startsWith(options?.prefix ?? '')).sort()
-    return { objects: keys.map((k) => this.meta(k, this.objects.get(k)!)), truncated: false as const, cursor: undefined }
+    const start = options?.cursor ? Number(options.cursor) : 0
+    const end = options?.limit ? start + options.limit : keys.length
+    const truncated = end < keys.length
+    return { objects: keys.slice(start, end).map((k) => this.meta(k, this.objects.get(k)!)), truncated, cursor: truncated ? String(end) : undefined }
   }
 
   async delete(keys: string | string[]) {

@@ -25,6 +25,7 @@
     "songs:doubts": "node src/cli/lyric-doubts.ts",
     "songs:delete": "node src/cli/delete-song.ts",
     "songs:share": "node src/cli/share-song.ts",
+    "audio:migrate": "node src/cli/audio-migrate.ts",
     "ai": "node src/cli/ai.ts"
   },
   "dependencies": {
