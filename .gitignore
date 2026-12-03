@@ -35,7 +35,5 @@ packs/
 !.dev.vars.example
 .wrangler
 .prod.vars
-# the redirect Worker's real config (names the app's previous address); template: src/redirect/wrangler.example.jsonc
-src/redirect/wrangler.jsonc
 # personal steering notes (accounts, remotes, private context); the public one is .kiro/steering/project.md
 .kiro/steering/local.md

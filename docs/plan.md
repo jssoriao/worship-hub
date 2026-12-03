@@ -4,7 +4,7 @@ Decisions made so far. Update as things change.
 
 Everything is church-neutral: Worker `worship-hub`, Neon project `worship-hub`, R2 bucket `worship-hub`, domain
 `worshiphub.jssoriao.dev`. One site serves every church; a church is a tenant in the database, never part
-of a resource name. The app's previous address redirects to the current one (`src/redirect/`, see docs/infra.md).
+of a resource name.
 
 ## Stack
 
