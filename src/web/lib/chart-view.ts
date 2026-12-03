@@ -2,7 +2,7 @@
  * How a chart is shown. Columns, chord style and text size are the same for every song on this
  * device; key and capo are remembered per song.
  */
-import { chordNumber, parseKey, prefersFlats, shiftKey, transposeChord, type Key } from './chords'
+import { chordNumber, keyName, parseKey, prefersFlats, shiftKey, transposeChord, type Key } from './chords'
 
 export type ColumnsSetting = 'auto' | 1 | 2
 export type Paper = 'light' | 'dark'
@@ -68,16 +68,26 @@ export function saveSong(id: string, s: SongSettings) {
   } else write(songKey(id), s)
 }
 
-/** What a chart shows for its chords and key, given the settings. */
+/**
+ * What a chart shows for its chords and key, given the settings. `show(chord, key)` takes the key a chord counts from
+ * (a chart with key changes: the key in force, as the chart writes it); without it the chart's own key.
+ */
 export function chordDisplay(chartKey: string, song: SongSettings, view: ViewSettings) {
   const original: Key | null = parseKey(chartKey)
   // the key it sounds in, and the shapes played with a capo
   const sounding = original ? shiftKey(original, song.transpose) : null
   const shapes = sounding ? shiftKey(sounding, -song.capo) : null
   const shapeShift = song.transpose - song.capo
-  const show = (chord: string) => {
-    if (view.numbers && original) return chordNumber(chord, original)
-    return transposeChord(chord, shapeShift, prefersFlats(shapes, chord))
+  const show = (chord: string, key?: string) => {
+    const from = (key ? parseKey(key) : null) ?? original
+    if (view.numbers && from) return chordNumber(chord, from)
+    const spelled = from && from !== original ? shiftKey(shiftKey(from, song.transpose), -song.capo) : shapes
+    return transposeChord(chord, shapeShift, prefersFlats(spelled, chord))
   }
-  return { original, sounding, shapes, show, canNumber: original !== null }
+  /** The name of a key change's new key as it sounds now (moved with the chart's key). */
+  const tag = (key: string) => {
+    const k = parseKey(key)
+    return k ? keyName(shiftKey(k, song.transpose)) : key
+  }
+  return { original, sounding, shapes, show, tag, canNumber: original !== null }
 }

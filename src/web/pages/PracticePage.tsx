@@ -31,8 +31,8 @@ import { LyricTools } from '../components/player/LyricTools'
 import { ShapesView } from '../components/player/ShapesView'
 import { StemTimeline, type TimelineStem } from '../components/player/StemTimeline'
 import type { Instrument } from '../components/player/ChordShape'
-import { fetchAnalysis, fetchAnalysisVersion, indexAt, numberAnalysis, transposeAnalysis, type ChordLevel, type SongAnalysis } from '../lib/analysis'
-import { approveLine, copyBars, retimeLines, copySectionChords, copySectionLyrics, listVersions, removeChordAt, removeSectionAt, retimeWords, saveAnalysis, setChordAt, setSectionAt, type AnalysisVersion } from '../lib/analysis-edit'
+import { fetchAnalysis, fetchAnalysisVersion, indexAt, keyAt, numberAnalysis, transposeAnalysis, type ChordLevel, type SongAnalysis } from '../lib/analysis'
+import { approveLine, copyBars, retimeLines, copySectionChords, copySectionLyrics, listVersions, removeChordAt, removeSectionAt, retimeWords, saveAnalysis, setChordAt, setKeyAt, setKeyToChord, setSectionAt, type AnalysisVersion } from '../lib/analysis-edit'
 import { resolveRows } from '../lib/lyric-layout'
 import { lyricChanges } from '../lib/lyric-rows'
 import { applyLyricsText, lyricsToText, type TextError } from '../lib/lyrics-text'
@@ -219,8 +219,9 @@ export default function PracticePage() {
   const showNumbers = prefs.numbers && canNumber
   const display = useMemo(() => (heard && showNumbers ? numberAnalysis(heard) : heard), [heard, showNumbers])
   /** What a chord box saves: with numbers shown, a number ("6m7", "5/7") becomes the chord in the song's key; a chord name stays. */
-  const chordTyped = (text: string) => {
-    const songKey = showNumbers && shown ? parseKey(shown.key) : null
+  const chordTyped = (text: string, t: number) => {
+    // the key in force at that chord (a marker may have changed it)
+    const songKey = showNumbers && shown ? parseKey(keyAt(shown, t)) : null
     return (songKey && numberChord(text, songKey)) ?? text
   }
   // Lyrics edit mode: the rows as text. `lyricsText` is what is in the box, `builtText` what the draft reads as; `seenText`
@@ -1296,7 +1297,9 @@ export default function PracticePage() {
                 follow={prefs.follow && playing && !editing}
                 editing={editing}
                 lyrics={prefs.chordLyrics}
-                onChord={(t, name) => change((a) => setChordAt(a, t, chordTyped(name)))}
+                onChord={(t, name) => change((a) => setChordAt(a, t, chordTyped(name, t)))}
+                onKey={(t, k) => change((a) => setKeyAt(a, t, k))}
+                onKeyOfChord={(t) => change((a) => setKeyToChord(a, t))}
                 numbers={showNumbers}
                 onRemoveChord={(t) => change((a) => removeChordAt(a, t))}
                 onSection={(t, label) => change((a) => (label === null ? removeSectionAt(a, t) : setSectionAt(a, t, label)))}

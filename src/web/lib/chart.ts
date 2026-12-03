@@ -1,3 +1,4 @@
+import { keyName, parseKey } from './chords'
 /**
  * Chord charts in ChordPro, the usual plain-text format: chords in [brackets] inside the lyrics.
  *
@@ -14,10 +15,23 @@
  *   [Ab] [Eb] [Fm] [Db]
  *
  * `{cue: ...}` is not standard ChordPro; it is how a section is tied to the stems.
+ *
+ * Key changes: the first `{key: ...}` (before any chord) is the chart's key. A later `{key: A}` on its own line,
+ * once the chart has a key and chords, is a key change: it starts at the next chord, which counts from the new
+ * key (Nashville numbers) until the next change.
+ *
+ *   {key: G}
+ *   [G] [C] [D]
+ *   {key: A}                 <- the next chord, [A], is 1 again
+ *   [A] [D] [E]
  */
 export interface ChartSegment {
   chord: string
   text: string
+  /** the key this chord counts from, as the key's name; only on the chords from the first key change on */
+  key?: string
+  /** a key change starts at this chord */
+  change?: boolean
 }
 export type ChartLine = ChartSegment[]
 export interface ChartSection {
@@ -76,6 +90,10 @@ export function parseChart(source: string): Chart {
   const chart: Chart = { title: '', artist: '', key: '', sections: [] }
   let current: ChartSection | null = null
   let inBlock = false
+  // key changes: the key a chord counts from after the first change, and a change waiting for the next chord
+  let changed: string | null = null
+  let pending: string | null = null
+  let seenChord = false
   const open = (label: string) => {
     current = { label, t: null, lines: [] }
     chart.sections.push(current)
@@ -89,7 +107,14 @@ export function parseChart(source: string): Chart {
       const arg = d[2] ?? ''
       if (name === 'title' || name === 't') chart.title = arg
       else if (name === 'artist') chart.artist = arg
-      else if (name === 'key') chart.key = arg
+      else if (name === 'key') {
+        if (!seenChord || chart.key === '') chart.key = arg
+        else {
+          const next = parseKey(arg)
+          const now = parseKey(changed ?? chart.key)
+          if (next && !(now && now.tonic === next.tonic && now.minor === next.minor)) pending = keyName(next)
+        }
+      }
       else if (name === 'cue') {
         const t = parseTime(arg)
         if (t !== null) {
@@ -110,7 +135,18 @@ export function parseChart(source: string): Chart {
     }
     if (line.trim() === '') continue
     if (!current) open('')
-    ;(current as ChartSection | null)!.lines.push(parseLine(line))
+    const parsed = parseLine(line)
+    for (const seg of parsed) {
+      if (seg.chord === '') continue
+      seenChord = true
+      if (pending) {
+        changed = pending
+        seg.change = true
+        pending = null
+      }
+      if (changed) seg.key = changed
+    }
+    ;(current as ChartSection | null)!.lines.push(parsed)
   }
   return chart
 }

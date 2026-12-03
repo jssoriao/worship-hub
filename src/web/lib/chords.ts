@@ -89,6 +89,13 @@ export function chordNumber(chord: string, key: Key): string {
   const bass = m[4] ? `/${degree(m[4], m[5] ?? '')}` : ''
   return degree(m[1], m[2]) + m[3] + bass
 }
+/** The root of a chord name as a key to count from ("F#m7/A" -> "F#"), null when it is not a chord. */
+export function chordRoot(chord: string): string | null {
+  const m = CHORD.exec(chord.trim())
+  return m ? m[1] + m[2] : null
+}
+/** The keys a marker can start, as `keyName` writes them: the twelve major keys, then the twelve minor ones. */
+export const MARKER_KEYS: string[] = [false, true].flatMap((minor) => Array.from({ length: 12 }, (_, tonic) => keyName({ tonic, minor })))
 /** A number's degree, "b3", "#4", "5" -> semitones above 1. */
 const STEP: Record<string, number> = { '1': 0, '2': 2, '3': 4, '4': 5, '5': 7, '6': 9, '7': 11 }
 /** degree, the rest (quality), and an optional bass degree after "/" */

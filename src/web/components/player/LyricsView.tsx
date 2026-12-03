@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { indexAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
+import { KeyTag } from './KeyTag'
+import { indexAt, keyMarkerAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
 import { resolveRows, sectionIndexAt } from '../../lib/lyric-layout'
 import { segmentsOf } from '../../lib/lyric-rows'
 import { inLoop, sectionItems, type LoopItem } from '../../lib/loop-context'
@@ -80,7 +81,10 @@ export function LyricsView({ analysis, level, position, onSeek, follow, onStartE
           return (
             <button key={i} type="button" onClick={() => onSeek(r.t)} className="flex flex-wrap gap-x-4 text-left text-sm font-semibold text-highlight/80 outline-none hover:text-highlight focus-visible:ring-2 focus-visible:ring-ring">
               {r.chords.map((c, k) => (
-                <span key={k}>{c}</span>
+                <span key={k}>
+                  <KeyTag marker={keyMarkerAt(analysis, r.starts[k])} className="mr-1" />
+                  {c}
+                </span>
               ))}
             </button>
           )
@@ -102,7 +106,12 @@ export function LyricsView({ analysis, level, position, onSeek, follow, onStartE
                 <span key={k} className={`inline-flex ${sung ? 'text-highlight' : ''}`}>
                   {segmentsOf(tk).map((seg) => (
                     <span key={seg.from} className="inline-flex flex-col">
-                      <span className={`h-5 whitespace-nowrap pr-1 text-sm font-semibold leading-5 lg:h-6 lg:text-base lg:leading-6 ${current ? 'text-highlight' : 'text-highlight/60'}`}>{seg.chords.map((c) => c.name).join(' ')}</span>
+                      <span className={`h-5 whitespace-nowrap pr-1 text-sm font-semibold leading-5 lg:h-6 lg:text-base lg:leading-6 ${current ? 'text-highlight' : 'text-highlight/60'}`}>{seg.chords.map((c) => (
+                          <span key={c.t}>
+                            <KeyTag marker={keyMarkerAt(analysis, c.t)} className="mr-1" />
+                            {c.name}{' '}
+                          </span>
+                        ))}</span>
                       <span className="whitespace-pre text-xl leading-snug sm:text-2xl lg:text-3xl">{seg.text}</span>
                     </span>
                   ))}

@@ -51,7 +51,7 @@ describe('typed client', () => {
     const history = await (await one.analysis.history.$get({ param: { songId: SONG } })).json()
     expect(history).toHaveLength(1)
     // the layout of the Lyrics view is part of the document: it comes back as it went in, and the version it replaced is kept
-    const laid = { ...analysis, layout: [['h', 'Verse'], ['c', [0]], ['l', 0, [[2000, 0, 0]]]] }
+    const laid = { ...analysis, keys: [[2000, 'A']], layout: [['h', 'Verse'], ['c', [0]], ['l', 0, [[2000, 0, 0]]]] }
     expect((await one['analysis.json'].$put({ param: { songId: SONG }, json: laid })).status).toBe(200)
     const stored = r2.objects.get(`churches/${A}/songs/${SONG}/analysis.json`)
     expect(JSON.parse(new TextDecoder().decode(stored?.bytes))).toEqual(laid)

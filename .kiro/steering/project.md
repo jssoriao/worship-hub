@@ -204,6 +204,20 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   (`buildRows`, `Line.places`, `barsPerLine`, all read only: the first Apply replaces them). Edit bar: Tap only (disabled while text is
   unapplied), plus Copy lyrics between sections; Add line, All lyrics, Bars, Move chords and the per-line editor are gone. Build from analysis
   uses the layout when there is one (headings with cues, chords where the layout puts them; quick chords and max words are ignored).
+- Key changes (Nashville numbers after a modulation): `analysis.keys` (`[[chord start ms, key]...]`, `KeyMarker` in `src/web/lib/analysis.ts`,
+  optional, time order) says a new key starts at that chord; the chord and those after it count from that key until the next marker (`keyAt`,
+  `numberAnalysis`), earlier chords from the song key. A minor key counts from its relative major, the same rule as the song key. `transposeAnalysis`
+  moves the song key and every marker together. A number typed in a chord box becomes a chord in the key in force there (`chordTyped`). Set in
+  edit mode in the Chords view's chord box ("Key starts here" list, "This chord is 1" = the chord's root; `setKeyAt`, `setKeyToChord` in
+  `analysis-edit.ts`); removing the chord removes its marker. `KeyTag` ("Key A") marks it in the Chords and Lyrics views.
+  Charts have the same thing in ChordPro (`chart.ts`): the first `{key: G}` (before any chord, or while the chart has no key) is the chart's key; a later
+  `{key: A}` on its own line is a key change that starts at the next chord (`ChartSegment.change`; every chord from it on carries `key`, the key it
+  counts from; the same key again or an unreadable one is ignored). `chordDisplay` (`chart-view.ts`) gives `show(chord, key)`, which counts numbers from
+  that key (the new tonic is `1`), and `tag(key)`, the new key as it sounds now: changing the chart's key moves the letters and the tags, never the
+  numbers. `ChartFragment`/`ChartView` draw the `KeyTag` (`tone="sheet"` on a sheet) in front of the chord. `ChartEditor` has a "Key change" list
+  (inserts `{key: X}` at the cursor, like Mark cue). Build from analysis (`chart-from-analysis.ts`) writes a `{key}` line in front of each marked chord
+  (it splits a line there, never drops or merges the marked chord, and spells later chords for the new key; `chordChanges` keeps a repeated chord apart
+  when a key starts at it). Stems and Shapes views ignore key changes.
 - `src/web/components/AuthGate.tsx`, `src/web/lib/auth-client.ts`: login form (email, then 6-digit code),
   sign-out. `AuthScreen` is the card the screens before the app share (sign-in, choosing a church).
 - Local dev: `pnpm dev:api` (the Worker on 127.0.0.1:8787, local R2 in the main checkout's `.wrangler/state`,
