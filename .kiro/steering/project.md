@@ -210,6 +210,12 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   moves the song key and every marker together. A number typed in a chord box becomes a chord in the key in force there (`chordTyped`). Set in
   edit mode in the Chords view's chord box ("Key starts here" list, "This chord is 1" = the chord's root; `setKeyAt`, `setKeyToChord` in
   `analysis-edit.ts`); removing the chord removes its marker. `KeyTag` ("Key A") marks it in the Chords and Lyrics views.
+  In the Lyrics edit text box a marker is a `{key: A}` line above the row or sung line whose first chord it starts at, or `{key: A}`
+  right before a bracket inside a row (`lyricsToText(rows, a)`); `applyLyricsText` ties each such line to the next bracket's chord and
+  sets, moves or removes `analysis.keys` to match (chords, sections, beats unchanged). Brackets after it count from that key in
+  numbers mode (its `namesFor` re-reads the names with the new markers). A `{key}` for the key already in force adds no marker (one
+  already stored there stays, so an unchanged Apply changes nothing); a bad key name, a `{key}` with no chord after it, or two on one
+  chord is refused with its line.
   Charts have the same thing in ChordPro (`chart.ts`): the first `{key: G}` (before any chord, or while the chart has no key) is the chart's key; a later
   `{key: A}` on its own line is a key change that starts at the next chord (`ChartSegment.change`; every chord from it on carries `key`, the key it
   counts from; the same key again or an unreadable one is ignored). `chordDisplay` (`chart-view.ts`) gives `show(chord, key)`, which counts numbers from

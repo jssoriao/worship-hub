@@ -3,9 +3,15 @@
  * sits; it never holds timing. Saving it keeps the timing of the words that stay, and never changes the song's chords or
  * sections: a bracket must stand for the chord change it sits at, in time order, and each Chords-view section must have
  * its heading (its name), in time order, or the text is refused. Other headings are the Lyrics view's own.
+ *
+ * A key change is a `{key: A}` line right above the row (or line) whose first chord it starts at, as in a chart; a change
+ * in the middle of a row is `{key: A}` right before its bracket. The chords after it count from that key. Saving the text
+ * sets, moves or removes the key markers (`SongAnalysis.keys`) to match. A `{key: X}` for the key already in force is
+ * not a change: it adds nothing (a marker that was already there stays, so saving unchanged text changes nothing).
  */
-import type { LayoutRow, Line, SongAnalysis, Word } from './analysis'
+import { keyMarkerAt, type KeyMarker, type LayoutRow, type Line, type SongAnalysis, type Word } from './analysis'
 import { matchWords, spreadWords } from './analysis-edit'
+import { keyName, parseKey } from './chords'
 import { stripMarkup, wordText, type Row } from './lyric-rows'
 /** The most text, and the most rows, that are read. */
 const MAX_TEXT = 200_000
@@ -19,26 +25,63 @@ export interface TextError {
 }
 export type ApplyResult = { ok: true; analysis: SongAnalysis } | { ok: false; errors: TextError[] }
 const oneLine = (s: string) => stripMarkup(s).replace(/\s+/g, ' ').trim() || 'Section'
-/** The text of the rows: a heading as `{comment: X}` (a blank line before all but the first), a row of chords as brackets, a sung line as words. */
-export function lyricsToText(rows: Row[]): string {
+/**
+ * The text of the rows: a heading as `{comment: X}` (a blank line before all but the first), a row of chords as brackets, a
+ * sung line as words. With the song (`a`), each key marker is a `{key: X}` line above the row it starts in, or in front of
+ * its bracket when it is not the row's first chord.
+ */
+export function lyricsToText(rows: Row[], a?: SongAnalysis): string {
   const out: string[] = []
+  const marker = (t: number): KeyMarker | undefined => (a ? keyMarkerAt(a, t) : undefined)
+  const directive = (m: KeyMarker) => `{key: ${m.key}}`
   for (const r of rows) {
     if (r.kind === 'section') {
       if (out.length > 0) out.push('')
       out.push(`{comment: ${oneLine(r.label)}}`)
-    } else if (r.kind === 'chords') out.push(r.chords.map((n) => `[${stripMarkup(n)}]`).join(' '))
-    else out.push(r.tokens.map((tk) => wordText(tk)).join(' '))
+    } else if (r.kind === 'chords') {
+      const head = marker(r.starts[0])
+      if (head) out.push(directive(head))
+      out.push(
+        r.chords
+          .map((n, i) => {
+            const m = i > 0 ? marker(r.starts[i]) : undefined
+            return `${m ? directive(m) : ''}[${stripMarkup(n)}]`
+          })
+          .join(' '),
+      )
+    } else {
+      const first = r.tokens.find((tk) => tk.chords.length > 0)?.chords[0]
+      const head = first ? marker(first.t) : undefined
+      if (head) out.push(directive(head))
+      const before = (t: number) => {
+        const m = t === first?.t ? undefined : marker(t)
+        return m ? directive(m) : ''
+      }
+      out.push(r.tokens.map((tk) => wordText(tk, undefined, before)).join(' '))
+    }
   }
   return out.join('\n')
 }
-type SungWord = { w: string; spots: { name: string; c: number }[] }
-type Parsed = { kind: 'h'; label: string; line: number } | { kind: 'c'; names: string[]; line: number } | { kind: 'l'; words: SungWord[]; line: number }
-type Tok = { t: 'letter'; ch: string } | { t: 'space' } | { t: 'chord'; name: string }
+/** A bracket in the text: the chord, and the key that starts at it (a `{key}` before it) */
+type Mention = { name: string; key?: string }
+type SungWord = { w: string; spots: (Mention & { c: number })[] }
+type Parsed =
+  | { kind: 'h'; label: string; line: number }
+  | { kind: 'k'; key: string; line: number }
+  | { kind: 'c'; names: Mention[]; line: number }
+  | { kind: 'l'; words: SungWord[]; line: number }
+type Tok = { t: 'letter'; ch: string } | { t: 'space' } | ({ t: 'chord' } & Mention)
+/** The key a `{key: X}` names, in its usual spelling; null when it is not one. */
+const keyOf = (text: string): string | null => {
+  const k = parseKey(text.trim())
+  return k ? keyName(k) : null
+}
 const HEADINGS = new Set(['comment', 'c', 'start_of_verse', 'start_of_chorus', 'start_of_bridge'])
 const IGNORED = new Set(['end_of_verse', 'end_of_chorus', 'end_of_bridge', 'cue'])
 /** A row of text as words, spaces and brackets; the problem when it has an unbalanced or empty bracket. */
 function tokenise(row: string): Tok[] | string {
   const out: Tok[] = []
+  let key: string | undefined
   for (let i = 0; i < row.length; i++) {
     const ch = row[i]
     if (ch === '[') {
@@ -48,10 +91,20 @@ function tokenise(row: string): Tok[] | string {
       if (open >= 0 && open < close) return 'a [ inside a bracket'
       const name = row.slice(i + 1, close).trim()
       if (!name) return 'empty bracket []'
-      out.push({ t: 'chord', name })
+      out.push({ t: 'chord', name, ...(key ? { key } : {}) })
+      key = undefined
+      i = close
+    } else if (ch === '{') {
+      const close = row.indexOf('}', i + 1)
+      const m = close < 0 ? null : /^\s*key\s*:(.*)$/i.exec(row.slice(i + 1, close))
+      if (!m) return 'braces { } are for headings and key changes, on a row of their own'
+      const named = keyOf(m[1])
+      if (!named) return `{key: ${m[1].trim()}} is not a key (like A, Bb or F#m)`
+      if (row[close + 1] !== '[' || key) return 'a {key} in a row must be right in front of the chord it starts at'
+      key = named
       i = close
     } else if (ch === ']') return 'unbalanced ]: it needs a [ before it'
-    else if (ch === '{' || ch === '}') return 'braces { } are for headings, on a row of their own'
+    else if (ch === '}') return 'braces { } are for headings and key changes, on a row of their own'
     else if (/\s/.test(ch)) out.push({ t: 'space' })
     else out.push({ t: 'letter', ch })
   }
@@ -65,7 +118,7 @@ function tokenise(row: string): Tok[] | string {
 function rowOf(toks: Tok[], line: number): Parsed {
   const words: SungWord[] = []
   let cur: SungWord | null = null
-  let pending: string[] = []
+  let pending: Mention[] = []
   const letterAfter = (i: number) => {
     for (let k = i + 1; k < toks.length; k++) {
       if (toks[k].t === 'letter') return true
@@ -77,21 +130,23 @@ function rowOf(toks: Tok[], line: number): Parsed {
     if (tk.t === 'space') cur = null
     else if (tk.t === 'letter') {
       if (!cur) {
-        cur = { w: '', spots: pending.map((name) => ({ name, c: 0 })) }
+        cur = { w: '', spots: pending.map((m) => ({ ...m, c: 0 })) }
         words.push(cur)
         pending = []
       }
       cur.w += tk.ch
-    } else if (cur && letterAfter(i)) cur.spots.push({ name: tk.name, c: cur.w.length })
-    else pending.push(tk.name)
+    } else if (cur && letterAfter(i)) cur.spots.push({ name: tk.name, ...(tk.key ? { key: tk.key } : {}), c: cur.w.length })
+    else pending.push({ name: tk.name, ...(tk.key ? { key: tk.key } : {}) })
   })
   if (words.length === 0) return { kind: 'c', names: pending, line }
   const last = words[words.length - 1]
-  for (const name of pending) last.spots.push({ name, c: last.w.length - 1 })
+  for (const m of pending) last.spots.push({ ...m, c: last.w.length - 1 })
   for (const w of words) w.spots.sort((x, y) => x.c - y.c)
   return { kind: 'l', words, line }
 }
-function parse(text: string): { rows: Parsed[]; errors: TextError[] } {
+/** A row of the text that stays a row: the key lines have moved onto their chords. */
+type Placed = Exclude<Parsed, { kind: 'k' }>
+function parse(text: string): { rows: Placed[]; errors: TextError[] } {
   const rows: Parsed[] = []
   const errors: TextError[] = []
   text.split('\n').forEach((raw, i) => {
@@ -103,11 +158,16 @@ function parse(text: string): { rows: Parsed[]; errors: TextError[] } {
       rows.push({ kind: 'c', names: [], line })
       return
     }
-    if (row.startsWith('{')) {
+    if (row.startsWith('{') && !/^\{\s*key\s*:[^}]*\}\s*\[/i.test(row)) {
       const m = /^\{\s*([A-Za-z_]+)\s*(?::(.*))?\}$/.exec(row)
       if (!m || (m[2] ?? '').includes('{')) return void errors.push({ line, message: 'unbalanced { }' })
       const name = m[1].toLowerCase()
       if (HEADINGS.has(name)) rows.push({ kind: 'h', label: oneLine(m[2] ?? ''), line })
+      else if (name === 'key') {
+        const key = keyOf(m[2] ?? '')
+        if (key) rows.push({ kind: 'k', key, line })
+        else errors.push({ line, message: `{key: ${(m[2] ?? '').trim()}} is not a key (like A, Bb or F#m)` })
+      }
       else if (!IGNORED.has(name)) errors.push({ line, message: `unknown directive {${name}}` })
       return
     }
@@ -115,14 +175,36 @@ function parse(text: string): { rows: Parsed[]; errors: TextError[] } {
     if (typeof toks === 'string') return void errors.push({ line, message: toks })
     rows.push(rowOf(toks, line))
   })
-  return { rows, errors }
+  if (errors.length === 0) errors.push(...keysToChords(rows))
+  return { rows: rows.filter((r): r is Placed => r.kind !== 'k'), errors }
+}
+/** The brackets of a row in the order the song's chord changes take them. */
+const mentionsOf = (r: Parsed): Mention[] => (r.kind === 'c' ? r.names : r.kind === 'l' ? r.words.flatMap((w) => w.spots) : [])
+/** A `{key}` row starts at the next chord in the text: it moves onto that bracket (and the row goes). The problems are a key with no chord after it, or two on one chord. */
+function keysToChords(rows: Parsed[]): TextError[] {
+  const errors: TextError[] = []
+  let waiting: { key: string; line: number } | null = null
+  for (const r of rows) {
+    if (r.kind === 'k') {
+      if (waiting) errors.push({ line: r.line, message: `two key changes for one chord ({key: ${waiting.key}} on line ${waiting.line})` })
+      else waiting = r
+      continue
+    }
+    const first = mentionsOf(r)[0]
+    if (!waiting || !first) continue
+    if (first.key) errors.push({ line: waiting.line, message: `two key changes for one chord ({key: ${first.key}} on line ${r.line})` })
+    else first.key = waiting.key
+    waiting = null
+  }
+  if (waiting) errors.push({ line: waiting.line, message: `{key: ${waiting.key}} has no chord after it` })
+  return errors
 }
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 /** The first place where the brackets, in order, are not the song's chord changes, in order. */
 function chordError(rows: Parsed[], names: { t: number; name: string }[]): TextError | null {
   let n = 0
   for (const r of rows) {
-    const found = r.kind === 'c' ? r.names : r.kind === 'l' ? r.words.flatMap((w) => w.spots.map((s) => s.name)) : []
+    const found = mentionsOf(r).map((m) => m.name)
     for (const name of found) {
       const want = names[n]
       if (!want) return { line: r.line, message: `no chord change for [${name}] (the song has ${names.length})` }
@@ -135,6 +217,31 @@ function chordError(rows: Parsed[], names: { t: number; name: string }[]): TextE
     return { line: rows[rows.length - 1]?.line ?? 1, message: `${missing} ${missing === 1 ? 'chord is' : 'chords are'} missing; next is ${names[n].name} at ${clock(names[n].t)}` }
   }
   return null
+}
+const sameKey = (x: string, y: string) => {
+  const p = parseKey(x)
+  const q = parseKey(y)
+  return !!p && !!q && p.tonic === q.tonic && p.minor === q.minor
+}
+/** The key markers the text says, in time order: a `{key}` for the key already in force is no change (a marker that is already there stays). */
+function markersOf(a: SongAnalysis, rows: Parsed[], names: { t: number }[]): KeyMarker[] {
+  const out: KeyMarker[] = []
+  let now = a.key
+  let n = 0
+  for (const r of rows) {
+    for (const m of mentionsOf(r)) {
+      const t = names[n++].t
+      if (!m.key) continue
+      if (!sameKey(m.key, now)) {
+        out.push({ t, key: m.key })
+        now = m.key
+      } else {
+        const had = keyMarkerAt(a, t)
+        if (had && sameKey(had.key, m.key)) out.push(had)
+      }
+    }
+  }
+  return out
 }
 const sameLabel = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase()
 /**
@@ -232,10 +339,31 @@ function timeWords(a: SongAnalysis, words: string[], firstChord: number, lineOf:
  * shows them (`lyricChanges`, with the names the person sees): the n-th bracket of the text must be the n-th change.
  * Chords, sections, beats and the rest are never touched. When the text is refused, nothing changes.
  */
-export function applyLyricsText(a: SongAnalysis, names: { t: number; name: string }[], text: string): ApplyResult {
+export function applyLyricsText(
+  a: SongAnalysis,
+  oldNames: { t: number; name: string }[],
+  text: string,
+  /** the chord changes as the view shows them for another analysis: with numbers shown they depend on the key markers */
+  namesFor?: (a: SongAnalysis) => { t: number; name: string }[],
+): ApplyResult {
   if (text.length > MAX_TEXT) return { ok: false, errors: [{ line: 1, message: 'the text is too long' }] }
   const { rows, errors } = parse(text)
   if (errors.length > 0) return { ok: false, errors }
+  // the key markers the text says; the brackets after a changed key are then read as numbers from the new key
+  let names = oldNames
+  let keys: KeyMarker[] | undefined
+  const count = rows.reduce((sum, r) => sum + mentionsOf(r).length, 0)
+  if (count === oldNames.length) {
+    keys = markersOf(a, rows, oldNames)
+    if (namesFor) {
+      const { keys: _old, ...rest } = a
+      names = namesFor({ ...rest, ...(keys.length > 0 ? { keys } : {}) })
+      if (names.length !== oldNames.length || names.some((x, i) => Math.abs(x.t - oldNames[i].t) > 1e-6)) {
+        const line = rows.find((r) => mentionsOf(r).some((m) => m.key))?.line ?? 1
+        return { ok: false, errors: [{ line, message: 'the key changes alter which chords count as changes; set them in the Chords view' }] }
+      }
+    }
+  }
   const wrong = chordError(rows, names)
   if (wrong) return { ok: false, errors: [wrong] }
   const heads = sectionsOf(rows, a.sections)
@@ -264,6 +392,6 @@ export function applyLyricsText(a: SongAnalysis, names: { t: number; name: strin
       lines.push({ t: words[0].t, end: Math.max(...words.map((w) => w.end)), words })
     }
   }
-  const { layout: _old, ...rest } = a
-  return { ok: true, analysis: { ...rest, lines, ...(layout.length > 0 ? { layout } : {}) } }
+  const { layout: _old, keys: _oldKeys, ...rest } = a
+  return { ok: true, analysis: { ...rest, ...(keys && keys.length > 0 ? { keys } : {}), lines, ...(layout.length > 0 ? { layout } : {}) } }
 }
