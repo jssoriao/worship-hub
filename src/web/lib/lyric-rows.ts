@@ -4,16 +4,16 @@ import { barsOf, chordName, indexAt, placeOf, type ChordLevel, type SongAnalysis
 /** A chord over a word: its name, the letter it sits over, the time it starts (its id), and whether it was placed by hand. */
 export type TokenChord = { name: string; at: number; t: number; placed: boolean }
 export type Token = { w: string; t: number; end: number; chords: TokenChord[]; doubt?: boolean }
-export type Row = { kind: 'section'; label: string; t: number } | { kind: 'chords'; t: number; chords: string[] } | { kind: 'line'; index: number; t: number; end: number; tokens: Token[] }
+export type Row =
+  | { kind: 'section'; label: string; t: number }
+  /** `starts`: the start time of the chord change behind each name */
+  | { kind: 'chords'; t: number; chords: string[]; starts: number[] }
+  | { kind: 'line'; index: number; t: number; end: number; tokens: Token[] }
 
-const LEAD = 0.25 // a chord this much before a word still belongs to it
-
-/**
- * Builds the sheet: section headings, rows of chords where nothing is sung (intro, instrumentals),
- * and lyric lines with each chord over the word being sung when it starts, or over the letter it was placed on by hand
- * (Line.places).
- */
-export function buildRows(a: SongAnalysis, level: ChordLevel): Row[] {
+/** a chord this much before a word (in seconds) still belongs to it */
+export const LEAD = 0.25
+/** The chord changes the Lyrics view shows at a detail level: a chord with the same name as the one before it is not a change. */
+export function lyricChanges(a: SongAnalysis, level: ChordLevel): { t: number; name: string }[] {
   const changes: { t: number; name: string }[] = []
   for (const c of a.chords) {
     const name = chordName(c, level)
@@ -21,6 +21,16 @@ export function buildRows(a: SongAnalysis, level: ChordLevel): Row[] {
     if (changes.length && changes[changes.length - 1].name === name) continue
     changes.push({ t: c.t, name })
   }
+  return changes
+}
+
+/**
+ * Builds the sheet: section headings, rows of chords where nothing is sung (intro, instrumentals),
+ * and lyric lines with each chord over the word being sung when it starts, or over the letter it was placed on by hand
+ * (Line.places).
+ */
+export function buildRows(a: SongAnalysis, level: ChordLevel): Row[] {
+  const changes = lyricChanges(a, level)
   const lines = a.lines.map((l, index) => ({ ...l, index })).filter((l) => l.words.length > 0)
   const rows: Row[] = []
   let ci = 0
@@ -39,29 +49,33 @@ export function buildRows(a: SongAnalysis, level: ChordLevel): Row[] {
   // section starts a new run
   const chordsUntil = (t: number) => {
     let group: string[] = []
+    let starts: number[] = []
     let groupT = 0
     let firstBar = 0
     while (ci < changes.length && changes[ci].t < t - LEAD) {
       const c = changes[ci]
       // a section starting here gets its heading before the chords that follow it
       if (si < a.sections.length && a.sections[si].t <= c.t + 0.5) {
-        if (group.length) rows.push({ kind: 'chords', t: groupT, chords: group })
+        if (group.length) rows.push({ kind: 'chords', t: groupT, chords: group, starts })
         group = []
+        starts = []
         sectionsUpTo(c.t)
       }
       // past this row's bars: the chord starts the next row
       if (group.length && barStarts.length && Math.floor((barOf(c.t) - firstBar) / per) > 0) {
-        rows.push({ kind: 'chords', t: groupT, chords: group })
+        rows.push({ kind: 'chords', t: groupT, chords: group, starts })
         group = []
+        starts = []
       }
       if (group.length === 0) {
         groupT = c.t
         firstBar = barOf(c.t)
       }
       group.push(c.name)
+      starts.push(c.t)
       ci++
     }
-    if (group.length) rows.push({ kind: 'chords', t: groupT, chords: group })
+    if (group.length) rows.push({ kind: 'chords', t: groupT, chords: group, starts })
   }
   for (const line of lines) {
     chordsUntil(line.t)
@@ -100,8 +114,21 @@ export function segmentsOf(tk: Token): Segment[] {
   starts.forEach((at, i) => out.push({ from: at, text: tk.w.slice(at, starts[i + 1] ?? tk.w.length), chords: tk.chords.filter((c) => c.at === at) }))
   return out
 }
-/** The spot one letter before (-1) or after (+1) letter `c` of word `w`, going on into the next or previous word. */
-export function stepPlace(tokens: Token[], w: number, c: number, by: -1 | 1): { w: number; c: number } {
-  if (by > 0) return c + 1 < tokens[w].w.length ? { w, c: c + 1 } : w + 1 < tokens.length ? { w: w + 1, c: 0 } : { w, c }
-  return c > 0 ? { w, c: c - 1 } : w > 0 ? { w: w - 1, c: Math.max(0, tokens[w - 1].w.length - 1) } : { w, c }
+/** ChordPro reads these as chords and directives, so they are left out of words. */
+export const stripMarkup = (s: string) => s.replace(/[[\]{}]/g, '')
+/**
+ * A word as ChordPro text: its chords in brackets in front of their letters ("Pag[D]papala"). Brackets and braces
+ * inside the word are left out, and the chords keep their letters.
+ */
+export function wordText(tk: Token, name: (chord: string) => string = (n) => n): string {
+  const w = stripMarkup(tk.w)
+  const at = (c: TokenChord) => Math.min(stripMarkup(tk.w.slice(0, c.at)).length, Math.max(0, w.length - 1))
+  const placed = tk.chords.map((c) => ({ pos: at(c), name: stripMarkup(name(c.name)) })).sort((x, y) => x.pos - y.pos)
+  let out = ''
+  let from = 0
+  for (const c of placed) {
+    out += `${w.slice(from, c.pos)}[${c.name}]`
+    from = c.pos
+  }
+  return out + w.slice(from)
 }

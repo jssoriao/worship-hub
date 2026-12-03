@@ -3,6 +3,8 @@ import type { Chord, Line, SongAnalysis } from './analysis'
 import { parseChart } from './chart'
 import { chartFromAnalysis } from './chart-from-analysis'
 import { respellChord } from './chords'
+import { lyricChanges } from './lyric-rows'
+import { applyLyricsText } from './lyrics-text'
 
 // made-up words and chords only
 
@@ -193,5 +195,37 @@ describe('chords placed by hand in the Lyrics view', () => {
     // the 0.3 s A would be a quick chord; placed by hand, it stays
     const text = chartFromAnalysis(song({ chords: [chord(0, 1.2, 'D'), chord(1.2, 1.5, 'A'), chord(1.5, 4, 'G')], lines }))
     expect(text).toContain('Pag[D]papala [G]laging [A]laan')
+  })
+})
+describe('a song whose Lyrics view was laid out by hand', () => {
+  const a = song({
+    key: 'F major',
+    sections: [
+      { t: 4, end: 10, label: 'Verse' },
+      { t: 10, end: 16, label: 'Break' },
+    ],
+    chords: [chord(0, 2, 'F'), chord(4, 6, 'A#'), chord(6, 8, 'C'), chord(10, 12, 'Dm'), chord(12, 14, 'C')],
+    lines: [line(4, 'one two three four')],
+  })
+  const text = '{comment: Verse}\n[F]\n[A#]one two [C]thr[C]ee four\n\n{comment: Break}\n[Dm]\n[C]'
+  it('is the layout: headings with their cues, the chords where they were put, the rows of chords, the key\'s spelling', () => {
+    const laid = applyLyricsText(a, lyricChanges(a, 'simple'), text.replace('thr[C]ee', 'three'))
+    if (!laid.ok) throw new Error(laid.errors[0].message)
+    expect(chartFromAnalysis(laid.analysis, { level: 'simple' })).toBe(
+      ['{key: F}', '', '{start_of_verse: Verse}', '{cue: 0:00.0}', '[F]', '[Bb]one two [C]three four', '{end_of_verse}', '', '{comment: Break}', '{cue: 0:10.0}', '[Dm]', '[C]', ''].join('\n'),
+    )
+  })
+  it('puts a chord over the letter it sits on and reads back as the same chart', () => {
+    const laid = applyLyricsText(a, lyricChanges(a, 'simple'), '{comment: Verse}\n[F]\n[A#]one two thr[C]ee four\n[Dm] [C]')
+    if (!laid.ok) throw new Error(laid.errors[0].message)
+    const chart = chartFromAnalysis(laid.analysis, { level: 'simple' })
+    expect(chart).toContain('[Bb]one two thr[C]ee four')
+    expect(parseChart(chart).sections.length).toBeGreaterThan(0)
+  })
+  it('ignores the chord-count options, and a song with no layout is built as before', () => {
+    const laid = applyLyricsText(a, lyricChanges(a, 'simple'), '{comment: Verse}\n[F]\n[A#]one two [C]three four\n[Dm] [C]')
+    if (!laid.ok) throw new Error(laid.errors[0].message)
+    expect(chartFromAnalysis(laid.analysis, { level: 'simple', quickChords: true, maxWords: 4 })).toBe(chartFromAnalysis(laid.analysis, { level: 'simple' }))
+    expect(chartFromAnalysis(a, { level: 'simple' })).toContain('{start_of_verse: Verse}')
   })
 })

@@ -45,6 +45,16 @@ export interface ChordPlace {
   w: number
   c: number
 }
+/**
+ * One row of the Lyrics view as the song's editors laid it out (see lyric-layout.ts): a heading, a row of chords with
+ * no words, or a sung line with its chords over letters. Chords are tied to a row by the time they start, never by name.
+ */
+export type LayoutRow =
+  | { k: 'h'; label: string }
+  /** `starts`: the start times (seconds) of the chord changes on this row */
+  | { k: 'c'; starts: number[] }
+  /** line `line` of `SongAnalysis.lines`; the chord starting at `t` sits over letter `c` of word `w` */
+  | { k: 'l'; line: number; spots: { t: number; w: number; c: number }[] }
 export interface SongAnalysis {
   key: string
   bpm: number
@@ -54,6 +64,8 @@ export interface SongAnalysis {
   lines: Line[]
   /** how many bars of chords with no words (an intro, an instrumental) go on one row of the Lyrics view; 2 when not set */
   barsPerLine?: BarsPerLine
+  /** how the Lyrics view is laid out, when someone has edited it as text; without it the view is built from the timing */
+  layout?: LayoutRow[]
 }
 /** The choices for `barsPerLine`. */
 export const BARS_PER_LINE = [1, 2, 4] as const
@@ -67,6 +79,7 @@ type Raw = {
   sections?: unknown
   lines?: unknown
   barsPerLine?: unknown
+  layout?: unknown
 }
 const arr = (v: unknown): unknown[][] => (Array.isArray(v) ? v.filter((x): x is unknown[] => Array.isArray(x)) : [])
 const sec = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v / 1000 : 0)
@@ -104,7 +117,30 @@ export function parseAnalysis(raw: Raw): SongAnalysis {
       ...placesOf(l[3]),
     })),
     ...(BARS_PER_LINE.includes(raw.barsPerLine as BarsPerLine) ? { barsPerLine: raw.barsPerLine as BarsPerLine } : {}),
+    ...layoutOf(raw.layout),
   }
+}
+const MAX_LAYOUT_ROWS = 2000
+const MAX_SPOTS = 20
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+/**
+ * The stored layout, ["h", label] / ["c", [ms...]] / ["l", line, [[ms, word, letter]...]], as `{ layout }`. Rows that do
+ * not make sense are dropped one by one; nothing is returned when none are left.
+ */
+function layoutOf(v: unknown): { layout?: LayoutRow[] } {
+  if (!Array.isArray(v)) return {}
+  const rows: LayoutRow[] = []
+  for (const r of v.slice(0, MAX_LAYOUT_ROWS)) {
+    if (!Array.isArray(r)) continue
+    if (r[0] === 'h' && typeof r[1] === 'string') rows.push({ k: 'h', label: r[1] })
+    else if (r[0] === 'c' && Array.isArray(r[1]) && r[1].every(finite)) rows.push({ k: 'c', starts: (r[1] as number[]).map((x) => x / 1000) })
+    else if (r[0] === 'l' && count(r[1]) && Array.isArray(r[2])) {
+      const spots = r[2].slice(0, MAX_SPOTS).flatMap((p) => (Array.isArray(p) && finite(p[0]) && count(p[1]) && count(p[2]) ? [{ t: p[0] / 1000, w: p[1], c: p[2] }] : []))
+      rows.push({ k: 'l', line: r[1], spots })
+    }
+  }
+  return rows.length > 0 ? { layout: rows } : {}
 }
 
 /** A line's stored places, [[chord ms, word, letter]], as `{ places }` (nothing when it has none). */
