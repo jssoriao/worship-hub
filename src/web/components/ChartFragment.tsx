@@ -1,11 +1,14 @@
 import { formatTime, lineKind, type ChartLine, type ChartSection } from '../lib/chart'
 import { SECTION_CLASS } from '../lib/chart-view'
 
-/** Turns a chord as written into the one to show (transposed, capo shapes, or a number). */
-export type ChordShow = (chord: string) => string
-
+import { KeyTag } from './player/KeyTag'
+/** Turns a chord as written into the one to show (transposed, capo shapes, or a number); `key` is the key it counts from, after a key change. */
+export type ChordShow = (chord: string, key?: string) => string
+/** The new key of a key change as it is shown (moved with the chart's key). */
+export type KeyShow = (key: string) => string
+const same: KeyShow = (key) => key
 /** A line: chords over the words. Lines without words show only the chords, lines without chords only the words. */
-export function LineView({ line, show }: { line: ChartLine; show: ChordShow }) {
+export function LineView({ line, show, tag = same }: { line: ChartLine; show: ChordShow; tag?: KeyShow }) {
   const kind = lineKind(line)
   const hasChords = kind !== 'l'
   const hasWords = kind !== 'c'
@@ -13,7 +16,10 @@ export function LineView({ line, show }: { line: ChartLine; show: ChordShow }) {
     return (
       <div className="flex flex-wrap gap-x-[1.2em] py-[0.1em] font-semibold leading-snug text-(--chord)">
         {line.filter((seg) => seg.chord).map((seg, k) => (
-          <span key={k}>{show(seg.chord)}</span>
+          <span key={k}>
+            {seg.change && seg.key && <KeyTag tone="sheet" marker={{ key: tag(seg.key) }} />}
+            {show(seg.chord, seg.key)}
+          </span>
         ))}
       </div>
     )
@@ -23,7 +29,10 @@ export function LineView({ line, show }: { line: ChartLine; show: ChordShow }) {
     <div className="flex flex-wrap py-[0.1em]">
       {line.map((seg, k) => (
         <span key={k} className="inline-flex flex-col">
-          <span className="min-h-[1.2em] whitespace-pre pr-[0.4em] text-[0.85em] font-semibold leading-tight text-(--chord)">{seg.chord ? show(seg.chord) : ''}</span>
+          <span className="min-h-[1.2em] whitespace-pre pr-[0.4em] text-[0.85em] font-semibold leading-tight text-(--chord)">
+            {seg.change && seg.key && <KeyTag tone="sheet" marker={{ key: tag(seg.key) }} />}
+            {seg.chord ? show(seg.chord, seg.key) : ''}
+          </span>
           <span className="whitespace-pre-wrap leading-snug">{seg.text === '' ? '\u00a0' : seg.text}</span>
         </span>
       ))}
@@ -38,6 +47,7 @@ interface FragmentProps {
   header: boolean
   continued: boolean
   show: ChordShow
+  tag?: KeyShow
   active?: boolean
   /** when set, the cue time is a button that seeks there */
   onJump?: (t: number) => void
@@ -48,7 +58,7 @@ interface FragmentProps {
 }
 
 /** Lines [from, to) of a section, with its heading. */
-export function SectionFragment({ section, from, to, header, continued, show, active = false, onJump, onPick, loopMark = null }: FragmentProps) {
+export function SectionFragment({ section, from, to, header, continued, show, tag, active = false, onJump, onPick, loopMark = null }: FragmentProps) {
   // a ring (no size of its own, so the measured layout stays as it is)
   const mark = loopMark === 'anchor' ? 'ring-4 ring-(--chord)' : loopMark === 'loop' ? 'ring-2 ring-(--chord)/60' : ''
   const picking = onPick
@@ -73,7 +83,7 @@ export function SectionFragment({ section, from, to, header, continued, show, ac
     >
       {header && <SectionHeading section={section} continued={continued} onJump={onPick ? undefined : onJump} />}
       {section.lines.slice(from, to).map((line, j) => (
-        <LineView key={from + j} line={line} show={show} />
+        <LineView key={from + j} line={line} show={show} tag={tag} />
       ))}
     </section>
   )

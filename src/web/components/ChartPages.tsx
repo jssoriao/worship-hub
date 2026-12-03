@@ -99,7 +99,7 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
     return inLoop(loopPick.loop, t) ? ('loop' as const) : null
   }
   const display = useMemo(() => chordDisplay(chart.key || fallbackKey || '', song, view), [chart.key, fallbackKey, song, view])
-  const { show } = display
+  const { show, tag } = display
   const meta = [
     chart.artist,
     display.sounding && `Key ${keyName(display.sounding)}`,
@@ -219,7 +219,7 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
       if (l.wraps === 0) return setLayout(l)
     }
     setLayout(measure(paperMode ? Math.max(0.6, 12 / (basePx * scale)) : 1))
-  }, [chart, show, heading, meta, colWidthFor, contentH, basePx, view.scale, view.columns, paperMode, scale, perView, frame.h])
+  }, [chart, show, tag, heading, meta, colWidthFor, contentH, basePx, view.scale, view.columns, paperMode, scale, perView, frame.h])
 
   const { pages, text, titleH, columns } = layout
   const fontPx = basePx * text
@@ -378,6 +378,7 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
                               header={f.header}
                               continued={f.continued}
                               show={show}
+                              tag={tag}
                               active={f.section === active}
                               onJump={onJump}
                               onPick={loopPick?.picking && loopItems.has(f.section) ? () => loopPick.onPick(loopItems.get(f.section)!) : undefined}
@@ -406,7 +407,7 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
           </div>
           <div data-body="">
             <div data-ref="cl">
-              <LineView line={[{ chord: 'A', text: 'Word' }]} show={show} />
+              <LineView line={[{ chord: 'A', text: 'Word' }]} show={show} tag={tag} />
             </div>
             <div data-ref="c">
               <LineView line={[{ chord: 'A', text: '' }]} show={show} />
@@ -421,7 +422,7 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
                 </div>
                 {section.lines.map((line, j) => (
                   <div key={j} data-l={lineKind(line)}>
-                    <LineView line={line} show={show} />
+                    <LineView line={line} show={show} tag={tag} />
                   </div>
                 ))}
               </section>

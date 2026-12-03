@@ -17,8 +17,11 @@
  * - Every section gets a `{cue}` from where it starts, so the chart follows the stems.
  * - Chords are spelled for the key (G# becomes Ab in a song in Ab).
  * - Sections stay in the order of the recording, repeats written out.
+ * - A key marker of the analysis (a new key starting at a chord) becomes a `{key: A}` line in front of that chord (a line
+ *   is split there when the chord is not its first), and the chords from it on are spelled for the new key. The marked
+ *   chord is never dropped as a quick chord or merged into a repeat.
  */
-import { chordChanges, type ChordLevel, type SongAnalysis, type Word as SungWord } from './analysis'
+import { chordChanges, keyAt, keyMarkerAt, type ChordLevel, type SongAnalysis, type Word as SungWord } from './analysis'
 /** A sung word with the chords placed on its letters by hand (chord start time, letter). */
 type Word = SungWord & { places?: { t: number; c: number }[] }
 import { keyName, parseKey, prefersFlats, respellChord } from './chords'
@@ -43,25 +46,30 @@ const PER_LINE = 4
 /** a chord lasting less than this many beats is a quick chord (a one-beat passing chord is not: detected beats are not exact) */
 const QUICK_BEATS = 0.75
 
-type Change = { t: number; name: string; end?: number }
+type Change = { t: number; name: string; end?: number; key?: string }
 type Section = { t: number; label: string }
 
 export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): string {
   const level = opts.level ?? 'simple'
   const maxWords = Math.max(4, opts.maxWords ?? 10)
   const key = parseKey(a.key)
-  const spell = (name: string) => (key ? respellChord(name, prefersFlats(key)) : name)
-
+  // a chord is spelled for the key in force where it starts (a key marker moves it)
+  const spell = (name: string, t: number) => {
+    const k = parseKey(keyAt(a, t)) ?? key
+    return k ? respellChord(name, prefersFlats(k)) : name
+  }
   const spelled: Change[] = []
   for (const c of chordChanges(a, level)) {
-    const name = spell(c.name)
+    const name = spell(c.name, c.t)
+    const marker = keyMarkerAt(a, c.t)
     const last = spelled[spelled.length - 1]
-    if (last?.name !== name) spelled.push({ t: c.t, name, end: c.end })
+    if (last?.name !== name || marker) spelled.push({ t: c.t, name, end: c.end, ...(marker ? { key: marker.key } : {}) })
     else last.end = c.end
   }
   // a chord placed by hand in the Lyrics view is wanted on the sheet, however short it is
   const placed = a.lines.flatMap((l) => (l.places ?? []).map((p) => p.t))
-  const changes = opts.quickChords ? spelled : withoutQuick(spelled, (QUICK_BEATS * 60) / (a.bpm > 0 ? a.bpm : 100), placed)
+  // a chord that starts a key carries the key in its name until the text is written (see placeKeys)
+  const changes = (opts.quickChords ? spelled : withoutQuick(spelled, (QUICK_BEATS * 60) / (a.bpm > 0 ? a.bpm : 100), placed)).map((c) => (c.key ? { ...c, name: `${KEY_OPEN}${c.key}${KEY_CLOSE}${c.name}` } : c))
   const lines = a.lines
     .map((l) => l.words.map((w, k): Word => ({ ...w, w: clean(w.w), places: (l.places ?? []).filter((p) => p.w === k).map((p) => ({ t: p.t, c: p.c })) })).filter((w) => w.w !== ''))
     .filter((words) => words.length > 0)
@@ -78,8 +86,8 @@ export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): str
 
   // a song whose Lyrics view was laid out by hand: the chart is that layout
   if (a.layout?.length) {
-    layoutBlocks(resolveRows(a, level), spell, out)
-    return out.join('\n') + '\n'
+    layoutBlocks(resolveRows(a, level), (n, t) => withKey(a, spell(n, t), t), out)
+    return placeKeys(out, key ? keyName(key) : '').join('\n') + '\n'
   }
   // each line and chord belongs to the last section starting at or before it (the first one gets
   // what comes before it); a chord counts from slightly earlier, as it is played for the next word
@@ -104,11 +112,46 @@ export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): str
     out.push(...body)
     if (kind) out.push(`{end_of_${kind}}`)
   })
-  return out.join('\n') + '\n'
+  return placeKeys(out, key ? keyName(key) : '').join('\n') + '\n'
 }
+// marks a chord name as the start of a key until the text is written (characters no chart or word can hold)
+const KEY_OPEN = '\u0001'
+const KEY_CLOSE = '\u0002'
+/** A chord name as written for the layout's rows: with its key when a key marker starts at `t`. */
+function withKey(a: SongAnalysis, spelled: string, t: number): string {
+  const marker = keyMarkerAt(a, t)
+  return marker ? `${KEY_OPEN}${marker.key}${KEY_CLOSE}${spelled}` : spelled
+}
+/**
+ * Turns the key marks in the written lines into `{key: A}` lines in front of their chord (splitting a line there when
+ * the chord is not first on it). A mark for the key already in force is dropped (a chord held over a line is written
+ * again and carries its mark again).
+ */
+function placeKeys(lines: string[], first: string): string[] {
+  const out: string[] = []
+  let running = first
+  for (const line of lines) {
+    let rest = line
+    for (let m = markIn(rest); m; m = markIn(rest)) {
+      const head = rest.slice(0, m.index)
+      const tail = '[' + rest.slice(m.index + m[0].length)
+      if (m[1] === running) {
+        rest = head + tail
+        continue
+      }
+      running = m[1]
+      if (head.trim()) out.push(head.trimEnd())
+      out.push(`{key: ${m[1]}}`)
+      rest = tail
+    }
+    out.push(rest)
+  }
+  return out
+}
+const markIn = (s: string) => new RegExp(`\\[${KEY_OPEN}([^${KEY_CLOSE}]*)${KEY_CLOSE}`).exec(s)
 
 /** The rows of the Lyrics view as blocks of the chart: a heading, its cue, and a line for each row. */
-function layoutBlocks(rows: Row[], spell: (name: string) => string, out: string[]) {
+function layoutBlocks(rows: Row[], spell: (name: string, t: number) => string, out: string[]) {
   const groups: { label: string; t: number; rows: Row[] }[] = []
   for (const r of rows) {
     if (r.kind === 'section') groups.push({ label: r.label, t: r.t, rows: [] })
@@ -123,7 +166,7 @@ function layoutBlocks(rows: Row[], spell: (name: string) => string, out: string[
     out.push(kind ? `{start_of_${kind}: ${oneLine(g.label)}}` : `{comment: ${oneLine(g.label)}}`)
     out.push(`{cue: ${cueTime(g.t)}}`)
     for (const r of g.rows) {
-      if (r.kind === 'chords') out.push(r.chords.map((n) => `[${stripMarkup(spell(n))}]`).join(' '))
+      if (r.kind === 'chords') out.push(r.chords.map((n, i) => `[${stripMarkup(spell(n, r.starts[i]))}]`).join(' '))
       else if (r.kind === 'line') out.push(r.tokens.map((tk) => wordText(tk, spell)).filter((w) => w !== '').join(' '))
     }
     if (kind) out.push(`{end_of_${kind}}`)
@@ -167,7 +210,7 @@ function withoutQuick(changes: Change[], min: number, keep: number[] = []): Chan
   const out: Change[] = []
   changes.forEach((c, i) => {
     const next = changes[i + 1]
-    if (keep.some((t) => Math.abs(t - c.t) < 0.002)) {
+    if (c.key || keep.some((t) => Math.abs(t - c.t) < 0.002)) {
       out.push(c)
       return
     }

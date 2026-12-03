@@ -256,7 +256,7 @@ export function barsOf(beats: Beat[]): Beat[][] {
 
 /**
  * The chord changes from `time` on, by name at this level (repeats of the same name are one
- * change): the current one first.
+ * change, unless a new key starts there): the current one first.
  */
 export function chordChanges(a: SongAnalysis, level: ChordLevel): { t: number; end: number; name: string }[] {
   const out: { t: number; end: number; name: string }[] = []
@@ -264,7 +264,7 @@ export function chordChanges(a: SongAnalysis, level: ChordLevel): { t: number; e
     const name = chordName(c, level)
     if (!name) continue
     const last = out[out.length - 1]
-    if (last && last.name === name && c.t - last.end < 0.3) last.end = c.end
+    if (last && last.name === name && c.t - last.end < 0.3 && !keyMarkerAt(a, c.t)) last.end = c.end
     else out.push({ t: c.t, end: c.end, name })
   }
   return out

@@ -121,10 +121,10 @@ export const stripMarkup = (s: string) => s.replace(/[[\]{}]/g, '')
  * A word as ChordPro text: its chords in brackets in front of their letters ("Pag[D]papala"). Brackets and braces
  * inside the word are left out, and the chords keep their letters.
  */
-export function wordText(tk: Token, name: (chord: string) => string = (n) => n): string {
+export function wordText(tk: Token, name: (chord: string, t: number) => string = (n) => n): string {
   const w = stripMarkup(tk.w)
   const at = (c: TokenChord) => Math.min(stripMarkup(tk.w.slice(0, c.at)).length, Math.max(0, w.length - 1))
-  const placed = tk.chords.map((c) => ({ pos: at(c), name: stripMarkup(name(c.name)) })).sort((x, y) => x.pos - y.pos)
+  const placed = tk.chords.map((c) => ({ pos: at(c), name: stripMarkup(name(c.name, c.t)) })).sort((x, y) => x.pos - y.pos)
   let out = ''
   let from = 0
   for (const c of placed) {

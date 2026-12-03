@@ -1,4 +1,5 @@
 import { formatTime, type Chart } from '../lib/chart'
+import { KeyTag } from './player/KeyTag'
 
 interface Props {
   chart: Chart
@@ -9,11 +10,13 @@ interface Props {
   /** receives each section's element, so the page can scroll to the active one */
   sectionRef?: (index: number, el: HTMLElement | null) => void
   /** how a chord is written (Nashville numbers, say); the chord as it is in the text when absent */
-  show?: (chord: string) => string
+  show?: (chord: string, key?: string) => string
+  /** how a key change's new key is written; as it is in the text when absent */
+  tag?: (key: string) => string
 }
 
 /** A chart as chords over lyrics, one box per section. */
-export default function ChartView({ chart, active = -1, onJump, sectionRef, show }: Props) {
+export default function ChartView({ chart, active = -1, onJump, sectionRef, show, tag }: Props) {
   return (
     <div className="space-y-3">
       {chart.sections.map((section, i) => {
@@ -47,7 +50,10 @@ export default function ChartView({ chart, active = -1, onJump, sectionRef, show
               <div key={j} className="flex flex-wrap leading-tight">
                 {line.map((seg, k) => (
                   <span key={k} className="inline-flex flex-col">
-                    <span className="min-h-[1.25em] whitespace-pre pr-2 text-sm font-semibold text-highlight">{show ? show(seg.chord) : seg.chord}</span>
+                    <span className="min-h-[1.25em] whitespace-pre pr-2 text-sm font-semibold text-highlight">
+                      {seg.change && seg.key && <KeyTag marker={{ key: tag ? tag(seg.key) : seg.key }} className="mr-1" />}
+                      {show ? show(seg.chord, seg.key) : seg.chord}
+                    </span>
                     <span className="whitespace-pre pb-1 text-base">{seg.text === '' && seg.chord !== '' ? '\u00a0' : seg.text}</span>
                   </span>
                 ))}
