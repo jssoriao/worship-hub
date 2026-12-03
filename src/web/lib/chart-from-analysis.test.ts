@@ -186,3 +186,12 @@ describe('respellChord', () => {
     expect(respellChord('N.C.', true)).toBe('N.C.')
   })
 })
+
+describe('chords placed by hand in the Lyrics view', () => {
+  it('go on their letter in a built chart, short or not', () => {
+    const lines: Line[] = [{ ...line(0, 'Pagpapala laging laan'), places: [{ t: 0, w: 0, c: 3 }, { t: 1.2, w: 2, c: 0 }] }]
+    // the 0.3 s A would be a quick chord; placed by hand, it stays
+    const text = chartFromAnalysis(song({ chords: [chord(0, 1.2, 'D'), chord(1.2, 1.5, 'A'), chord(1.5, 4, 'G')], lines }))
+    expect(text).toContain('Pag[D]papala [G]laging [A]laan')
+  })
+})

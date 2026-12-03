@@ -242,7 +242,17 @@ export function setLineText(a: SongAnalysis, index: number, text: string): SongA
     word.t = at
     word.end = at
   })
-  const next: Line = { t: timed[0].t, end: timed[timed.length - 1].end, words: timed }
+  // a chord placed by hand stays on its word when that word is kept (on its first letter when it got shorter); on a
+  // word that went, it goes back to its timing
+  const kept = new Map<number, number>()
+  pairs.forEach((p, k) => {
+    if (p) kept.set(p[0], k)
+  })
+  const places = (line.places ?? []).flatMap((p) => {
+    const k = kept.get(p.w)
+    return k === undefined ? [] : [{ ...p, w: k, c: p.c < words[k].length ? p.c : 0 }]
+  })
+  const next: Line = { t: timed[0].t, end: timed[timed.length - 1].end, words: timed, ...(places.length ? { places } : {}) }
   const lines = [...a.lines]
   lines[index] = next
   return { ...a, lines }
@@ -365,17 +375,50 @@ export function splitLine(a: SongAnalysis, index: number, at: number): SongAnaly
   const first = line.words.slice(0, at)
   const rest = line.words.slice(at)
   const lines = [...a.lines]
-  lines.splice(index, 1, { t: line.t, end: first[first.length - 1].end, words: first }, { t: rest[0].t, end: line.end, words: rest })
+  // the chords placed by hand go with their words
+  const mine = (line.places ?? []).filter((p) => p.w < at)
+  const theirs = (line.places ?? []).filter((p) => p.w >= at).map((p) => ({ ...p, w: p.w - at }))
+  lines.splice(
+    index,
+    1,
+    { t: line.t, end: first[first.length - 1].end, words: first, ...(mine.length ? { places: mine } : {}) },
+    { t: rest[0].t, end: line.end, words: rest, ...(theirs.length ? { places: theirs } : {}) },
+  )
   return { ...a, lines }
 }
 
+/**
+ * Puts the chord that starts at `t` over letter `c` of word `w` of line `index`, for the Lyrics view and charts built
+ * from it; its timing is not changed. Another chord placed on that letter moves to its timing again.
+ */
+export function placeChord(a: SongAnalysis, index: number, t: number, w: number, c: number): SongAnalysis {
+  const line = a.lines[index]
+  const word = line?.words[w]
+  if (!line || !word) return a
+  const at = Math.min(Math.max(0, Math.floor(c)), Math.max(0, word.w.length - 1))
+  const others = (line.places ?? []).filter((p) => Math.abs(p.t - t) >= 0.002 && !(p.w === w && p.c === at))
+  const lines = [...a.lines]
+  lines[index] = { ...line, places: [...others, { t, w, c: at }].sort((x, y) => x.w - y.w || x.c - y.c) }
+  return { ...a, lines }
+}
+/** The chord starting at `t` (all of them when `t` is undefined) of line `index` goes back to where its timing puts it. */
+export function unplaceChord(a: SongAnalysis, index: number, t?: number): SongAnalysis {
+  const line = a.lines[index]
+  if (!line?.places?.length) return a
+  const places = t === undefined ? [] : line.places.filter((p) => Math.abs(p.t - t) >= 0.002)
+  const lines = [...a.lines]
+  const { places: _drop, ...rest } = line
+  lines[index] = places.length ? { ...rest, places } : rest
+  return { ...a, lines }
+}
 /** Joins line `index` with the one after it. */
 export function joinWithNextLine(a: SongAnalysis, index: number): SongAnalysis {
   const line = a.lines[index]
   const next = a.lines[index + 1]
   if (!line || !next) return a
   const lines = [...a.lines]
-  lines.splice(index, 2, { t: line.t, end: next.end, words: [...line.words, ...next.words] })
+  const places = [...(line.places ?? []), ...(next.places ?? []).map((p) => ({ ...p, w: p.w + line.words.length }))]
+  lines.splice(index, 2, { t: line.t, end: next.end, words: [...line.words, ...next.words], ...(places.length ? { places } : {}) })
   return { ...a, lines }
 }
 
@@ -390,7 +433,12 @@ export function toStored(a: SongAnalysis) {
     beats: a.beats.map((b) => [ms(b.t), b.n]),
     chords: a.chords.map((c) => [ms(c.t), ms(c.end), c.basic, c.simple, c.complex, c.bass]),
     sections: a.sections.map((s) => [ms(s.t), ms(s.end), s.label]),
-    lines: a.lines.map((l) => [ms(l.t), ms(l.end), l.words.map((w) => (w.doubt === undefined ? [w.w, ms(w.t), ms(w.end)] : [w.w, ms(w.t), ms(w.end), Math.round(w.doubt * 100)]))]),
+    lines: a.lines.map((l) => [
+      ms(l.t),
+      ms(l.end),
+      l.words.map((w) => (w.doubt === undefined ? [w.w, ms(w.t), ms(w.end)] : [w.w, ms(w.t), ms(w.end), Math.round(w.doubt * 100)])),
+      ...(l.places?.length ? [l.places.map((p) => [ms(p.t), p.w, p.c])] : []),
+    ]),
     ...(a.barsPerLine ? { barsPerLine: a.barsPerLine } : {}),
   }
 }

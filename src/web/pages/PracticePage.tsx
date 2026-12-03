@@ -31,7 +31,7 @@ import { ShapesView } from '../components/player/ShapesView'
 import { StemTimeline, type TimelineStem } from '../components/player/StemTimeline'
 import type { Instrument } from '../components/player/ChordShape'
 import { fetchAnalysis, fetchAnalysisVersion, indexAt, numberAnalysis, transposeAnalysis, type ChordLevel, type SongAnalysis } from '../lib/analysis'
-import { addLine, approveLine, copyBars, lyricsText, retimeLines, setAllLyrics, copySectionChords, copySectionLyrics, deleteLine, joinWithNextLine, listVersions, removeChordAt, removeSectionAt, retimeWords, saveAnalysis, setChordAt, setLineText, setSectionAt, splitLine, type AnalysisVersion } from '../lib/analysis-edit'
+import { addLine, approveLine, copyBars, lyricsText, retimeLines, setAllLyrics, copySectionChords, copySectionLyrics, deleteLine, joinWithNextLine, listVersions, placeChord, unplaceChord, removeChordAt, removeSectionAt, retimeWords, saveAnalysis, setChordAt, setLineText, setSectionAt, splitLine, type AnalysisVersion } from '../lib/analysis-edit'
 import { chartsPath, keyFromAddress, practicePath, resolveSongParam, songFromAddress } from '../lib/address'
 import { useChurch } from '../lib/church-context'
 import { useIsMobileLayout } from '../lib/layout-context'
@@ -1241,6 +1241,8 @@ export default function PracticePage() {
                 onListen={(t, end) => void listenFrom(t, end)}
                 onCopyLyrics={(from, to) => change((a) => copySectionLyrics(a, from, to))}
                 onTapWords={(line) => setTapRequest((r) => ({ line, n: (r?.n ?? 0) + 1 }))}
+                onPlaceChord={(line, t, w, c) => change((a) => placeChord(a, line, t, w, c))}
+                onUnplaceChord={(line, t) => change((a) => unplaceChord(a, line, t))}
                 onStartEdit={canEditView && !editing ? () => setEditing(true) : undefined}
                 loop={loop}
                 picking={picking === 'sections' && !editing}

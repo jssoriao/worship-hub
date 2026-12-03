@@ -44,7 +44,33 @@ describe('chords where a section starts', () => {
     }
     const rows = buildRows(a, 'simple')
     const line = rows.find((r) => r.kind === 'line')
-    expect(line && line.kind === 'line' ? line.tokens.flatMap((tk) => tk.chords) : []).toEqual(['C'])
+    expect(line && line.kind === 'line' ? line.tokens.flatMap((tk) => tk.chords.map((c) => c.name)) : []).toEqual(['C'])
     expect(rows.map((r) => (r.kind === 'section' ? r.label : r.kind === 'chords' ? r.chords.join(' ') : 'line'))).toEqual(['Verse', 'line', 'Interlude', 'F G'])
+  })
+})
+
+describe('chords placed by hand', () => {
+  it('sit over the letter chosen, whatever their timing; the others follow timing', async () => {
+    const { buildRows, segmentsOf } = await import('./lyric-rows')
+    const a: SongAnalysis = {
+      key: 'C major',
+      bpm: 120,
+      beats: [],
+      chords: [chord(0, 'C'), chord(1, 'G')],
+      sections: [],
+      lines: [{ t: 0, end: 2, words: [{ w: 'Made', t: 0, end: 0.9 }, { w: 'upword', t: 1, end: 2 }], places: [{ t: 0, w: 1, c: 2 }] }],
+    }
+    const line = buildRows(a, 'simple').find((r) => r.kind === 'line')
+    if (!line || line.kind !== 'line') throw new Error('no line')
+    // C is placed on "up|word" letter 2; G follows its timing (word 2, its first letter)
+    expect(line.tokens[0].chords).toEqual([])
+    expect(line.tokens[1].chords.map((c) => [c.name, c.at, c.placed])).toEqual([
+      ['G', 0, false],
+      ['C', 2, true],
+    ])
+    expect(segmentsOf(line.tokens[1]).map((s) => [s.text, s.chords.map((c) => c.name).join()])).toEqual([
+      ['up', 'G'],
+      ['word', 'C'],
+    ])
   })
 })

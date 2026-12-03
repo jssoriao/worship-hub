@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { CopyFrom } from './CopyFrom'
 import { EditPopover } from './EditPopover'
 import { indexAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
-import { buildRows } from '../../lib/lyric-rows'
+import { buildRows, segmentsOf, stepPlace, type Token } from '../../lib/lyric-rows'
 import { sectionLines } from '../../lib/analysis-edit'
 import { inLoop, sectionItems, type LoopItem } from '../../lib/loop-context'
 
@@ -29,6 +29,10 @@ interface Props {
   onTapWords?: (index: number) => void
   /** with no lyrics yet: start edit mode from the empty page (editors only) */
   onStartEdit?: () => void
+  /** edit mode: put the chord starting at `t` over letter `c` of word `w` of line `index` (its timing stays) */
+  onPlaceChord?: (index: number, t: number, w: number, c: number) => void
+  /** edit mode: the chord starting at `t` (every chord of the line when undefined) goes back to its timing */
+  onUnplaceChord?: (index: number, t?: number) => void
   /** the loop playing (its sections are marked) */
   loop?: LoopItem | null
   /** choosing a loop: the section headings become buttons that pick; `anchor` is the first one picked */
@@ -40,8 +44,26 @@ interface Props {
 }
 
 /** Chords over the lyrics, by section; the line being sung is bright and its words light up as they are sung. */
-export function LyricsView({ analysis, level, position, onSeek, follow, editing = false, onLine, onDeleteLine, onJoinLine, onApproveLine, onListen, onCopyLyrics, onTapWords, onStartEdit, loop = null, picking = false, anchor = null, onPick, end = 0 }: Props) {
+export function LyricsView({ analysis, level, position, onSeek, follow, editing = false, onLine, onDeleteLine, onJoinLine, onApproveLine, onListen, onCopyLyrics, onTapWords, onStartEdit, onPlaceChord, onUnplaceChord, loop = null, picking = false, anchor = null, onPick, end = 0 }: Props) {
   const [open, setOpen] = useState<number | null>(null)
+  // moving the chords of one line (edit mode): the line, and the chord picked (by its start time) to go to a letter
+  const [moving, setMoving] = useState<{ line: number; t: number | null } | null>(null)
+  // a chord dragged with a mouse: the letter under the pointer
+  const [hover, setHover] = useState<{ w: number; c: number } | null>(null)
+  const drag = useRef<{ t: number; moved: boolean } | null>(null)
+  const dragged = useRef(false)
+  if (!editing && moving) setMoving(null)
+  useEffect(() => {
+    if (!moving) return
+    // Esc ends moving first (before Practice's Esc, which listens later in the bubble phase)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setMoving((m) => (m && m.t !== null ? { ...m, t: null } : null))
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [moving])
   // the section whose heading was tapped (edit mode), as an index in analysis.sections
   const [openSection, setOpenSection] = useState<number | null>(null)
   const rows = useMemo(() => buildRows(analysis, level), [analysis, level])
@@ -67,6 +89,14 @@ export function LyricsView({ analysis, level, position, onSeek, follow, editing 
     rowRefs.current[row]?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
   }, [reviewLine, rows])
 
+  // moving a line's chords: bring it to the middle of the screen, clear of the play bar and its floating buttons
+  const movingLine = moving?.line ?? null
+  useEffect(() => {
+    if (movingLine === null) return
+    const row = rows.findIndex((r) => r.kind === 'line' && r.index === movingLine)
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    rowRefs.current[row]?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+  }, [movingLine, rows])
   useEffect(() => {
     if (!follow || activeRow < 0) return
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -179,10 +209,63 @@ export function LyricsView({ analysis, level, position, onSeek, follow, editing 
         const past = activeRow >= 0 && i < activeRow
         const text = r.tokens.map((tk) => tk.w).join(' ')
         const check = editing && r.tokens.some((tk) => tk.doubt)
-        const isOpen = editing && (open === r.index || reviewLine === r.index)
+        const isOpen = editing && moving?.line !== r.index && (open === r.index || reviewLine === r.index)
         const checking = reviewLine === r.index
         // after this line is dealt with: the next one to check, or just close it
         const next = (from: number) => (checking ? setCursor(from) : setOpen(null))
+        const hasChords = r.tokens.some((tk) => tk.chords.length > 0)
+        if (editing && moving?.line === r.index) {
+          return (
+            <div key={i} ref={(el) => {
+              rowRefs.current[i] = el
+            }}>
+              <ChordMover
+                tokens={r.tokens}
+                picked={moving.t}
+                hover={hover}
+                onPick={(t) => {
+                  // the click that ends a drag is not a pick
+                  if (dragged.current) {
+                    dragged.current = false
+                    return
+                  }
+                  setMoving({ line: r.index, t: moving.t === t ? null : t })
+                }}
+                onLetter={(w, c) => {
+                  if (moving.t === null) return
+                  onPlaceChord?.(r.index, moving.t, w, c)
+                  setMoving({ line: r.index, t: null })
+                }}
+                onDragStart={(t) => {
+                  drag.current = { t, moved: false }
+                }}
+                onDragOver={(spot) => {
+                  if (drag.current) drag.current.moved = true
+                  setHover(spot)
+                }}
+                onDragEnd={(spot) => {
+                  const d = drag.current
+                  drag.current = null
+                  setHover(null)
+                  dragged.current = !!d?.moved
+                  if (d && d.moved && spot) {
+                    onPlaceChord?.(r.index, d.t, spot.w, spot.c)
+                    setMoving({ line: r.index, t: null })
+                  }
+                }}
+                onStep={(by) => {
+                  if (moving.t === null) return
+                  const spot = spotOf(r.tokens, moving.t)
+                  if (!spot) return
+                  const to = stepPlace(r.tokens, spot.w, spot.c, by)
+                  onPlaceChord?.(r.index, moving.t, to.w, to.c)
+                }}
+                onReset={() => onUnplaceChord?.(r.index, moving.t ?? undefined)}
+                onDone={() => setMoving(null)}
+              />
+            </div>
+          )
+        }
         return (
           <div key={i}>
           <button
@@ -203,9 +286,13 @@ export function LyricsView({ analysis, level, position, onSeek, follow, editing 
             {r.tokens.map((tk, k) => {
               const sung = current && position >= tk.t
               return (
-                <span key={k} className="inline-flex flex-col">
-                  <span className={`h-5 whitespace-nowrap pr-1 text-sm font-semibold leading-5 lg:h-6 lg:text-base lg:leading-6 ${current ? 'text-highlight' : 'text-highlight/60'}`}>{tk.chords.join(' ')}</span>
-                  <span className={`text-xl leading-snug sm:text-2xl lg:text-3xl ${sung ? 'text-highlight' : ''} ${editing && tk.doubt ? 'underline decoration-amber-400 decoration-wavy decoration-2 underline-offset-4' : ''}`}>{tk.w}</span>
+                <span key={k} className={`inline-flex ${sung ? 'text-highlight' : ''} ${editing && tk.doubt ? 'underline decoration-amber-400 decoration-wavy decoration-2 underline-offset-4' : ''}`}>
+                  {segmentsOf(tk).map((seg) => (
+                    <span key={seg.from} className="inline-flex flex-col">
+                      <span className={`h-5 whitespace-nowrap pr-1 text-sm font-semibold leading-5 lg:h-6 lg:text-base lg:leading-6 ${current ? 'text-highlight' : 'text-highlight/60'}`}>{seg.chords.map((c) => c.name).join(' ')}</span>
+                      <span className="whitespace-pre text-xl leading-snug sm:text-2xl lg:text-3xl">{seg.text}</span>
+                    </span>
+                  ))}
                 </span>
               )
             })}
@@ -220,6 +307,7 @@ export function LyricsView({ analysis, level, position, onSeek, follow, editing 
                 ...(onTapWords ? [{ label: 'Tap the words', onClick: () => (setOpen(null), setReviewing(false), onTapWords(r.index)) }] : []),
                 ...(check ? [{ label: 'Approve', onClick: () => (onApproveLine?.(r.index), next(r.index + 1)) }] : []),
                 ...(checking ? [{ label: 'Skip', onClick: () => setCursor(r.index + 1) }] : []),
+                ...(hasChords && onPlaceChord ? [{ label: 'Move chords', onClick: () => (setOpen(null), setReviewing(false), setMoving({ line: r.index, t: null })) }] : []),
                 { label: 'Join with next', onClick: () => (onJoinLine?.(r.index), next(r.index)) },
                 { label: 'Delete line', onClick: () => (onDeleteLine?.(r.index), next(r.index)) },
               ]}
@@ -233,6 +321,132 @@ export function LyricsView({ analysis, level, position, onSeek, follow, editing 
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/** Where the chord starting at `t` sits in a line: its word and letter. */
+function spotOf(tokens: Token[], t: number): { w: number; c: number } | null {
+  for (let w = 0; w < tokens.length; w++) {
+    const c = tokens[w].chords.find((x) => Math.abs(x.t - t) < 0.002)
+    if (c) return { w, c: c.at }
+  }
+  return null
+}
+
+/** The letter under a pointer, from the `data-w` / `data-c` the mover puts on each letter. */
+function letterAt(x: number, y: number, root: HTMLElement | null): { w: number; c: number } | null {
+  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-c]')
+  if (!el || !root?.contains(el)) return null
+  return { w: Number(el.dataset.w), c: Number(el.dataset.c) }
+}
+
+interface MoverProps {
+  tokens: Token[]
+  /** the chord picked (its start time), or null */
+  picked: number | null
+  /** the letter a dragged chord is over */
+  hover: { w: number; c: number } | null
+  onPick: (t: number) => void
+  onLetter: (w: number, c: number) => void
+  onDragStart: (t: number) => void
+  onDragOver: (spot: { w: number; c: number } | null) => void
+  onDragEnd: (spot: { w: number; c: number } | null) => void
+  onStep: (by: -1 | 1) => void
+  onReset: () => void
+  onDone: () => void
+}
+
+/**
+ * One lyric line while its chords are moved (edit mode): tap a chord, then the letter it should sit over; or drag it
+ * there with a mouse. ◀ ▶ move the picked chord one letter (easier than aiming at a letter with a finger). Only where it
+ * is drawn changes, never when it is played.
+ */
+function ChordMover({ tokens, picked, hover, onPick, onLetter, onDragStart, onDragOver, onDragEnd, onStep, onReset, onDone }: MoverProps) {
+  const root = useRef<HTMLDivElement>(null)
+  // where a mouse drag started: a few pixels of wobble is still a click
+  const startX = useRef<number | null>(null)
+  const anyPlaced = tokens.some((tk) => tk.chords.some((c) => c.placed))
+  const pickedPlaced = picked !== null && tokens.some((tk) => tk.chords.some((c) => c.placed && Math.abs(c.t - picked) < 0.002))
+  const small = 'rounded-full border border-input px-3 py-1 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 mobile:min-h-11 mobile:px-4'
+  return (
+    <div className="rounded-lg border border-highlight/50 bg-primary/10 p-2">
+      <div ref={root} className="flex flex-wrap gap-x-[0.35em] py-1">
+        {tokens.map((tk, w) => (
+          <span key={w} className="inline-flex">
+            {segmentsOf(tk).map((seg) => (
+              <span key={seg.from} className="inline-flex flex-col">
+                {/* the chord buttons stand over their letter without widening it, so the words keep their spacing */}
+                <span className="relative h-9 mobile:h-11">
+                  <span className="absolute bottom-0 left-0 z-10 flex gap-1">
+                  {seg.chords.map((c) => (
+                    <button
+                      key={c.t}
+                      type="button"
+                      aria-pressed={picked !== null && Math.abs(picked - c.t) < 0.002}
+                      aria-label={`Chord ${c.name}${c.placed ? ', placed by hand' : ''}: move it`}
+                      onClick={() => onPick(c.t)}
+                      onPointerDown={(e) => {
+                        if (e.pointerType !== 'mouse' || e.button !== 0) return
+                        e.currentTarget.setPointerCapture(e.pointerId)
+                        startX.current = e.clientX
+                        onDragStart(c.t)
+                      }}
+                      onPointerMove={(e) => {
+                        if (e.pointerType !== 'mouse' || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+                        if (startX.current !== null && Math.abs(e.clientX - startX.current) < 5) return
+                        startX.current = null
+                        onDragOver(letterAt(e.clientX, e.clientY, root.current))
+                      }}
+                      onPointerUp={(e) => {
+                        if (e.pointerType !== 'mouse') return
+                        startX.current = null
+                        onDragEnd(letterAt(e.clientX, e.clientY, root.current))
+                      }}
+                      className={`h-8 cursor-grab rounded-md border px-2 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing mobile:h-11 mobile:min-w-11 ${picked !== null && Math.abs(picked - c.t) < 0.002 ? 'border-highlight bg-primary text-white' : c.placed ? 'border-highlight/60 text-highlight' : 'border-input text-highlight/80'}`}
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                  </span>
+                </span>
+                <span className="whitespace-pre text-xl leading-snug sm:text-2xl lg:text-3xl">
+                  {[...seg.text].map((ch, k) => {
+                    const c = seg.from + k
+                    const over = hover && hover.w === w && hover.c === c
+                    return (
+                      <span
+                        key={k}
+                        data-w={w}
+                        data-c={c}
+                        onClick={() => onLetter(w, c)}
+                        className={`rounded-sm ${picked !== null ? 'cursor-pointer hover:bg-primary/40' : ''} ${over ? 'bg-primary/60 text-white' : ''}`}
+                      >
+                        {ch}
+                      </span>
+                    )
+                  })}
+                </span>
+              </span>
+            ))}
+          </span>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-sm text-muted-foreground">{picked === null ? 'Tap a chord' : 'Tap a letter'}</span>
+        <button type="button" aria-label="One letter left" disabled={picked === null} onClick={() => onStep(-1)} className={small}>
+          ◀
+        </button>
+        <button type="button" aria-label="One letter right" disabled={picked === null} onClick={() => onStep(1)} className={small}>
+          ▶
+        </button>
+        <button type="button" disabled={picked !== null ? !pickedPlaced : !anyPlaced} onClick={onReset} className={small}>
+          {picked !== null ? 'Reset chord' : 'Reset line'}
+        </button>
+        <button type="button" onClick={onDone} className={`${small} bg-brand-gradient border-transparent text-primary-foreground`}>
+          Done
+        </button>
+      </div>
     </div>
   )
 }

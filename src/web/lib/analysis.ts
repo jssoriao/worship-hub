@@ -32,6 +32,18 @@ export interface Line {
   t: number
   end: number
   words: Word[]
+  /**
+   * Where chords sit over this line in the Lyrics view (and in a chart built from it), chosen by hand: the chord that
+   * starts at `t` (seconds, a chord's start) sits over letter `c` of word `w`. Only the look: the chord's timing is not
+   * changed. Chords without one sit over the word being sung when they start.
+   */
+  places?: ChordPlace[]
+}
+/** A chord placed by hand over a letter of a lyric line (see Line.places). */
+export interface ChordPlace {
+  t: number
+  w: number
+  c: number
 }
 export interface SongAnalysis {
   key: string
@@ -89,11 +101,19 @@ export function parseAnalysis(raw: Raw): SongAnalysis {
       t: sec(l[0]),
       end: sec(l[1]),
       words: arr(l[2]).map((w) => ({ w: str(w[0]), t: sec(w[1]), end: sec(w[2]), ...(typeof w[3] === 'number' ? { doubt: w[3] / 100 } : {}) })),
+      ...placesOf(l[3]),
     })),
     ...(BARS_PER_LINE.includes(raw.barsPerLine as BarsPerLine) ? { barsPerLine: raw.barsPerLine as BarsPerLine } : {}),
   }
 }
 
+/** A line's stored places, [[chord ms, word, letter]], as `{ places }` (nothing when it has none). */
+function placesOf(v: unknown): { places?: ChordPlace[] } {
+  const places = arr(v).flatMap((p) => (p.length >= 3 && p.every((x) => typeof x === 'number' && Number.isFinite(x)) ? [{ t: (p[0] as number) / 1000, w: Math.max(0, Math.floor(p[1] as number)), c: Math.max(0, Math.floor(p[2] as number)) }] : []))
+  return places.length > 0 ? { places } : {}
+}
+/** The hand-placed spot of the chord starting at `t` in this line, if it has one. */
+export const placeOf = (line: Line, t: number) => line.places?.find((p) => Math.abs(p.t - t) < 0.002)
 const NO_CHORD = /^(N|N\.C\.?|X)?$/i
 
 /** A chord's name at a detail level, with its bass note (G/B) except at the basic level. "" = no chord. */
