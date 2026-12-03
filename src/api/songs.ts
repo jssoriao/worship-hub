@@ -72,6 +72,7 @@ const analysisBody = z.looseObject({
   chords: z.array(z.unknown()),
   sections: z.array(z.unknown()),
   lines: z.array(z.unknown()),
+  keys: z.array(z.unknown()).max(100).optional(),
 })
 /** waitUntil, when the runtime has one (tests may not pass an execution context). */
 const executionCtx = (c: Context) => {

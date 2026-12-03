@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CopyFrom } from './CopyFrom'
 import { EditPopover } from './EditPopover'
-import { barsOf, chordAt, chordName, halfBeatChord, halfBeatTime, indexAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
+import { barsOf, chordAt, chordName, halfBeatChord, halfBeatTime, indexAt, keyMarkerAt, type ChordLevel, type SongAnalysis } from '../../lib/analysis'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Button } from '@/components/ui/button'
+import { MARKER_KEYS } from '../../lib/chords'
+import { KeyTag } from './KeyTag'
 import { Segmented } from './panels'
 import { inLoop, type LoopItem } from '../../lib/loop-context'
 
@@ -18,6 +22,9 @@ interface Props {
   onChord?: (t: number, name: string) => void
   /** takes away the chord change that starts at `t` (a chord on the half beat) */
   onRemoveChord?: (t: number) => void
+  /** a new key starts at the chord starting at `t` (null: none does any more); `onKeyOfChord`: the chord's own root is the new key */
+  onKey?: (t: number, key: string | null) => void
+  onKeyOfChord?: (t: number) => void
   onSection?: (t: number, label: string | null) => void
   /** copy the chords of section `from` onto section `to` (indexes in the analysis' sections) */
   onCopySection?: (from: number, to: number) => void
@@ -51,7 +58,7 @@ const COPY_COUNTS = [1, 2, 4, 8] as const
  * the chord on the beat on the left, the new one on the right. In edit mode a chord is placed "on the beat"
  * (the default) or on the half beat.
  */
-export function ChordGrid({ analysis, level, position, onSeek, follow, editing = false, lyrics = false, onChord, onRemoveChord, onSection, onCopySection, clipboard = null, onCopyBars, onPasteBars, numbers = false, loop = null, picking = false, anchor = null, onPick, end = 0 }: Props) {
+export function ChordGrid({ analysis, level, position, onSeek, follow, editing = false, lyrics = false, onChord, onRemoveChord, onKey, onKeyOfChord, onSection, onCopySection, clipboard = null, onCopyBars, onPasteBars, numbers = false, loop = null, picking = false, anchor = null, onPick, end = 0 }: Props) {
   // `empty`: a beat where no chord starts (its box is blank), so there is nothing to change yet; `k`/`half`: which beat of the bar, and whether the chord is on its half beat
   const [open, setOpen] = useState<{ kind: 'chord' | 'section'; bar: number; k?: number; half?: boolean; t: number; value: string; empty?: boolean } | null>(null)
   // the section heading (by bar) whose copy box is open
@@ -63,16 +70,20 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
     const flat = grouped.flat()
     // walk the beats in order, each with its half beat, remembering the last chord to tell a change from a held chord
     let last = ''
-    const slots: { on: string; change: boolean; halfT: number; half?: { name: string; t: number; full: string } }[] = []
+    const slots: { on: string; change: boolean; keyed: string; halfT: number; half?: { name: string; t: number; full: string; keyed: string } }[] = []
     for (let i = 0; i < flat.length; i++) {
-      const on = chordName(chordAt(analysis, flat[i].t + 0.02), level)
-      const change = on !== '' && on !== last
+      const onChord = chordAt(analysis, flat[i].t + 0.02)
+      const on = chordName(onChord, level)
+      // a new key starting on a chord that starts in this beat: shown as a change even if the name repeats (1 then 1)
+      const marker = onChord && (i === 0 || onChord.t > flat[i - 1].t + 0.05) ? keyMarkerAt(analysis, onChord.t) : undefined
+      const change = on !== '' && (on !== last || !!marker)
       if (on) last = on
       const halfChord = halfBeatChord(analysis, flat, i)
       const halfName = chordName(halfChord, level)
-      const halfChange = halfName !== '' && halfName !== last
+      const halfMarker = halfChord ? keyMarkerAt(analysis, halfChord.t) : undefined
+      const halfChange = halfName !== '' && (halfName !== last || !!halfMarker)
       if (halfName) last = halfName
-      slots.push({ on, change, halfT: halfBeatTime(flat, i), half: halfChord && halfChange ? { name: halfName, t: halfChord.t, full: chordName(halfChord, 'complex') } : undefined })
+      slots.push({ on, change, keyed: marker?.key ?? '', halfT: halfBeatTime(flat, i), half: halfChord && halfChange ? { name: halfName, t: halfChord.t, full: chordName(halfChord, 'complex'), keyed: halfMarker?.key ?? '' } : undefined })
     }
     // the words sung in each beat (a word belongs to the beat it starts in)
     const words: string[][] = flat.map(() => [])
@@ -89,7 +100,7 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
       beats.map((b, k) => {
         const s = slots[firstOf[g] + k]
         // a chord shows only where it starts, as on a chord sheet: a bar where it is held looks empty
-        return { t: b.t, halfT: s.halfT, half: s.half, name: s.change ? s.on : '', words: words[firstOf[g] + k].join(' ') }
+        return { t: b.t, halfT: s.halfT, half: s.half, name: s.change ? s.on : '', keyed: s.change ? s.keyed : '', words: words[firstOf[g] + k].join(' ') }
       }),
     )
   }, [analysis, level, lyrics])
@@ -227,7 +238,9 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
                 if (b.half) {
                   // a chord changes between this beat and the next: the box splits, the new chord on the right
                   return (
-                    <div key={k} className="min-w-0">
+                    <div key={k} className="relative min-w-0">
+                    {b.keyed && <KeyTag marker={{ key: b.keyed }} className="pointer-events-none absolute left-1 top-0.5 z-10" />}
+                    {b.half.keyed && <KeyTag marker={{ key: b.half.keyed }} className="pointer-events-none absolute right-1 top-0.5 z-10" />}
                     <div className={`flex h-11 overflow-hidden rounded-md border-l-2 text-sm font-semibold transition-colors ${tone} ${mark}`}>
                       <button type="button" onClick={() => press(false)} aria-label={label} className="flex min-w-0 flex-1 items-center justify-center px-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <span className="truncate">{b.name}</span>
@@ -246,7 +259,8 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
                   )
                 }
                 return (
-                  <div key={k} className="min-w-0">
+                  <div key={k} className="relative min-w-0">
+                  {b.keyed && <KeyTag marker={{ key: b.keyed }} className="pointer-events-none absolute left-1 top-0.5 z-10" />}
                   <button
                     type="button"
                     onClick={() => press(false)}
@@ -296,6 +310,33 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
                       onChange={(v) => setOpen(boxFor(open.bar, open.k ?? 0, v === 'half'))}
                     />
                   </div>
+                  {/* the song changes key here: the chords from this one on count from it (Nashville numbers) */}
+                  {onKey && !open.empty && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <span>Key starts here</span>
+                        <NativeSelect
+                          size="sm"
+                          aria-label="Key starts here"
+                          value={keyMarkerAt(analysis, open.t)?.key ?? ''}
+                          onChange={(e) => (onKey(open.t, e.target.value || null), setOpen(null))}
+                          className="mobile:h-11"
+                        >
+                          <NativeSelectOption value="">No new key</NativeSelectOption>
+                          {MARKER_KEYS.map((k) => (
+                            <NativeSelectOption key={k} value={k}>
+                              {k}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      </label>
+                      {onKeyOfChord && (
+                        <Button variant="outline" size="xs" onClick={() => (onKeyOfChord(open.t), setOpen(null))} className="mobile:h-11">
+                          This chord is 1
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </EditPopover>
               ) : (
                 <EditPopover

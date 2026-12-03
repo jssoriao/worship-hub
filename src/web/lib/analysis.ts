@@ -60,6 +60,14 @@ export type LayoutRow =
   | { k: 'c'; starts: number[] }
   /** line `line` of `SongAnalysis.lines`; the chord starting at `t` sits over letter `c` of word `w` */
   | { k: 'l'; line: number; spots: { t: number; w: number; c: number }[] }
+/**
+ * "A new key starts here": from the chord that starts at `t` (seconds) the chords count from `key` ("A", "F#m": the song
+ * key's rules) until the next marker. Tied to a chord by its start time, never by its name.
+ */
+export interface KeyMarker {
+  t: number
+  key: string
+}
 export interface SongAnalysis {
   key: string
   bpm: number
@@ -71,6 +79,8 @@ export interface SongAnalysis {
   barsPerLine?: BarsPerLine
   /** how the Lyrics view is laid out, when someone has edited it as text; without it the view is built from the timing */
   layout?: LayoutRow[]
+  /** where the song changes key (a modulation), by time; before the first one the chords count from `key` */
+  keys?: KeyMarker[]
 }
 /** The choices for `barsPerLine`. */
 export const BARS_PER_LINE = [1, 2, 4] as const
@@ -85,9 +95,11 @@ type Raw = {
   lines?: unknown
   barsPerLine?: unknown
   layout?: unknown
+  keys?: unknown
 }
 const arr = (v: unknown): unknown[][] => (Array.isArray(v) ? v.filter((x): x is unknown[] => Array.isArray(x)) : [])
 const sec = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v / 1000 : 0)
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
 /** The song's analysis, or null when it has none (or it cannot be read). */
@@ -123,11 +135,36 @@ export function parseAnalysis(raw: Raw): SongAnalysis {
     })),
     ...(BARS_PER_LINE.includes(raw.barsPerLine as BarsPerLine) ? { barsPerLine: raw.barsPerLine as BarsPerLine } : {}),
     ...layoutOf(raw.layout),
+    ...keysOf(raw.keys),
   }
+}
+const MAX_KEYS = 100
+/** The stored key markers, [[ms, "A"]...], as `{ keys }` in time order; markers that are not a time and a key are dropped. */
+function keysOf(v: unknown): { keys?: KeyMarker[] } {
+  if (!Array.isArray(v)) return {}
+  const keys = v
+    .slice(0, MAX_KEYS)
+    .flatMap((k) => {
+      const key = Array.isArray(k) && finite(k[0]) && typeof k[1] === 'string' ? parseKey(k[1]) : null
+      return key ? [{ t: (k as [number, string])[0] / 1000, key: keyName(key) }] : []
+    })
+    .sort((x, y) => x.t - y.t)
+  return keys.length > 0 ? { keys } : {}
+}
+/** How close a marker's time must be to a chord's start to belong to it. */
+export const KEY_EPS = 0.05
+/** The marker that starts at the chord starting at `t`, if there is one. */
+export function keyMarkerAt(a: SongAnalysis, t: number): KeyMarker | undefined {
+  return a.keys?.find((k) => Math.abs(k.t - t) < KEY_EPS)
+}
+/** The key in force for the chord starting at `t`: the last marker at or before it, else the song's key. */
+export function keyAt(a: SongAnalysis, t: number): string {
+  let key = a.key
+  for (const k of a.keys ?? []) if (k.t <= t + KEY_EPS) key = k.key
+  return key
 }
 const MAX_LAYOUT_ROWS = 2000
 const MAX_SPOTS = 20
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 /**
  * The stored layout, ["h", label, section ms | false] / ["c", [ms...]] / ["l", line, [[ms, word, letter]...]], as `{ layout }`. Rows that do
@@ -233,6 +270,11 @@ export function chordChanges(a: SongAnalysis, level: ChordLevel): { t: number; e
   return out
 }
 
+/** A key name moved `semitones`; unchanged when it cannot be read. */
+function movedKey(name: string, semitones: number): string {
+  const key = parseKey(name)
+  return key ? keyName(shiftKey(key, semitones)) : name
+}
 /** The analysis as it reads when the song is played `semitones` higher (or lower): key and chords moved. */
 export function transposeAnalysis(a: SongAnalysis, semitones: number): SongAnalysis {
   if (semitones === 0) return a
@@ -242,20 +284,27 @@ export function transposeAnalysis(a: SongAnalysis, semitones: number): SongAnaly
   return {
     ...a,
     key: target ? keyName(target) : a.key,
+    ...(a.keys?.length ? { keys: a.keys.map((k) => ({ ...k, key: movedKey(k.key, semitones) })) } : {}),
     chords: a.chords.map((c) => ({ ...c, basic: move(c.basic), simple: move(c.simple), complex: move(c.complex), bass: move(c.bass) })),
   }
 }
 /**
  * The analysis with its chords written as Nashville numbers in the song's key (as Charts' "Numbers": degrees of the
- * major scale, minor keys counted from their relative major): F#m in A is 6m, E/G# is 5/7. The bass is folded into each
- * name, so the views show it as they do for letters. Unchanged when the key cannot be read.
+ * major scale, minor keys counted from their relative major): F#m in A is 6m, E/G# is 5/7. Each chord counts from the key
+ * in force where it starts (the song's key, or the last key marker). The bass is folded into each name, so the views show
+ * it as they do for letters. Unchanged when the song's key cannot be read.
  */
 export function numberAnalysis(a: SongAnalysis): SongAnalysis {
-  const key = parseKey(a.key)
-  if (!key) return a
-  const num = (c: Chord, level: ChordLevel) => {
-    const name = chordName(c, level)
-    return name ? chordNumber(name, key) : ''
+  if (!parseKey(a.key)) return a
+  return {
+    ...a,
+    chords: a.chords.map((c) => {
+      const key = parseKey(keyAt(a, c.t)) ?? parseKey(a.key)!
+      const num = (level: ChordLevel) => {
+        const name = chordName(c, level)
+        return name ? chordNumber(name, key) : ''
+      }
+      return { ...c, basic: num('basic'), simple: num('simple'), complex: num('complex'), bass: '' }
+    }),
   }
-  return { ...a, chords: a.chords.map((c) => ({ ...c, basic: num(c, 'basic'), simple: num(c, 'simple'), complex: num(c, 'complex'), bass: '' })) }
 }

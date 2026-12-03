@@ -2,7 +2,8 @@
  * Changes to a song's analysis made in the player (chords, sections, lyrics), and saving it.
  * Every function returns a new analysis; nothing is changed in place.
  */
-import { barsOf, indexAt, type Chord, type Line, type SongAnalysis, type Word } from './analysis'
+import { chordRoot, keyName, parseKey } from './chords'
+import { barsOf, chordName, indexAt, KEY_EPS, type Chord, type Line, type SongAnalysis, type Word } from './analysis'
 import { call, songsApi } from './api'
 
 const EPS = 0.02
@@ -56,7 +57,24 @@ export function removeChordAt(a: SongAnalysis, t: number): SongAnalysis {
   const chords = [...a.chords]
   const [gone] = chords.splice(i, 1)
   if (i > 0 && Math.abs(chords[i - 1].end - gone.t) < 0.05) chords[i - 1] = { ...chords[i - 1], end: gone.end }
-  return { ...a, chords }
+  // a key marker goes with its chord
+  const keys = a.keys?.filter((k) => Math.abs(k.t - gone.t) >= KEY_EPS)
+  return { ...a, chords, ...(keys ? { keys: keys.length > 0 ? keys : undefined } : {}) }
+}
+/** Starts a new key at the chord starting at `t`, with that chord as its 1 (its root, major); no chord there changes nothing. */
+export function setKeyToChord(a: SongAnalysis, t: number): SongAnalysis {
+  const i = indexAt(a.chords, t + EPS)
+  const c = i >= 0 ? a.chords[i] : undefined
+  const root = c && Math.abs(c.t - t) < KEY_EPS ? chordRoot(chordName(c, 'complex')) : null
+  const key = root ? parseKey(root) : null
+  return c && key ? setKeyAt(a, c.t, keyName(key)) : a
+}
+/** Starts a new key at the chord starting at `t` (`key` null takes the marker away), keeping the markers in time order. */
+export function setKeyAt(a: SongAnalysis, t: number, key: string | null): SongAnalysis {
+  const others = (a.keys ?? []).filter((k) => Math.abs(k.t - t) >= KEY_EPS)
+  const keys = key ? [...others, { t, key }].sort((x, y) => x.t - y.t) : others
+  const { keys: _old, ...rest } = a
+  return keys.length > 0 ? { ...rest, keys } : rest
 }
 /** A time as a (fractional) beat number on the song's beat grid. */
 function beatPos(beats: { t: number }[], t: number): number {
@@ -384,6 +402,7 @@ export function toStored(a: SongAnalysis) {
       ...(l.places?.length ? [l.places.map((p) => [ms(p.t), p.w, p.c])] : []),
     ]),
     ...(a.barsPerLine ? { barsPerLine: a.barsPerLine } : {}),
+    ...(a.keys?.length ? { keys: a.keys.map((k) => [ms(k.t), k.key]) } : {}),
     ...(a.layout?.length
       ? { layout: a.layout.map((r) => (r.k === 'h' ? (r.s === undefined ? ['h', r.label] : ['h', r.label, r.s === false ? false : ms(r.s)]) : r.k === 'c' ? ['c', r.starts.map(ms)] : ['l', r.line, r.spots.map((p) => [ms(p.t), p.w, p.c])])) }
       : {}),

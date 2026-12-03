@@ -1,5 +1,5 @@
 /** The rows of the Lyrics view: section headings, rows of chords where nothing is sung, and the sung lines with their chords. */
-import { barsOf, chordName, indexAt, placeOf, type ChordLevel, type SongAnalysis } from './analysis'
+import { barsOf, chordName, indexAt, keyMarkerAt, placeOf, type ChordLevel, type SongAnalysis } from './analysis'
 
 /** A chord over a word: its name, the letter it sits over, the time it starts (its id), and whether it was placed by hand. */
 export type TokenChord = { name: string; at: number; t: number; placed: boolean }
@@ -13,13 +13,13 @@ export type Row =
 
 /** a chord this much before a word (in seconds) still belongs to it */
 export const LEAD = 0.25
-/** The chord changes the Lyrics view shows at a detail level: a chord with the same name as the one before it is not a change. */
+/** The chord changes the Lyrics view shows at a detail level: a chord with the same name as the one before it is not a change, unless a new key starts there. */
 export function lyricChanges(a: SongAnalysis, level: ChordLevel): { t: number; name: string }[] {
   const changes: { t: number; name: string }[] = []
   for (const c of a.chords) {
     const name = chordName(c, level)
     if (!name) continue
-    if (changes.length && changes[changes.length - 1].name === name) continue
+    if (changes.length && changes[changes.length - 1].name === name && !keyMarkerAt(a, c.t)) continue
     changes.push({ t: c.t, name })
   }
   return changes
