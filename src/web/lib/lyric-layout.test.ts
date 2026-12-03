@@ -55,7 +55,7 @@ describe('rows of a song with a layout', () => {
     }
     // written another way, it reads back in the one way the text is built: a bracket before a space or at the end sits
     // on the last letter, brackets run together in a row of chords are spaced, a blank row goes before a heading
-    expect(textOf(laidOut(song(), '{comment: One}\n{comment: Two}\n[C][G]la[Am]lo lu le[F]\n[C]mi mo mu ma\n[G][Am]'))).toBe('{comment: One}\n\n{comment: Two}\n[C][G]la[Am]lo lu l[F]e\n[C]mi mo mu ma\n[G] [Am]')
+    expect(textOf(laidOut(song(), '{comment: Verse}\n{comment: Two}\n[C][G]la[Am]lo lu le[F]\n[C]mi mo mu ma\n{comment: Outro}\n[G][Am]'))).toBe('{comment: Verse}\n\n{comment: Two}\n[C][G]la[Am]lo lu l[F]e\n[C]mi mo mu ma\n\n{comment: Outro}\n[G] [Am]')
   })
   it('keep a chord over a letter by hand, whatever its timing', () => {
     const a = laidOut(song(), TEXT.replace('[G]la lo', 'l[G]a lo'))
@@ -132,7 +132,7 @@ describe('a stored layout', () => {
   it('is saved as rows of arrays in ms and read back', () => {
     const a = laidOut(song(), TEXT)
     const stored = toStored(a)
-    expect(stored.layout?.[0]).toEqual(['h', 'Verse'])
+    expect(stored.layout?.[0]).toEqual(['h', 'Verse', 2000])
     expect(stored.layout?.[1]).toEqual(['c', [0]])
     expect(stored.layout?.[2]).toEqual(['l', 0, [[2000, 0, 0], [4000, 2, 0]]])
     expect(parseAnalysis(JSON.parse(JSON.stringify(stored))).layout).toEqual(a.layout)
@@ -154,6 +154,39 @@ describe('a stored layout', () => {
   })
   it('does not break the view when it is junk', () => {
     const a = { ...song(), layout: [{ k: 'l' as const, line: 7, spots: [] }, { k: 'c' as const, starts: [] }, { k: 'h' as const, label: 'Only' }] }
-    expect(shape(resolveRows(a, 'simple'))).toEqual(['# Only', 'C', '[G]la lo [Am]lu le', '[F]mi mo [C]mu ma', 'G Am'])
+    // the sections the layout does not have get their headings by timing (the first goes on top of the pickup chord)
+    expect(shape(resolveRows(a, 'simple'))).toEqual(['# Verse', 'C', '# Only', '[G]la lo [Am]lu le', '[F]mi mo [C]mu ma', '# Outro', 'G Am'])
+  })
+})
+
+describe('sections in a laid-out song, treated like chords', () => {
+  it('a heading can move without changing the section, and follows a rename', () => {
+    const a = laidOut(song(), '{comment: Verse}\n[C]\n[G]la lo [Am]lu le\n\n{comment: Outro}\n[F]mi mo [C]mu ma\n[G] [Am]')
+    expect(a.sections).toEqual(song().sections)
+    const renamed = { ...a, sections: [a.sections[0], { ...a.sections[1], label: 'Ending' }] }
+    expect(shape(resolveRows(renamed, 'simple'))).toEqual(['# Verse', 'C', '[G]la lo [Am]lu le', '# Ending', '[F]mi mo [C]mu ma', 'G Am'])
+  })
+  it('a section added later gets its heading by timing; a deleted one loses its heading; own headings stay', () => {
+    const a = laidOut(song(), '{comment: Verse}\n[C]\n[G]la lo [Am]lu le\n{comment: Softly}\n[F]mi mo [C]mu ma\n\n{comment: Outro}\n[G] [Am]')
+    const added = { ...a, sections: [...a.sections, { t: 6, end: 10, label: 'Lift' }].sort((x, y) => x.t - y.t) }
+    expect(shape(resolveRows(added, 'simple'))).toEqual(['# Verse', 'C', '[G]la lo [Am]lu le', '# Lift', '# Softly', '[F]mi mo [C]mu ma', '# Outro', 'G Am'])
+    const deleted = { ...a, sections: [a.sections[0]] }
+    expect(shape(resolveRows(deleted, 'simple'))).toEqual(['# Verse', 'C', '[G]la lo [Am]lu le', '# Softly', '[F]mi mo [C]mu ma', 'G Am'])
+  })
+  it('a layout saved before headings were tied matches them by name', () => {
+    const a = laidOut(song(), TEXT)
+    const old = { ...a, layout: a.layout!.map((r) => (r.k === 'h' ? { k: 'h' as const, label: r.label } : r)) }
+    const stored = parseAnalysis(toStored(old) as never)
+    expect(shape(resolveRows({ ...stored, sections: [stored.sections[0], { ...stored.sections[1], label: 'Ending' }] }, 'simple'))).toContain('# Verse')
+    expect(shape(resolveRows(stored, 'simple')).filter((x) => x.startsWith('#'))).toEqual(['# Verse', '# Outro'])
+  })
+  it('stores what each heading stands for', () => {
+    const a = laidOut(song(), '{comment: Verse}\n[C]\n[G]la lo [Am]lu le\n{comment: Softly}\n[F]mi mo [C]mu ma\n\n{comment: Outro}\n[G] [Am]')
+    expect(toStored(a).layout?.filter((r) => r[0] === 'h')).toEqual([
+      ['h', 'Verse', 2000],
+      ['h', 'Softly', false],
+      ['h', 'Outro', 10000],
+    ])
+    expect(parseAnalysis(toStored(a) as never).layout).toEqual(a.layout)
   })
 })

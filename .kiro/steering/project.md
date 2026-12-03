@@ -193,10 +193,13 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   (`src/web/lib/lyrics-text.ts` `lyricsToText` / `applyLyricsText`: `matchWords` keeps the time of unchanged words, new words get a time
   between their neighbours, doubts stay only on unchanged words). Chords are managed by the Chords view only: the n-th bracket must be the
   n-th chord change as the view shows it (same name, `lyricChanges`), else the text is refused with the line and the reason; chords,
-  `analysis.sections` and beats are never changed. Headings are for the Lyrics view only. The result is stored in `analysis.json` as
-  `layout` (`LayoutRow[]`: `["h", label]`, `["c", [chord start ms...]]`, `["l", line index, [[chord start ms, word, letter]...]]`; chords are
+  `analysis.sections` and beats are never changed. Sections are treated like chords: each Chords-view section must have its heading (its
+  name), in time order, else the text is refused; such a heading only sets where the section shows (its name and time stay the Chords
+  view's), and headings with other names are the Lyrics view's own. The result is stored in `analysis.json` as
+  `layout` (`LayoutRow[]`: `["h", label, section start ms | false (own heading)]`, `["c", [chord start ms...]]`, `["l", line index, [[chord start ms, word, letter]...]]`; chords are
   tied by start time, never by name). `src/web/lib/lyric-layout.ts` `resolveRows` reads it (the Lyrics view and the text box both use it):
-  a chord added or retimed in the Chords view finds its place by timing, a removed chord disappears, and the first heading is moved above a
+  a chord added or retimed in the Chords view finds its place by timing, a removed chord disappears (sections the same: a heading follows
+  its section's rename, goes with it, and a new or moved section gets its heading by timing), and the first heading is moved above a
   pickup chord (a heading's loop is the section holding its time, `sectionIndexAt`). Without `layout` the view is built from timing
   (`buildRows`, `Line.places`, `barsPerLine`, all read only: the first Apply replaces them). Edit bar: Tap only (disabled while text is
   unapplied), plus Copy lyrics between sections; Add line, All lyrics, Bars, Move chords and the per-line editor are gone. Build from analysis
