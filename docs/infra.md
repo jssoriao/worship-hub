@@ -116,24 +116,17 @@ pnpm songs:pack "Song Folder"        # write packs/<slug>.zip: manifest.json + a
 pnpm cf-typegen                      # regenerate src/api/worker-configuration.d.ts after editing wrangler.jsonc
 ```
 
-## Shared stems: production migration (run after the PR is merged)
-The PR is safe to merge before any of this: the deploy only adds the nullable `songs.audio_id` column, every production
-song keeps `audio_id` null, and the Worker keeps serving the legacy folders. Nothing below is run by the deploy. All large
-transfers happen inside Cloudflare (the mover Worker, `src/mover`); nothing big passes through the laptop. `songs:share`
-moves only small files (KBs).
-1. Merge. The deploy runs `pnpm db:migrate --target prod` and deploys the Worker. Behaviour is unchanged.
-2. Deploy the mover and give it a token: `pnpm exec wrangler deploy --config src/mover/wrangler.jsonc`, then `pnpm exec wrangler secret put MOVER_TOKEN --config src/mover/wrangler.jsonc`. Use the same token as `MOVER_TOKEN` below. The URL is `https://worship-hub-audio-mover.<account>.workers.dev`.
-3. Dry run: `MOVER_TOKEN=<token> pnpm audio:migrate --mover <url> --target prod --dry-run` (songs, files and bytes to move).
-4. Copy: the same without `--dry-run`. For each song it copies the stems, checks keys and sizes on both sides, then sets `audio_id`. The legacy stems stay. Safe to repeat.
-5. Check the app plays a migrated song (manifest and Practice).
-6. `... --target prod --finish` deletes the legacy stems after checking the shared copy again. It refuses a song until 30 s after its `audio_id` was set (the Worker remembers a song row for 30 s; `songs.updated_at` records the time): it prints "wait N s" and keeps the files, so run it again.
-7. Delete the mover: `pnpm exec wrangler delete --config src/mover/wrangler.jsonc`.
-8. Share songs with another church: `pnpm songs:share "<title>" --from <slug> --to <slug> --target prod` (dry run), then add `--apply`.
-9. Add a History entry below with the date and the counts.
-10. A later PR can remove `src/mover`, `audio:migrate` and the legacy-folder fallback in `src/api/keys.ts`.
-
+## Shared stems: production migration (done 2026-12-03)
+Stems moved from each song's folder to `library/<audioId>/stems/` (see History). The steps were: deploy a temporary
+mover Worker (`src/mover`) bound to the bucket with a throwaway token, `pnpm audio:migrate --target prod` (copy inside
+Cloudflare, check keys and sizes, set `audio_id`), check playback, `--finish` (delete the legacy stems, at least 30 s
+after `audio_id` was set), delete the mover. The mover and `audio:migrate` were removed in a later commit; they are in
+the git history if a new church's old data ever needs the same move. The Worker still serves a song whose row has no
+`audio_id` from its own folder (old dev data).
+Share songs with another church: `pnpm songs:share "<title>" --from <slug> --to <slug> --target prod` (dry run), or
+`--all`, then add `--apply`.
 ## History
-- 2026-12-03: stems moved to the shared layout (`library/<audioId>/stems/`): 25 songs, 695 files, 2928.3 MB copied, checked and the legacy copies deleted; mover Worker deleted. `songs:share --all` dropped its database connection during a long run (the operator lookup comes after reading every song's files), so the 25 songs were shared to the second church in batches of 3.
+- 2026-12-03: stems moved to the shared layout (`library/<audioId>/stems/`): 25 songs, 695 files, 2928.3 MB copied, checked and the legacy copies deleted; mover Worker deleted. `songs:share --all` dropped its database connection during a long run (the operator lookup comes after reading every song's files), so the 25 songs were shared to the second church in batches of 3 (since fixed: `--all` now looks up the operator first and shares one song at a time).
 
 - 2026-11-12: moved to churches (multi-tenancy). A one-off migration created the first church, made every
   person a member, gave each song a database row and id, copied `songs/<slug>/...` to
