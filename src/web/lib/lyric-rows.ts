@@ -5,7 +5,8 @@ import { barsOf, chordName, indexAt, placeOf, type ChordLevel, type SongAnalysis
 export type TokenChord = { name: string; at: number; t: number; placed: boolean }
 export type Token = { w: string; t: number; end: number; chords: TokenChord[]; doubt?: boolean }
 export type Row =
-  | { kind: 'section'; label: string; t: number }
+  /** `section`: the start of the Chords-view section the heading stands for (none for a heading of the Lyrics view only) */
+  | { kind: 'section'; label: string; t: number; section?: number }
   /** `starts`: the start time of the chord change behind each name */
   | { kind: 'chords'; t: number; chords: string[]; starts: number[] }
   | { kind: 'line'; index: number; t: number; end: number; tokens: Token[] }
@@ -38,7 +39,7 @@ export function buildRows(a: SongAnalysis, level: ChordLevel): Row[] {
   const sectionsUpTo = (t: number) => {
     while (si < a.sections.length && a.sections[si].t <= t + 0.5) {
       const s = a.sections[si++]
-      rows.push({ kind: 'section', label: s.label, t: s.t })
+      rows.push({ kind: 'section', label: s.label, t: s.t, section: s.t })
     }
   }
   // the bars (their start times) and how many go on one row of chords

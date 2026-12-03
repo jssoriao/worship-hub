@@ -385,7 +385,7 @@ export function toStored(a: SongAnalysis) {
     ]),
     ...(a.barsPerLine ? { barsPerLine: a.barsPerLine } : {}),
     ...(a.layout?.length
-      ? { layout: a.layout.map((r) => (r.k === 'h' ? ['h', r.label] : r.k === 'c' ? ['c', r.starts.map(ms)] : ['l', r.line, r.spots.map((p) => [ms(p.t), p.w, p.c])])) }
+      ? { layout: a.layout.map((r) => (r.k === 'h' ? (r.s === undefined ? ['h', r.label] : ['h', r.label, r.s === false ? false : ms(r.s)]) : r.k === 'c' ? ['c', r.starts.map(ms)] : ['l', r.line, r.spots.map((p) => [ms(p.t), p.w, p.c])])) }
       : {}),
   }
 }

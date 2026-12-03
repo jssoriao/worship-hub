@@ -1,7 +1,9 @@
 /**
  * The rows of the Lyrics view when someone has laid them out by hand (`SongAnalysis.layout`), read so that it never breaks:
  * chords are tied to the layout by their start time, so a chord added, moved or removed in the Chords view later finds
- * its place by timing and nothing else moves.
+ * its place by timing and nothing else moves. Sections are treated the same: a heading that stands for a Chords-view
+ * section shows its current name and goes when it goes, and a section the layout does not have yet gets its heading
+ * where its timing puts it.
  */
 import type { ChordLevel, LayoutRow, SongAnalysis } from './analysis'
 import { buildRows, LEAD, lyricChanges, type Row, type Token } from './lyric-rows'
@@ -11,7 +13,8 @@ const SAME = 0.002
 const SECTION_SLACK = 0.5
 type Found = { t: number; name: string }
 type Item =
-  | { kind: 'h'; label: string }
+  /** `section`: the start of the Chords-view section it stands for; `s`: what the layout stored (see LayoutRow) */
+  | { kind: 'h'; label: string; s?: number | false; section?: number; drop?: boolean }
   /** `t0`: where the row stands in time (its first stored start); `starts`: the stored starts; `found`: the changes that are on it */
   | { kind: 'c'; t0: number; starts: number[]; found: Found[] }
   | { kind: 'l'; index: number; tokens: Token[]; spots: { t: number; w: number; c: number }[] }
@@ -34,6 +37,7 @@ export function resolveRows(a: SongAnalysis, level: ChordLevel): Row[] {
   if (!a.layout?.length) return headingFirst(buildRows(a, level))
   const changes = lyricChanges(a, level)
   const items = itemsOf(a, a.layout)
+  linkSections(a, items)
   const placed = new Set<number>()
   // 1. every chord that is in the layout, by its start time
   changes.forEach((c, n) => {
@@ -65,7 +69,7 @@ export function resolveRows(a: SongAnalysis, level: ChordLevel): Row[] {
       for (const tk of it.tokens) tk.chords.sort((x, y) => x.at - y.at || x.t - y.t)
       const line = a.lines[it.index]
       out.push({ kind: 'line', index: it.index, t: line.t, end: line.end, tokens: it.tokens })
-    } else out.push({ kind: 'section', label: it.label, t: NaN })
+    } else if (!it.drop) out.push({ kind: 'section', label: it.label, t: NaN, ...(it.section !== undefined ? { section: it.section } : {}) })
   }
   // a heading is as old as the row under it (the last one, the row above it)
   for (let i = 0; i < out.length; i++) {
@@ -82,7 +86,7 @@ function itemsOf(a: SongAnalysis, layout: LayoutRow[]): Item[] {
   const items: Item[] = []
   const used = new Set<number>()
   for (const r of layout) {
-    if (r.k === 'h') items.push({ kind: 'h', label: r.label })
+    if (r.k === 'h') items.push({ kind: 'h', label: r.label, ...(r.s !== undefined ? { s: r.s } : {}) })
     else if (r.k === 'c') {
       if (r.starts.length > 0) items.push({ kind: 'c', t0: Math.min(...r.starts), starts: [...r.starts], found: [] })
     }
@@ -98,6 +102,42 @@ function itemsOf(a: SongAnalysis, layout: LayoutRow[]): Item[] {
     insertByTime(a, items, l.t, { kind: 'l', index, tokens: tokensOf(a, index), spots: [] })
   })
   return items
+}
+const sameLabel = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase()
+/**
+ * Ties the layout's headings to the song's sections: by the start stored with them; for a layout saved before that, by
+ * name in time order. A heading whose section is gone (deleted, or moved in the Chords view) is dropped; a section with
+ * no heading yet gets one where its timing puts it (a moved one so finds its new place).
+ */
+function linkSections(a: SongAnalysis, items: Item[]) {
+  const secs = [...a.sections].sort((x, y) => x.t - y.t)
+  const linked = new Set<number>()
+  const heads = items.filter((x): x is Extract<Item, { kind: 'h' }> => x.kind === 'h')
+  for (const h of heads) {
+    if (typeof h.s !== 'number') continue
+    const at = h.s
+    const i = secs.findIndex((x, k) => !linked.has(k) && Math.abs(x.t - at) < SAME)
+    if (i < 0) {
+      h.drop = true
+      continue
+    }
+    linked.add(i)
+    h.section = secs[i].t
+    h.label = secs[i].label
+  }
+  let from = 0
+  for (const h of heads) {
+    if (h.s !== undefined) continue
+    const i = secs.findIndex((x, k) => k >= from && !linked.has(k) && sameLabel(x.label, h.label))
+    if (i < 0) continue
+    linked.add(i)
+    from = i + 1
+    h.section = secs[i].t
+    h.label = secs[i].label
+  }
+  secs.forEach((x, k) => {
+    if (!linked.has(k)) insertByTime(a, items, x.t - SECTION_SLACK, { kind: 'h', label: x.label, section: x.t })
+  })
 }
 const tokensOf = (a: SongAnalysis, index: number): Token[] => a.lines[index].words.map((w) => ({ w: w.w, t: w.t, end: w.end, chords: [], doubt: w.doubt !== undefined }))
 /** Where an item with a time goes among the rows: after the last row before it, ahead of the headings that open the row after it. */

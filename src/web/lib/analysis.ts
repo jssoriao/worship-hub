@@ -50,7 +50,12 @@ export interface ChordPlace {
  * no words, or a sung line with its chords over letters. Chords are tied to a row by the time they start, never by name.
  */
 export type LayoutRow =
-  | { k: 'h'; label: string }
+  /**
+   * a heading. `s`: the start (seconds) of the Chords-view section it stands for (it shows that section's name and
+   * goes when the section goes); false: a heading of the Lyrics view only; absent (saved before sections were tied):
+   * matched to the sections by name, in time order
+   */
+  | { k: 'h'; label: string; s?: number | false }
   /** `starts`: the start times (seconds) of the chord changes on this row */
   | { k: 'c'; starts: number[] }
   /** line `line` of `SongAnalysis.lines`; the chord starting at `t` sits over letter `c` of word `w` */
@@ -125,7 +130,7 @@ const MAX_SPOTS = 20
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 /**
- * The stored layout, ["h", label] / ["c", [ms...]] / ["l", line, [[ms, word, letter]...]], as `{ layout }`. Rows that do
+ * The stored layout, ["h", label, section ms | false] / ["c", [ms...]] / ["l", line, [[ms, word, letter]...]], as `{ layout }`. Rows that do
  * not make sense are dropped one by one; nothing is returned when none are left.
  */
 function layoutOf(v: unknown): { layout?: LayoutRow[] } {
@@ -133,7 +138,7 @@ function layoutOf(v: unknown): { layout?: LayoutRow[] } {
   const rows: LayoutRow[] = []
   for (const r of v.slice(0, MAX_LAYOUT_ROWS)) {
     if (!Array.isArray(r)) continue
-    if (r[0] === 'h' && typeof r[1] === 'string') rows.push({ k: 'h', label: r[1] })
+    if (r[0] === 'h' && typeof r[1] === 'string') rows.push({ k: 'h', label: r[1], ...(finite(r[2]) ? { s: (r[2] as number) / 1000 } : r[2] === false ? { s: false as const } : {}) })
     else if (r[0] === 'c' && Array.isArray(r[1]) && r[1].every(finite)) rows.push({ k: 'c', starts: (r[1] as number[]).map((x) => x / 1000) })
     else if (r[0] === 'l' && count(r[1]) && Array.isArray(r[2])) {
       const spots = r[2].slice(0, MAX_SPOTS).flatMap((p) => (Array.isArray(p) && finite(p[0]) && count(p[1]) && count(p[2]) ? [{ t: p[0] / 1000, w: p[1], c: p[2] }] : []))

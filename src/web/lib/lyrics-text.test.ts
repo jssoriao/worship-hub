@@ -111,14 +111,19 @@ describe('saving the text', () => {
     // two bars to a row, as the view always did
     expect(textOf(a)).toBe('{comment: Intro}\n[C] [F]\n[G] [Am]\n[C] [F]\n[G]')
     const b = apply(a, '{comment: Intro}\n[C] [F] [G] [Am]\n[C] [F] [G]')
-    expect(b.layout).toEqual([{ k: 'h', label: 'Intro' }, { k: 'c', starts: [0, 2, 4, 6] }, { k: 'c', starts: [8, 10, 12] }])
+    expect(b.layout).toEqual([{ k: 'h', label: 'Intro', s: 0 }, { k: 'c', starts: [0, 2, 4, 6] }, { k: 'c', starts: [8, 10, 12] }])
     expect(textOf(b)).toBe('{comment: Intro}\n[C] [F] [G] [Am]\n[C] [F] [G]')
   })
   it('takes headings for the Lyrics view only: the sections of the song are untouched', () => {
     const a = song()
-    const b = apply(a, VERSE.replace('{comment: Verse}', '{comment: Opening}\n{start_of_chorus: Hook}').replace('{comment: Outro}', '{c: Tail}\n{end_of_chorus}\n{cue: 0:10.0}'))
+    const b = apply(a, VERSE.replace('{comment: Verse}', '{comment: Opening}\n{start_of_chorus: Verse}').replace('{comment: Outro}', '{c: Outro}\n{end_of_chorus}\n{cue: 0:10.0}\n{comment: Tail}'))
     expect(b.sections).toEqual(a.sections)
-    expect(b.layout?.filter((r) => r.k === 'h').map((r) => r.k === 'h' && r.label)).toEqual(['Opening', 'Hook', 'Tail'])
+    expect(b.layout?.filter((r) => r.k === 'h').map((r) => r.k === 'h' && [r.label, r.s])).toEqual([
+      ['Opening', false],
+      ['Verse', 2],
+      ['Outro', 10],
+      ['Tail', false],
+    ])
     expect(b.chords).toEqual(a.chords)
   })
   it('puts new words in a song with no lyrics, one line after the other from the first chord', () => {
@@ -179,5 +184,22 @@ describe('refusing the text', () => {
     expect(refused(a, 'x'.repeat(200_001))[0].message).toMatch(/too long/)
     refused(a, VERSE.replace('[Am]lu', '[Dm]lu'))
     expect(a).toEqual(copy)
+  })
+})
+
+describe('section headings in the text', () => {
+  it('refuses a text that leaves out a section or puts sections out of time order', () => {
+    const a = song()
+    expect(refused(a, '{comment: Verse}\n[C]\n[G]la lo [Am]lu le\n[F]mi mo [C]mu ma\n[G] [Am]')[0].message).toContain('"Outro"')
+    expect(refused(a, '{comment: Outro}\n[C]\n[G]la lo [Am]lu le\n{comment: Verse}\n[F]mi mo [C]mu ma\n[G] [Am]')[0].message).toContain('time order')
+  })
+  it('takes other headings as the Lyrics view own, and never changes the sections', () => {
+    const b = apply(song(), '{comment: Verse}\n[C]\n[G]la lo [Am]lu le\n{comment: Softly}\n[F]mi mo [C]mu ma\n\n{comment: Outro}\n[G] [Am]')
+    expect(b.sections).toEqual(song().sections)
+    expect(b.layout?.filter((r) => r.k === 'h')).toEqual([
+      { k: 'h', label: 'Verse', s: 2 },
+      { k: 'h', label: 'Softly', s: false },
+      { k: 'h', label: 'Outro', s: 10 },
+    ])
   })
 })

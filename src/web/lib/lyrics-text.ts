@@ -1,7 +1,8 @@
 /**
  * The Lyrics view as ChordPro text, and back. The text holds words, line breaks, headings and where each chord bracket
  * sits; it never holds timing. Saving it keeps the timing of the words that stay, and never changes the song's chords or
- * sections: a bracket must stand for the chord change it sits at, in time order, or the text is refused.
+ * sections: a bracket must stand for the chord change it sits at, in time order, and each Chords-view section must have
+ * its heading (its name), in time order, or the text is refused. Other headings are the Lyrics view's own.
  */
 import type { LayoutRow, Line, SongAnalysis, Word } from './analysis'
 import { matchWords, spreadWords } from './analysis-edit'
@@ -135,6 +136,35 @@ function chordError(rows: Parsed[], names: { t: number; name: string }[]): TextE
   }
   return null
 }
+const sameLabel = (x: string, y: string) => x.trim().toLowerCase() === y.trim().toLowerCase()
+/**
+ * The section each heading stands for (its start), or false for a heading of the Lyrics view only: the headings with a
+ * section's name are that section, the n-th such heading the n-th section in time order. An error when a section has no
+ * heading (sections are named and timed in the Chords view; here they can only move).
+ */
+function sectionsOf(rows: Parsed[], sections: { t: number; label: string }[]): { of: Map<number, number | false>; error: TextError | null } {
+  const secs = [...sections].sort((x, y) => x.t - y.t)
+  const of = new Map<number, number | false>()
+  let n = 0
+  rows.forEach((r, i) => {
+    if (r.kind !== 'h') return
+    if (n < secs.length && sameLabel(r.label, secs[n].label)) of.set(i, secs[n++].t)
+    else of.set(i, false)
+  })
+  if (n < secs.length) {
+    const s = secs[n]
+    // its heading is there, but not where the sections' time order wants it
+    const later = rows.some((r) => r.kind === 'h' && sameLabel(r.label, s.label))
+    return {
+      of,
+      error: {
+        line: rows.find((r) => r.kind === 'h')?.line ?? rows[0]?.line ?? 1,
+        message: `the section "${s.label}" (at ${clock(s.t)}) has no heading${later ? ' in its place: the sections must come in time order' : ''}; sections are named in the Chords view`,
+      },
+    }
+  }
+  return { of, error: null }
+}
 type Timed = { t: number; end: number; doubt?: number }
 /** A time for each new word: the old word it matches keeps its time, and the new words between get the time between their neighbours. */
 function timeWords(a: SongAnalysis, words: string[], firstChord: number, lineOf: number[]): Timed[] {
@@ -208,6 +238,8 @@ export function applyLyricsText(a: SongAnalysis, names: { t: number; name: strin
   if (errors.length > 0) return { ok: false, errors }
   const wrong = chordError(rows, names)
   if (wrong) return { ok: false, errors: [wrong] }
+  const heads = sectionsOf(rows, a.sections)
+  if (heads.error) return { ok: false, errors: [heads.error] }
   const sung = rows.flatMap((r, i) => (r.kind === 'l' ? r.words.map((w) => ({ w: w.w, row: i })) : []))
   const timed = timeWords(
     a,
@@ -219,8 +251,8 @@ export function applyLyricsText(a: SongAnalysis, names: { t: number; name: strin
   const layout: LayoutRow[] = []
   let n = 0
   let at = 0
-  for (const r of rows) {
-    if (r.kind === 'h') layout.push({ k: 'h', label: r.label })
+  for (const [i, r] of rows.entries()) {
+    if (r.kind === 'h') layout.push({ k: 'h', label: r.label, s: heads.of.get(i) ?? false })
     else if (r.kind === 'c') layout.push({ k: 'c', starts: r.names.map(() => names[n++].t) })
     else {
       const words: Word[] = r.words.map((w) => {
