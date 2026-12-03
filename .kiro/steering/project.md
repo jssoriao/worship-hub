@@ -218,7 +218,9 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   chord is refused with its line.
   Charts have the same thing in ChordPro (`chart.ts`): the first `{key: G}` (before any chord, or while the chart has no key) is the chart's key; a later
   `{key: A}` on its own line is a key change that starts at the next chord (`ChartSegment.change`; every chord from it on carries `key`, the key it
-  counts from; the same key again or an unreadable one is ignored). `chordDisplay` (`chart-view.ts`) gives `show(chord, key)`, which counts numbers from
+  counts from; the same key again or an unreadable one is ignored). `chordDisplay` (`chart-view.ts`) gives `show(chord, key)`, which shows every chord by the Numbers/Letters setting whichever way it was typed (a
+  number in the text is read as a chord in the key it counts from, so letters mode and transposing handle it; a `5-G` range is shown part by part; text that
+  is neither stays as typed), and counts numbers from
   that key (the new tonic is `1`), and `tag(key)`, the new key as it sounds now: changing the chart's key moves the letters and the tags, never the
   numbers. `ChartFragment`/`ChartView` draw the `KeyTag` (`tone="sheet"` on a sheet) in front of the chord. `ChartEditor` has a "Key change" list
   (inserts `{key: X}` at the cursor, like Mark cue). Build from analysis (`chart-from-analysis.ts`) writes a `{key}` line in front of each marked chord
