@@ -176,7 +176,7 @@ const plain = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, '')
  * Pairs old words with new ones (a longest common subsequence of their plain forms) and returns,
  * for each new word, the old words it takes its time from: [from, to) or null when it is new.
  */
-function matchWords(old: string[], next: string[]): ([number, number] | null)[] {
+export function matchWords(old: string[], next: string[]): ([number, number] | null)[] {
   const a = old.map(plain)
   const b = next.map(plain)
   // lcs[i][j]: the longest match of a[i..] and b[j..]
@@ -281,7 +281,7 @@ const WORD_SECONDS = 0.6
  * Words spread over a line from `t`: each takes a share of the time by its length, up to `end`. Without `exact` the
  * words reach no further than a guess from their count; with it (the end was held) they fill the time to `end`.
  */
-function spreadWords(words: string[], t: number, end: number, exact = false): Word[] {
+export function spreadWords(words: string[], t: number, end: number, exact = false): Word[] {
   const reach = exact ? end - t : Math.min(Math.max(end - t, 0.5), Math.max(words.length * WORD_SECONDS, 1))
   const weight = words.map((w) => Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, '').length))
   const total = weight.reduce((x, y) => x + y, 0)
@@ -320,8 +320,6 @@ export function addLines(a: SongAnalysis, items: { t: number; end?: number; text
   if (added.length === 0) return a
   return { ...a, lines: [...a.lines, ...added].sort((x, y) => x.t - y.t) }
 }
-/** Adds one lyric line at `t` (see addLines). */
-export const addLine = (a: SongAnalysis, t: number, text: string): SongAnalysis => addLines(a, [{ t, text }])
 /** A word whose length is not known (it was added while retyping) is taken to last this long, at most until the next. */
 const TAPPED_WORD_SECONDS = 0.5
 /**
@@ -368,60 +366,6 @@ export function deleteLine(a: SongAnalysis, index: number): SongAnalysis {
   return { ...a, lines: a.lines.filter((_, i) => i !== index) }
 }
 
-/** Splits line `index` before word `at`, so the rest starts a new line. */
-export function splitLine(a: SongAnalysis, index: number, at: number): SongAnalysis {
-  const line = a.lines[index]
-  if (!line || at <= 0 || at >= line.words.length) return a
-  const first = line.words.slice(0, at)
-  const rest = line.words.slice(at)
-  const lines = [...a.lines]
-  // the chords placed by hand go with their words
-  const mine = (line.places ?? []).filter((p) => p.w < at)
-  const theirs = (line.places ?? []).filter((p) => p.w >= at).map((p) => ({ ...p, w: p.w - at }))
-  lines.splice(
-    index,
-    1,
-    { t: line.t, end: first[first.length - 1].end, words: first, ...(mine.length ? { places: mine } : {}) },
-    { t: rest[0].t, end: line.end, words: rest, ...(theirs.length ? { places: theirs } : {}) },
-  )
-  return { ...a, lines }
-}
-
-/**
- * Puts the chord that starts at `t` over letter `c` of word `w` of line `index`, for the Lyrics view and charts built
- * from it; its timing is not changed. Another chord placed on that letter moves to its timing again.
- */
-export function placeChord(a: SongAnalysis, index: number, t: number, w: number, c: number): SongAnalysis {
-  const line = a.lines[index]
-  const word = line?.words[w]
-  if (!line || !word) return a
-  const at = Math.min(Math.max(0, Math.floor(c)), Math.max(0, word.w.length - 1))
-  const others = (line.places ?? []).filter((p) => Math.abs(p.t - t) >= 0.002 && !(p.w === w && p.c === at))
-  const lines = [...a.lines]
-  lines[index] = { ...line, places: [...others, { t, w, c: at }].sort((x, y) => x.w - y.w || x.c - y.c) }
-  return { ...a, lines }
-}
-/** The chord starting at `t` (all of them when `t` is undefined) of line `index` goes back to where its timing puts it. */
-export function unplaceChord(a: SongAnalysis, index: number, t?: number): SongAnalysis {
-  const line = a.lines[index]
-  if (!line?.places?.length) return a
-  const places = t === undefined ? [] : line.places.filter((p) => Math.abs(p.t - t) >= 0.002)
-  const lines = [...a.lines]
-  const { places: _drop, ...rest } = line
-  lines[index] = places.length ? { ...rest, places } : rest
-  return { ...a, lines }
-}
-/** Joins line `index` with the one after it. */
-export function joinWithNextLine(a: SongAnalysis, index: number): SongAnalysis {
-  const line = a.lines[index]
-  const next = a.lines[index + 1]
-  if (!line || !next) return a
-  const lines = [...a.lines]
-  const places = [...(line.places ?? []), ...(next.places ?? []).map((p) => ({ ...p, w: p.w + line.words.length }))]
-  lines.splice(index, 2, { t: line.t, end: next.end, words: [...line.words, ...next.words], ...(places.length ? { places } : {}) })
-  return { ...a, lines }
-}
-
 const ms = (s: number) => Math.round(s * 1000)
 
 /** The stored form (see dev/analysis.ts): times in ms, rows as arrays. */
@@ -440,6 +384,9 @@ export function toStored(a: SongAnalysis) {
       ...(l.places?.length ? [l.places.map((p) => [ms(p.t), p.w, p.c])] : []),
     ]),
     ...(a.barsPerLine ? { barsPerLine: a.barsPerLine } : {}),
+    ...(a.layout?.length
+      ? { layout: a.layout.map((r) => (r.k === 'h' ? ['h', r.label] : r.k === 'c' ? ['c', r.starts.map(ms)] : ['l', r.line, r.spots.map((p) => [ms(p.t), p.w, p.c])])) }
+      : {}),
   }
 }
 
@@ -450,96 +397,6 @@ export const listVersionsOf = (id: string) => call(songsApi[':songId'].analysis.
 export type AnalysisVersion = Awaited<ReturnType<typeof listVersionsOf>>[number]
 /** Earlier versions of the song's analysis, newest first; none when they cannot be loaded. */
 export const listVersions = (id: string): Promise<AnalysisVersion[]> => listVersionsOf(id).catch(() => [])
-
-/** The lyrics as text: one line per row, a blank row where a new section starts. */
-export function lyricsText(a: SongAnalysis): string {
-  const starts = a.sections.map((s) => s.t)
-  return a.lines
-    .map((l, k) => {
-      const text = l.words.map((w) => w.w).join(' ')
-      // a section starting between the line before and this one
-      const fresh = k > 0 && starts.some((t) => t > a.lines[k - 1].t + EPS && t <= l.t + EPS)
-      return fresh ? `\n${text}` : text
-    })
-    .join('\n')
-}
-/** A line's words as one comparable string (no case, no punctuation, no spaces). */
-const plainLine = (text: string) => text.split(/\s+/).map(plain).join('')
-/**
- * Replaces all the lyrics with `text` (one line per row; blank rows are ignored), keeping as much timing as it can:
- * an unchanged line keeps its exact times; changed lines take the time of the line(s) they replace, shared out in
- * order; added lines share the gap between their neighbours. The times of changed and added lines are a guess, to
- * fix with Tap. Doubts are kept only on unchanged lines.
- */
-export function setAllLyrics(a: SongAnalysis, text: string): SongAnalysis {
-  const rows = text.split('\n').map((r) => r.trim().split(/\s+/).filter(Boolean)).filter((r) => r.length > 0)
-  const old = a.lines
-  const pairs = matchWords(
-    old.map((l) => l.words.map((w) => w.w).join(' ')),
-    rows.map((r) => r.join(' ')),
-  )
-  // each new row: the old line it is (unchanged), or the time it may use (null: none, an added row)
-  type Slot = { keep: Line } | { lo: number; hi: number } | null
-  const slots: Slot[] = rows.map((r, j) => {
-    const p = pairs[j]
-    if (!p) return null
-    if (p[1] - p[0] === 1 && plainLine(r.join(' ')) === plainLine(old[p[0]].words.map((w) => w.w).join(' '))) return { keep: old[p[0]] }
-    return { lo: p[0], hi: p[1] }
-  })
-  const out: (Line | null)[] = rows.map(() => null)
-  // unchanged rows first; then rows sharing one old time span split it in order
-  slots.forEach((s, j) => {
-    if (s && 'keep' in s) out[j] = s.keep
-  })
-  for (let j = 0; j < rows.length; ) {
-    const s = slots[j]
-    if (!s || 'keep' in s) {
-      j++
-      continue
-    }
-    let k = j
-    while (k + 1 < rows.length) {
-      const n = slots[k + 1]
-      if (!n || 'keep' in n || n.lo !== s.lo || n.hi !== s.hi) break
-      k++
-    }
-    const from = old[s.lo].t
-    const to = Math.max(old[s.hi - 1].end, from + 0.5)
-    const share = (to - from) / (k - j + 1)
-    for (let m = j; m <= k; m++) {
-      const t = from + share * (m - j)
-      out[m] = { t, end: t + share, words: spreadWords(rows[m], t, t + share, true) }
-    }
-    j = k + 1
-  }
-  // added rows: the gap between the line before and the line after
-  for (let j = 0; j < rows.length; ) {
-    if (out[j]) {
-      j++
-      continue
-    }
-    let k = j
-    while (k + 1 < rows.length && !out[k + 1]) k++
-    const before = j > 0 ? out[j - 1]!.end : 0
-    const after = k + 1 < rows.length ? out[k + 1]!.t : Infinity
-    const count = k - j + 1
-    const share = Number.isFinite(after) ? Math.max(after - before, 0.05 * count) / count : 2
-    for (let m = j; m <= k; m++) {
-      const t = before + share * (m - j)
-      out[m] = { t, end: t + share, words: spreadWords(rows[m], t, t + share, true) }
-    }
-    j = k + 1
-  }
-  // keep them in order (a row never starts before the one above it)
-  const lines = out as Line[]
-  for (let j = 1; j < lines.length; j++) {
-    if (lines[j].t < lines[j - 1].t + 0.01) {
-      const by = lines[j - 1].t + 0.01 - lines[j].t
-      lines[j] = { t: lines[j].t + by, end: lines[j].end + by, words: lines[j].words.map((w) => ({ ...w, t: w.t + by, end: w.end + by })) }
-    }
-  }
-  return { ...a, lines }
-}
 
 /**
  * Sets where lines start, one tap per line from line `from` on (`taps[k]` for line from + k), each snapped to the

@@ -26,12 +26,16 @@ import { TransportBar } from '../components/player/TransportBar'
 import { BarPaste, ChordGrid, type BarClip } from '../components/player/ChordGrid'
 import { EditBar, UnsavedDialog, VersionsDialog } from '../components/player/EditControls'
 import { LyricsView } from '../components/player/LyricsView'
-import { LyricTools, type TapRequest } from '../components/player/LyricTools'
+import { LyricsEditor } from '../components/player/LyricsEditor'
+import { LyricTools } from '../components/player/LyricTools'
 import { ShapesView } from '../components/player/ShapesView'
 import { StemTimeline, type TimelineStem } from '../components/player/StemTimeline'
 import type { Instrument } from '../components/player/ChordShape'
 import { fetchAnalysis, fetchAnalysisVersion, indexAt, numberAnalysis, transposeAnalysis, type ChordLevel, type SongAnalysis } from '../lib/analysis'
-import { addLine, approveLine, copyBars, lyricsText, retimeLines, setAllLyrics, copySectionChords, copySectionLyrics, deleteLine, joinWithNextLine, listVersions, placeChord, unplaceChord, removeChordAt, removeSectionAt, retimeWords, saveAnalysis, setChordAt, setLineText, setSectionAt, splitLine, type AnalysisVersion } from '../lib/analysis-edit'
+import { approveLine, copyBars, retimeLines, copySectionChords, copySectionLyrics, listVersions, removeChordAt, removeSectionAt, retimeWords, saveAnalysis, setChordAt, setSectionAt, type AnalysisVersion } from '../lib/analysis-edit'
+import { resolveRows } from '../lib/lyric-layout'
+import { lyricChanges } from '../lib/lyric-rows'
+import { applyLyricsText, lyricsToText, type TextError } from '../lib/lyrics-text'
 import { chartsPath, keyFromAddress, practicePath, resolveSongParam, songFromAddress } from '../lib/address'
 import { useChurch } from '../lib/church-context'
 import { useIsMobileLayout } from '../lib/layout-context'
@@ -207,8 +211,6 @@ export default function PracticePage() {
   const [asking, setAsking] = useState(false)
   const shown = draft ?? analysis
   // what is read while playing: chords and key as they sound (editing shows the recording's own)
-  // a line's edit box asks the Tap panel (in the edit bar) to open on its words
-  const [tapRequest, setTapRequest] = useState<TapRequest | null>(null)
   const heard = useMemo(() => (shown && !editing ? transposeAnalysis(shown, key) : shown), [shown, editing, key])
   // what the Stems, Lyrics and Chords views show: letters, or Nashville numbers (also while editing: a number typed in a
   // chord box is turned back into a chord in the song's key, see `chordTyped`). Shapes always draws letters: a diagram
@@ -220,6 +222,37 @@ export default function PracticePage() {
   const chordTyped = (text: string) => {
     const songKey = showNumbers && shown ? parseKey(shown.key) : null
     return (songKey && numberChord(text, songKey)) ?? text
+  }
+  // Lyrics edit mode: the rows as text. `lyricsText` is what is in the box, `builtText` what the draft reads as; `seenText`
+  // is the last `builtText` the box was set from, so the box follows the draft (Tap, Versions) unless it has changes of its own
+  const textOf = (a: SongAnalysis) => lyricsToText(resolveRows(showNumbers ? numberAnalysis(a) : a, prefs.level))
+  const builtText = useMemo(() => (editing && display && prefs.view === 'lyrics' ? lyricsToText(resolveRows(display, prefs.level)) : ''), [editing, display, prefs.view, prefs.level])
+  const [lyricsText, setLyricsText] = useState('')
+  const [seenText, setSeenText] = useState('')
+  const [textErrors, setTextErrors] = useState<TextError[]>([])
+  if (builtText !== seenText) {
+    if (lyricsText === seenText) setLyricsText(builtText)
+    setSeenText(builtText)
+  }
+  const textPending = lyricsText !== seenText
+  // there is something to save or to lose: a changed draft, or text not applied yet
+  const unsaved = draft !== null || textPending
+  /** The draft with the text in the box applied; null (and the reasons shown) when the text is refused. */
+  const applyText = (): SongAnalysis | null => {
+    if (!shown || !display) return null
+    const res = applyLyricsText(shown, lyricChanges(display, prefs.level), lyricsText)
+    if (!res.ok) {
+      setTextErrors(res.errors)
+      setEditError(`Line ${res.errors[0].line}: ${res.errors[0].message}`)
+      return null
+    }
+    setTextErrors([])
+    setEditError('')
+    setDraft(res.analysis)
+    const text = textOf(res.analysis)
+    setLyricsText(text)
+    setSeenText(text)
+    return res.analysis
   }
   const change = (f: (a: SongAnalysis) => SongAnalysis) => {
     if (!shown) return
@@ -237,29 +270,33 @@ export default function PracticePage() {
     setVersionsOpen(false)
     setVersions(null)
     setEditError('')
+    setTextErrors([])
+    setLyricsText('')
+    setSeenText('')
     setAsking(false)
   }
   /** Esc: leave edit mode, asking first when there are unsaved changes. */
-  const leaveEditing = () => (draft ? setAsking(true) : exitEdit())
+  const leaveEditing = () => (unsaved ? setAsking(true) : exitEdit())
   // Edit mode belongs to the page it was started on: another page, another song or Back asks first when
   // there are unsaved changes (the prompt is the one below), and otherwise just ends it
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => draft !== null && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => unsaved && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
   const blocked = blocker.state === 'blocked'
   // closing or reloading the tab with unsaved edits would lose them: let the browser ask first
   useEffect(() => {
-    if (!draft) return
+    if (!unsaved) return
     const ask = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
-  }, [draft])
-  /** Saves the draft; true when it is saved. */
+  }, [unsaved])
+  /** Saves the draft (with the text in the Lyrics box applied first; refused when it does not fit the song); true when it is saved. */
   const saveDraft = async (): Promise<boolean> => {
-    if (!draft || !songId) return false
+    const toSave = textPending ? applyText() : draft
+    if (!toSave || !songId) return false
     setSavingEdit(true)
     setEditError('')
     try {
-      await saveAnalysis(songId, draft)
-      setAnalysis(draft)
+      await saveAnalysis(songId, toSave)
+      setAnalysis(toSave)
       setDraft(null)
       return true
     } catch (e) {
@@ -296,13 +333,6 @@ export default function PracticePage() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   })
-  const onLine = (index: number, text: string) =>
-    change((a) => {
-      const bar = text.indexOf('|')
-      if (bar < 0) return setLineText(a, index, text)
-      const before = text.slice(0, bar).trim().split(/\s+/).filter(Boolean).length
-      return splitLine(setLineText(a, index, text.replace('|', ' ')), index, before)
-    })
   useEffect(() => {
     try {
       localStorage.setItem(VIEW_KEY, JSON.stringify(prefs))
@@ -980,7 +1010,7 @@ export default function PracticePage() {
   const editBar =
     shown && editing && (prefs.view === 'lyrics' || prefs.view === 'chords') ? (
       <EditBar
-        dirty={draft !== null}
+        dirty={unsaved}
         saving={savingEdit}
         error={versionsOpen || asking || blocked ? '' : editError}
         onSave={() => void saveDraft().then((saved) => saved && exitEdit())}
@@ -993,16 +1023,11 @@ export default function PracticePage() {
           <LyricTools
             position={pos}
             lines={shown.lines.map((l) => ({ t: l.t, words: l.words.map((w) => w.w) }))}
-            text={lyricsText(shown)}
-            onAddLine={(t, text) => change((a) => addLine(a, t, text))}
-            onAllLyrics={(text) => change((a) => setAllLyrics(a, text))}
+            blocked={textPending}
             onRetimeLines={(from, taps) => change((a) => retimeLines(a, from, taps))}
             onRetimeWords={(list) => change((a) => list.reduce((b, x) => retimeWords(b, x.index, x.taps), a))}
             onPlayFrom={(t) => void playFrom(t)}
             onPause={() => void pauseNow()}
-            request={tapRequest}
-            barsPerLine={shown.barsPerLine ?? 2}
-            onBarsPerLine={(n) => change((a) => ({ ...a, barsPerLine: n }))}
           />
         )}
       </EditBar>
@@ -1212,7 +1237,11 @@ export default function PracticePage() {
                 void fetchAnalysisVersion(songId, file).then((a) => {
                   if (!a) return setEditError('Could not open that version')
                   setEditError('')
+                  setTextErrors([])
                   setDraft(a)
+                  const text = textOf(a)
+                  setLyricsText(text)
+                  setSeenText(text)
                   setVersionsOpen(false)
                 })
               }
@@ -1226,26 +1255,33 @@ export default function PracticePage() {
               </div>
             )}
             <UnsavedDialog open={asking || blocked} saving={savingEdit} error={editError} onSave={() => void saveDraft().then((saved) => saved && goOn())} onDiscard={goOn} onCancel={stay} />
-            {display && prefs.view === 'lyrics' && (
+            {display && prefs.view === 'lyrics' && editing && (
+              <LyricsEditor
+                analysis={shown ?? display}
+                text={lyricsText}
+                applied={seenText}
+                onText={(text) => {
+                  setLyricsText(text)
+                  setTextErrors([])
+                  setEditError('')
+                }}
+                errors={textErrors}
+                onApply={() => void applyText()}
+                onListen={(t, end) => void listenFrom(t, end)}
+                onApprove={(i) => change((a) => approveLine(a, i))}
+                onCopyLyrics={(from, to) => change((a) => copySectionLyrics(a, from, to))}
+              />
+            )}
+            {display && prefs.view === 'lyrics' && !editing && (
               <LyricsView
                 analysis={display}
                 level={prefs.level}
                 position={pos}
                 onSeek={(t) => void seekTo(t)}
-                follow={prefs.follow && playing && !editing}
-                editing={editing}
-                onLine={onLine}
-                onDeleteLine={(i) => change((a) => deleteLine(a, i))}
-                onJoinLine={(i) => change((a) => joinWithNextLine(a, i))}
-                onApproveLine={(i) => change((a) => approveLine(a, i))}
-                onListen={(t, end) => void listenFrom(t, end)}
-                onCopyLyrics={(from, to) => change((a) => copySectionLyrics(a, from, to))}
-                onTapWords={(line) => setTapRequest((r) => ({ line, n: (r?.n ?? 0) + 1 }))}
-                onPlaceChord={(line, t, w, c) => change((a) => placeChord(a, line, t, w, c))}
-                onUnplaceChord={(line, t) => change((a) => unplaceChord(a, line, t))}
-                onStartEdit={canEditView && !editing ? () => setEditing(true) : undefined}
+                follow={prefs.follow && playing}
+                onStartEdit={canEditView ? () => setEditing(true) : undefined}
                 loop={loop}
-                picking={picking === 'sections' && !editing}
+                picking={picking === 'sections'}
                 anchor={anchor}
                 onPick={pick}
                 end={duration}

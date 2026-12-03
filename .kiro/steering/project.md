@@ -179,15 +179,28 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   router: main.tsx uses `createBrowserRouter` and Practice calls `useBlocker`. Edits stay in a draft in the browser
   until Save changes (the Worker then replaces R2's analysis.json, not the database); closing the tab with a draft asks
   too (`beforeunload`). `src/web/lib/analysis-edit.ts`: a changed word keeps the time of the word it
-  replaces; `addLine`/`addLines` add lyric lines snapped to a beat with the words spread by length, used by Add line and
-  Tap to sync in `components/player/LyricTools.tsx`); the Worker keeps each replaced version in `analysis/history/`.
+  replaces; `addLines` adds lyric lines snapped to a beat with the words spread by length; Tap to sync is in
+  `components/player/LyricTools.tsx`); the Worker keeps each replaced version in `analysis/history/`.
   Words Music.AI was unsure of (score < 0.4, `src/shared/doubt.ts`) keep that score in percent as a 4th number
   of the stored word `[w, t, end, doubt]` (`Word.doubt`); retyping or approving a line drops it. In Practice's
-  Lyrics edit mode they are underlined and the line has an amber bar; "N lines to check" steps through them
-  (Listen, Approve, Save, Skip, Delete). `pnpm songs:doubts "<song>" --church <slug> [--target prod]` adds the
+  Lyrics edit mode a panel beside the text box ("Check words (N)" sheet on mobile) lists those lines with Listen and Approve
+  (`DoubtPanel` in `LyricsEditor.tsx`; Approve waits while text is not applied). `pnpm songs:doubts "<song>" --church <slug> [--target prod]` adds the
   scores from the raw results to an analysis that is already online (history copy first; retyped/moved words
   are left alone; safe to repeat).
-- Chord places: in Lyrics edit mode a line's "Move chords" puts a chord over a letter by hand (tap the chord, then a letter; ◀ ▶ one letter; drag with a mouse). Stored per line as `places` ([chord ms, word, letter], `Line.places`, a 4th element of the stored line); only the look, never the timing. `buildRows` and Build from analysis (`chart-from-analysis.ts`) use them; a placed chord is kept even when it is a quick chord.
+- Lyrics edit mode is a text box in ChordPro (`components/player/LyricsEditor.tsx`), prefilled from the Lyrics view with no timing or cues:
+  `{comment: Heading}` rows, chord-only rows (`[C] [F]`), sung rows with brackets before the letter a chord sits over. You edit words, line
+  breaks, headings and bracket places; Apply (or Save changes, which applies first) turns the text back into timed lines
+  (`src/web/lib/lyrics-text.ts` `lyricsToText` / `applyLyricsText`: `matchWords` keeps the time of unchanged words, new words get a time
+  between their neighbours, doubts stay only on unchanged words). Chords are managed by the Chords view only: the n-th bracket must be the
+  n-th chord change as the view shows it (same name, `lyricChanges`), else the text is refused with the line and the reason; chords,
+  `analysis.sections` and beats are never changed. Headings are for the Lyrics view only. The result is stored in `analysis.json` as
+  `layout` (`LayoutRow[]`: `["h", label]`, `["c", [chord start ms...]]`, `["l", line index, [[chord start ms, word, letter]...]]`; chords are
+  tied by start time, never by name). `src/web/lib/lyric-layout.ts` `resolveRows` reads it (the Lyrics view and the text box both use it):
+  a chord added or retimed in the Chords view finds its place by timing, a removed chord disappears, and the first heading is moved above a
+  pickup chord (a heading's loop is the section holding its time, `sectionIndexAt`). Without `layout` the view is built from timing
+  (`buildRows`, `Line.places`, `barsPerLine`, all read only: the first Apply replaces them). Edit bar: Tap only (disabled while text is
+  unapplied), plus Copy lyrics between sections; Add line, All lyrics, Bars, Move chords and the per-line editor are gone. Build from analysis
+  uses the layout when there is one (headings with cues, chords where the layout puts them; quick chords and max words are ignored).
 - `src/web/components/AuthGate.tsx`, `src/web/lib/auth-client.ts`: login form (email, then 6-digit code),
   sign-out. `AuthScreen` is the card the screens before the app share (sign-in, choosing a church).
 - Local dev: `pnpm dev:api` (the Worker on 127.0.0.1:8787, local R2 in the main checkout's `.wrangler/state`,

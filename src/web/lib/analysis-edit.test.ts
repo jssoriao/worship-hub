@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { beatLength, halfBeatChord, halfBeatTime, parseAnalysis, type Chord, type SongAnalysis, type Word } from './analysis'
-import { copyBars, lyricsText, removeSectionAt, retimeLines, setAllLyrics, setSectionAt } from './analysis-edit'
-import { addLine, addLines, approveLine, removeChordAt, setChordAt, snapToBeat, copySectionChords, copySectionLyrics, sectionLines, doubtfulLines, hasDoubt, retimeWords, setLineText, splitLine, toStored } from './analysis-edit'
+import { copyBars, removeSectionAt, retimeLines, setSectionAt } from './analysis-edit'
+import { addLines, approveLine, removeChordAt, setChordAt, snapToBeat, copySectionChords, copySectionLyrics, sectionLines, doubtfulLines, hasDoubt, retimeWords, setLineText, toStored } from './analysis-edit'
 
 // made-up words only
 const word = (w: string, t: number, doubt?: number): Word => ({ w, t, end: t + 0.5, ...(doubt === undefined ? {} : { doubt }) })
@@ -62,11 +62,6 @@ describe('words the speech-to-text was unsure of', () => {
     ])
     // other lines are not touched
     expect(hasDoubt(a.lines[0])).toBe(true)
-  })
-
-  it('stay with their words when a line is split', () => {
-    const a = splitLine(song(), 0, 2)
-    expect(a.lines.map(hasDoubt)).toEqual([true, false, false, true])
   })
 })
 
@@ -171,7 +166,7 @@ describe('adding lyric lines', () => {
     expect(snapToBeat({ ...a, beats: [] }, 3.33)).toBe(3.33)
   })
   it('puts a line on a beat, its words spread over the time by length, inside two bars', () => {
-    const a = addLine(gridSong(), 3.0, '  one   three  two ')
+    const a = addLines(gridSong(), [{ t: 3.0, text: '  one   three  two ' }])
     expect(a.lines).toHaveLength(1)
     const line = a.lines[0]
     expect(line.t).toBeCloseTo(3.2)
@@ -185,12 +180,12 @@ describe('adding lyric lines', () => {
     expect(line.words.every((w) => w.doubt === undefined)).toBe(true)
   })
   it('ends a line where the next existing line starts, and keeps the lines in order', () => {
-    const a = addLine(gridSong([{ t: 5.0, end: 7, words: [word('later', 5)] }]), 3.2, 'one two three four five six')
+    const a = addLines(gridSong([{ t: 5.0, end: 7, words: [word('later', 5)] }]), [{ t: 3.2, text: 'one two three four five six' }])
     expect(a.lines.map((l) => l.words[0].w)).toEqual(['one', 'later'])
     expect(a.lines[0].end).toBeLessThanOrEqual(5.0)
     // and one added before the first existing line sorts first, one after sorts last
-    expect(addLine(a, 20, 'last').lines.map((l) => l.words[0].w)).toEqual(['one', 'later', 'last'])
-    expect(addLine(a, 0.4, 'first').lines[0].words[0].w).toBe('first')
+    expect(addLines(a, [{ t: 20, text: 'last' }]).lines.map((l) => l.words[0].w)).toEqual(['one', 'later', 'last'])
+    expect(addLines(a, [{ t: 0.4, text: 'first' }]).lines[0].words[0].w).toBe('first')
   })
   it('adds several lines at once: each runs until the next, the last for two bars', () => {
     const a = addLines(gridSong(), [
@@ -212,10 +207,10 @@ describe('adding lyric lines', () => {
     ])
     expect(a.lines[1].t).toBeGreaterThan(a.lines[0].t)
     const empty = gridSong()
-    expect(addLine(empty, 3, '   ')).toBe(empty)
+    expect(addLines(empty, [{ t: 3, text: '   ' }])).toBe(empty)
   })
   it('works on a song with no beats and no lines, and what it makes is stored and read back', () => {
-    const a = addLine({ ...gridSong(), beats: [] }, 1.25, 'only line here')
+    const a = addLines({ ...gridSong(), beats: [] }, [{ t: 1.25, text: 'only line here' }])
     expect(a.lines[0].t).toBe(1.25)
     expect(parseAnalysis(JSON.parse(JSON.stringify(toStored(a)))).lines[0].words.map((w) => w.w)).toEqual(['only', 'line', 'here'])
   })
@@ -336,36 +331,6 @@ describe('holding a tap', () => {
   })
 })
 
-describe('all the lyrics in one box', () => {
-  it('writes one line per row, with a blank row before a new section', () => {
-    const a = { ...song(), sections: [{ t: 0, end: 4, label: 'Verse' }, { t: 4, end: 12, label: 'Chorus' }] }
-    expect(lyricsText(a)).toBe('one twu three\n\nfour five\nsicks seven')
-  })
-  it('keeps unchanged lines exactly, doubts included', () => {
-    const a = setAllLyrics(song(), 'one twu three\n\nfour five\nsicks seven\n')
-    expect(a.lines).toEqual(song().lines)
-  })
-  it('gives a changed line the time of the line it replaces', () => {
-    const a = setAllLyrics(song(), 'one twu three\nfour and five\nsicks seven')
-    expect(a.lines[1].t).toBe(5)
-    expect(a.lines[1].words.map((w) => w.w)).toEqual(['four', 'and', 'five'])
-    expect(a.lines[0]).toEqual(song().lines[0])
-    expect(a.lines[2]).toEqual(song().lines[2])
-  })
-  it('puts an added line in the gap between its neighbours, in order', () => {
-    const a = setAllLyrics(song(), 'one twu three\nnew line here\nfour five\nsicks seven')
-    expect(a.lines).toHaveLength(4)
-    expect(a.lines[1].t).toBeGreaterThanOrEqual(3.5)
-    expect(a.lines[1].end).toBeLessThanOrEqual(5)
-    expect(a.lines.map((l) => l.t)).toEqual([...a.lines.map((l) => l.t)].sort((x, y) => x - y))
-  })
-  it('takes a whole new song, and drops lines that are gone', () => {
-    const a = setAllLyrics(song(), 'aa bb\ncc\ndd ee ff\ngg\nhh')
-    expect(a.lines.map((l) => l.words.map((w) => w.w).join(' '))).toEqual(['aa bb', 'cc', 'dd ee ff', 'gg', 'hh'])
-    for (let k = 1; k < a.lines.length; k++) expect(a.lines[k].t).toBeGreaterThan(a.lines[k - 1].t)
-    expect(setAllLyrics(song(), 'one twu three').lines).toEqual([song().lines[0]])
-  })
-})
 describe('tapping lines', () => {
   it('moves each tapped line to its tap, keeping the spacing of its words', () => {
     const a = retimeLines(song(), 1, [{ t: 4 }])
@@ -455,32 +420,19 @@ describe('a section that starts a beat into its bar', () => {
   })
 })
 
-describe('chords placed by hand in a lyric line', () => {
-  const a: SongAnalysis = {
+describe('chords placed by hand in a lyric line (older saves)', () => {
+  const placed: SongAnalysis = {
     key: 'C major',
     bpm: 120,
     beats: [],
     chords: [],
     sections: [],
-    lines: [{ t: 0, end: 3, words: [{ w: 'one', t: 0, end: 0.9 }, { w: 'two', t: 1, end: 1.9 }, { w: 'three', t: 2, end: 3 }] }],
+    lines: [{ t: 0, end: 3, words: [{ w: 'one', t: 0, end: 0.9 }, { w: 'two', t: 1, end: 1.9 }, { w: 'three', t: 2, end: 3 }], places: [{ t: 0.5, w: 0, c: 1 }, { t: 2.5, w: 2, c: 2 }] }],
   }
-  it('stores the place, keeps it through a save, and leaves the timing alone', async () => {
-    const { placeChord, unplaceChord } = await import('./analysis-edit')
-    const placed = placeChord(a, 0, 1.5, 2, 3)
-    expect(placed.lines[0].places).toEqual([{ t: 1.5, w: 2, c: 3 }])
-    expect(placed.lines[0].words).toEqual(a.lines[0].words)
-    // a letter past the word's end goes on its last letter; placing it again moves it
-    expect(placeChord(placed, 0, 1.5, 0, 9).lines[0].places).toEqual([{ t: 1.5, w: 0, c: 2 }])
-    expect(parseAnalysis(toStored(placed) as never).lines[0].places).toEqual([{ t: 1.5, w: 2, c: 3 }])
-    expect(unplaceChord(placed, 0).lines[0].places).toBeUndefined()
-    expect(toStored(a).lines[0]).toHaveLength(3)
+  it('are read back from a save', () => {
+    expect(parseAnalysis(toStored(placed) as never).lines[0].places).toEqual(placed.lines[0].places)
   })
-  it('keeps places with their words when a line is split or its words are retyped', async () => {
-    const { placeChord } = await import('./analysis-edit')
-    const placed = placeChord(placeChord(a, 0, 0.5, 0, 1), 0, 2.5, 2, 2)
-    const split = splitLine(placed, 0, 2)
-    expect(split.lines[0].places).toEqual([{ t: 0.5, w: 0, c: 1 }])
-    expect(split.lines[1].places).toEqual([{ t: 2.5, w: 0, c: 2 }])
+  it('stay with their words when the words are retyped', () => {
     // "two" removed: "three" is now word 1 and keeps its chord; "one" keeps its chord
     expect(setLineText(placed, 0, 'one three').lines[0].places).toEqual([
       { t: 0.5, w: 0, c: 1 },

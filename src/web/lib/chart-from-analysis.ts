@@ -22,6 +22,8 @@ import { chordChanges, type ChordLevel, type SongAnalysis, type Word as SungWord
 /** A sung word with the chords placed on its letters by hand (chord start time, letter). */
 type Word = SungWord & { places?: { t: number; c: number }[] }
 import { keyName, parseKey, prefersFlats, respellChord } from './chords'
+import { resolveRows } from './lyric-layout'
+import { stripMarkup, wordText, type Row } from './lyric-rows'
 
 export interface BuildOptions {
   title?: string
@@ -74,6 +76,11 @@ export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): str
   const keyText = key ? keyName(key) : a.key.trim()
   if (keyText) out.push(`{key: ${keyText}}`)
 
+  // a song whose Lyrics view was laid out by hand: the chart is that layout
+  if (a.layout?.length) {
+    layoutBlocks(resolveRows(a, level), spell, out)
+    return out.join('\n') + '\n'
+  }
   // each line and chord belongs to the last section starting at or before it (the first one gets
   // what comes before it); a chord counts from slightly earlier, as it is played for the next word
   const sectionOf = (t: number) => {
@@ -100,6 +107,28 @@ export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): str
   return out.join('\n') + '\n'
 }
 
+/** The rows of the Lyrics view as blocks of the chart: a heading, its cue, and a line for each row. */
+function layoutBlocks(rows: Row[], spell: (name: string) => string, out: string[]) {
+  const groups: { label: string; t: number; rows: Row[] }[] = []
+  for (const r of rows) {
+    if (r.kind === 'section') groups.push({ label: r.label, t: r.t, rows: [] })
+    else {
+      if (groups.length === 0) groups.push({ label: 'Song', t: r.t, rows: [] })
+      groups[groups.length - 1].rows.push(r)
+    }
+  }
+  for (const g of groups) {
+    const kind = blockKind(g.label, g.rows.some((r) => r.kind === 'line'))
+    if (out.length > 0) out.push('')
+    out.push(kind ? `{start_of_${kind}: ${oneLine(g.label)}}` : `{comment: ${oneLine(g.label)}}`)
+    out.push(`{cue: ${cueTime(g.t)}}`)
+    for (const r of g.rows) {
+      if (r.kind === 'chords') out.push(r.chords.map((n) => `[${stripMarkup(spell(n))}]`).join(' '))
+      else if (r.kind === 'line') out.push(r.tokens.map((tk) => wordText(tk, spell)).filter((w) => w !== '').join(' '))
+    }
+    if (kind) out.push(`{end_of_${kind}}`)
+  }
+}
 /** A section's lines: chord-only lines for what is played between sung lines, then each sung line. */
 function sectionBody(lines: Word[][], chords: Change[], sounding: (t: number) => string): string[] {
   const out: string[] = []
