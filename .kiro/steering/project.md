@@ -204,6 +204,12 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   (`buildRows`, `Line.places`, `barsPerLine`, all read only: the first Apply replaces them). Edit bar: Tap only (disabled while text is
   unapplied), plus Copy lyrics between sections; Add line, All lyrics, Bars, Move chords and the per-line editor are gone. Build from analysis
   uses the layout when there is one (headings with cues, chords where the layout puts them; quick chords and max words are ignored).
+- Key changes (Nashville numbers after a modulation): `analysis.keys` (`[[chord start ms, key]...]`, `KeyMarker` in `src/web/lib/analysis.ts`,
+  optional, time order) says a new key starts at that chord; the chord and those after it count from that key until the next marker (`keyAt`,
+  `numberAnalysis`), earlier chords from the song key. A minor key counts from its relative major, the same rule as the song key. `transposeAnalysis`
+  moves the song key and every marker together. A number typed in a chord box becomes a chord in the key in force there (`chordTyped`). Set in
+  edit mode in the Chords view's chord box ("Key starts here" list, "This chord is 1" = the chord's root; `setKeyAt`, `setKeyToChord` in
+  `analysis-edit.ts`); removing the chord removes its marker. `KeyTag` ("Key A") marks it in the Chords and Lyrics views. Charts ignore it.
 - `src/web/components/AuthGate.tsx`, `src/web/lib/auth-client.ts`: login form (email, then 6-digit code),
   sign-out. `AuthScreen` is the card the screens before the app share (sign-in, choosing a church).
 - Local dev: `pnpm dev:api` (the Worker on 127.0.0.1:8787, local R2 in the main checkout's `.wrangler/state`,
