@@ -226,8 +226,8 @@ export default function PracticePage() {
   }
   // Lyrics edit mode: the rows as text. `lyricsText` is what is in the box, `builtText` what the draft reads as; `seenText`
   // is the last `builtText` the box was set from, so the box follows the draft (Tap, Versions) unless it has changes of its own
-  const textOf = (a: SongAnalysis) => lyricsToText(resolveRows(showNumbers ? numberAnalysis(a) : a, prefs.level))
-  const builtText = useMemo(() => (editing && display && prefs.view === 'lyrics' ? lyricsToText(resolveRows(display, prefs.level)) : ''), [editing, display, prefs.view, prefs.level])
+  const textOf = (a: SongAnalysis) => lyricsToText(resolveRows(showNumbers ? numberAnalysis(a) : a, prefs.level), a)
+  const builtText = useMemo(() => (editing && display && prefs.view === 'lyrics' ? lyricsToText(resolveRows(display, prefs.level), display) : ''), [editing, display, prefs.view, prefs.level])
   const [lyricsText, setLyricsText] = useState('')
   const [seenText, setSeenText] = useState('')
   const [textErrors, setTextErrors] = useState<TextError[]>([])
@@ -241,7 +241,7 @@ export default function PracticePage() {
   /** The draft with the text in the box applied; null (and the reasons shown) when the text is refused. */
   const applyText = (): SongAnalysis | null => {
     if (!shown || !display) return null
-    const res = applyLyricsText(shown, lyricChanges(display, prefs.level), lyricsText)
+    const res = applyLyricsText(shown, lyricChanges(display, prefs.level), lyricsText, (a) => lyricChanges(showNumbers ? numberAnalysis(a) : a, prefs.level))
     if (!res.ok) {
       setTextErrors(res.errors)
       setEditError(`Line ${res.errors[0].line}: ${res.errors[0].message}`)
