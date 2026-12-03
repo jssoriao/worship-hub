@@ -44,6 +44,8 @@ const store = new WranglerStore(BUCKET, target === 'prod' ? {} : { local: { pers
 try {
   const from = (await churchBySlug(db, str(flags.from))) ?? fail(`No church "${str(flags.from)}" in the ${target} database.`)
   const to = (await churchBySlug(db, str(flags.to))) ?? fail(`No church "${str(flags.to)}" in the ${target} database.`)
+  // who runs it, looked up first (before the long read of every song's files)
+  const operator = flags.apply === true ? await userIdByEmail(db, process.env.WORSHIP_HUB_OPERATOR ?? spawnSync('git', ['config', 'user.email'], { encoding: 'utf8' }).stdout.trim()) : null
   const plan = await planShare(db, store, from, to, all ? 'all' : positional, flags.as === undefined ? undefined : str(flags.as))
   for (const line of describeShare(plan)) console.log(line)
   const refused = plan.items.filter((i) => i.action === 'refuse')
@@ -52,12 +54,19 @@ try {
   } else if (!all && refused.length > 0) {
     fail('\nNothing was changed: fix the refused title(s) above first.')
   } else {
-    const operator = await userIdByEmail(db, process.env.WORSHIP_HUB_OPERATOR ?? spawnSync('git', ['config', 'user.email'], { encoding: 'utf8' }).stdout.trim())
-    const done = await applyShare(db, store, plan, operator, (line) => console.log(line))
+    // One song at a time, each planned again just before it is made: a long run of file reads first (every song's
+    // analysis and chart) left the database connection idle long enough to drop, and the first write then failed.
+    const done: string[] = []
+    for (const item of plan.items.filter((i) => i.action === 'copy')) {
+      const one = await planShare(db, store, from, to, [item.title], item.as !== item.title ? item.as : undefined)
+      done.push(...(await applyShare(db, store, one, operator, (line) => console.log(line))))
+    }
     console.log(`\nShared ${done.length} song(s) with ${to.name} (${target}).`)
   }
 } catch (error) {
-  fail(error instanceof Error ? error.message : String(error))
+  // the driver's error (a dropped connection, say) is the cause; Drizzle's message only names the query
+  const cause = error instanceof Error && error.cause instanceof Error ? ` (${error.cause.message})` : ''
+  fail(error instanceof Error ? error.message + cause : String(error))
 } finally {
   store.close()
   await close()

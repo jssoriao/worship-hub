@@ -26,5 +26,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/api", "src/db", "src/shared", "src/mover"]
+  "include": ["src/api", "src/db", "src/shared"]
 }
