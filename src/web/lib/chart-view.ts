@@ -2,7 +2,7 @@
  * How a chart is shown. Columns, chord style and text size are the same for every song on this
  * device; key and capo are remembered per song.
  */
-import { chordNumber, keyName, parseKey, prefersFlats, shiftKey, transposeChord, type Key } from './chords'
+import { chordNumber, keyName, numberChord, parseKey, prefersFlats, shiftKey, transposeChord, type Key } from './chords'
 
 export type ColumnsSetting = 'auto' | 1 | 2
 export type Paper = 'light' | 'dark'
@@ -80,9 +80,16 @@ export function chordDisplay(chartKey: string, song: SongSettings, view: ViewSet
   const shapeShift = song.transpose - song.capo
   const show = (chord: string, key?: string) => {
     const from = (key ? parseKey(key) : null) ?? original
-    if (view.numbers && from) return chordNumber(chord, from)
     const spelled = from && from !== original ? shiftKey(shiftKey(from, song.transpose), -song.capo) : shapes
-    return transposeChord(chord, shapeShift, prefersFlats(spelled, chord))
+    // each chord is shown by the setting, whether it was typed as a letter or as a number; "5-G" is two chords, one dash apart;
+    // text that is neither (a chord that cannot be read) stays as typed
+    const one = (part: string) => {
+      if (view.numbers && from) return chordNumber(part, from)
+      // a number typed in the text is a chord in the key it counts from, then it moves like any other
+      const named = from ? (numberChord(part, from) ?? part) : part
+      return transposeChord(named, shapeShift, prefersFlats(spelled, named))
+    }
+    return chord.split('-').map(one).join('-')
   }
   /** The name of a key change's new key as it sounds now (moved with the chart's key). */
   const tag = (key: string) => {

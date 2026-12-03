@@ -87,3 +87,34 @@ describe('Build from analysis with key markers', () => {
     expect(chartFromAnalysis(a).includes('\u0001') || chartFromAnalysis(a).includes('\u0002')).toBe(false)
   })
 })
+describe('a chart that mixes numbers and letters', () => {
+  const mixed = ['{key: G}', '{comment: Verse}', '[5]one [G]two [6m]three [Em]four', '{key: A}', '[A]five [5]six [b7]seven [C#m]eight', '[x2]nine', ''].join('\n')
+  const flat = ['{key: G}', '[5]one [G]two [6m7]three [Em7]four [4/5]five [C/D]six', ''].join('\n')
+  const none = { transpose: 0, capo: 0 }
+  it('shows every chord as a number when Numbers is on', () => {
+    const c = parseChart(flat)
+    expect(shown(c, chordDisplay(c.key, none, numbers))).toEqual(['5', '1', '6m7', '6m7', '4/5', '4/5'])
+    const k = parseChart(mixed)
+    expect(shown(k, chordDisplay(k.key, none, numbers))).toEqual(['5', '1', '6m', '6m', '1', '5', 'b7', '3m', 'x2'])
+  })
+  it('shows every chord as a letter when Letters is on', () => {
+    const c = parseChart(flat)
+    expect(shown(c, chordDisplay(c.key, none, letters))).toEqual(['D', 'G', 'Em7', 'Em7', 'C/D', 'C/D'])
+    const k = parseChart(mixed)
+    expect(shown(k, chordDisplay(k.key, none, letters))).toEqual(['D', 'G', 'Em', 'Em', 'A', 'E', 'G', 'C#m', 'x2'])
+  })
+  it('moves letters and typed numbers with the key, and leaves numbers alone', () => {
+    const k = parseChart(mixed)
+    const up = { transpose: 2, capo: 0 }
+    expect(shown(k, chordDisplay(k.key, up, letters))).toEqual(['E', 'A', 'F#m', 'F#m', 'B', 'F#', 'A', 'D#m', 'x2'])
+    expect(shown(k, chordDisplay(k.key, up, numbers))).toEqual(['5', '1', '6m', '6m', '1', '5', 'b7', '3m', 'x2'])
+    const capo = { transpose: 2, capo: 2 }
+    expect(shown(k, chordDisplay(k.key, capo, letters))).toEqual(['D', 'G', 'Em', 'Em', 'A', 'E', 'G', 'C#m', 'x2'])
+  })
+  it('keeps a chord that cannot be read as typed, and does not garble a range with a dash', () => {
+    const c = parseChart('{key: G}\n[N.C.]a [5-G]b [A-G]c [-]d\n')
+    expect(shown(c, chordDisplay(c.key, none, letters))).toEqual(['N.C.', 'D-G', 'A-G', '-'])
+    expect(shown(c, chordDisplay(c.key, none, numbers))).toEqual(['N.C.', '5-1', '2-1', '-'])
+    expect(shown(c, chordDisplay(c.key, { transpose: 2, capo: 0 }, letters))).toEqual(['N.C.', 'E-A', 'B-A', '-'])
+  })
+})

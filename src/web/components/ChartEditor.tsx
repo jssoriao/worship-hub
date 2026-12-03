@@ -59,10 +59,10 @@ export default function ChartEditor({ initial, syncing, onSave, onCancel, build,
   const [error, setError] = useState('')
   const area = useRef<HTMLTextAreaElement>(null)
   const chart = useMemo(() => parseChart(text), [text])
-  // the preview writes chords as numbers when the chart view is set to (the text itself stays chord names)
+  // the preview shows every chord as the chart view is set to, numbers or letters, whichever way it was typed (the text itself stays as typed)
   const [view] = useState(loadView)
   const display = useMemo(() => chordDisplay(chart.key || fallbackKey || '', { transpose: 0, capo: 0 }, view), [view, chart.key, fallbackKey])
-  const show = view.numbers ? display.show : undefined
+  const show = display.show
   const dirty = text !== initial
 
   const save = async () => {
