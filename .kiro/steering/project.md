@@ -187,6 +187,7 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   (Listen, Approve, Save, Skip, Delete). `pnpm songs:doubts "<song>" --church <slug> [--target prod]` adds the
   scores from the raw results to an analysis that is already online (history copy first; retyped/moved words
   are left alone; safe to repeat).
+- Chord places: in Lyrics edit mode a line's "Move chords" puts a chord over a letter by hand (tap the chord, then a letter; ◀ ▶ one letter; drag with a mouse). Stored per line as `places` ([chord ms, word, letter], `Line.places`, a 4th element of the stored line); only the look, never the timing. `buildRows` and Build from analysis (`chart-from-analysis.ts`) use them; a placed chord is kept even when it is a quick chord.
 - `src/web/components/AuthGate.tsx`, `src/web/lib/auth-client.ts`: login form (email, then 6-digit code),
   sign-out. `AuthScreen` is the card the screens before the app share (sign-in, choosing a church).
 - Local dev: `pnpm dev:api` (the Worker on 127.0.0.1:8787, local R2 in the main checkout's `.wrangler/state`,

@@ -8,7 +8,8 @@
  *   [D]Words of the [G]line
  *   {end_of_verse}
  *
- * - A chord goes in front of the word sung when it changes (a long word is split where it changes).
+ * - A chord goes in front of the word sung when it changes (a long word is split where it changes), or over the
+ *   letter it was placed on by hand in the Lyrics view (Line.places).
  * - A line starts with the chord already playing only when it is not the last chord written (and in
  *   a section's first line), so a chord held across lines is written once.
  * - Quick chords (shorter than about three quarters of a beat) are left out unless asked for; a one-beat passing chord stays.
@@ -17,7 +18,9 @@
  * - Chords are spelled for the key (G# becomes Ab in a song in Ab).
  * - Sections stay in the order of the recording, repeats written out.
  */
-import { chordChanges, type ChordLevel, type SongAnalysis, type Word } from './analysis'
+import { chordChanges, type ChordLevel, type SongAnalysis, type Word as SungWord } from './analysis'
+/** A sung word with the chords placed on its letters by hand (chord start time, letter). */
+type Word = SungWord & { places?: { t: number; c: number }[] }
 import { keyName, parseKey, prefersFlats, respellChord } from './chords'
 
 export interface BuildOptions {
@@ -54,9 +57,11 @@ export function chartFromAnalysis(a: SongAnalysis, opts: BuildOptions = {}): str
     if (last?.name !== name) spelled.push({ t: c.t, name, end: c.end })
     else last.end = c.end
   }
-  const changes = opts.quickChords ? spelled : withoutQuick(spelled, (QUICK_BEATS * 60) / (a.bpm > 0 ? a.bpm : 100))
+  // a chord placed by hand in the Lyrics view is wanted on the sheet, however short it is
+  const placed = a.lines.flatMap((l) => (l.places ?? []).map((p) => p.t))
+  const changes = opts.quickChords ? spelled : withoutQuick(spelled, (QUICK_BEATS * 60) / (a.bpm > 0 ? a.bpm : 100), placed)
   const lines = a.lines
-    .map((l) => l.words.map((w) => ({ ...w, w: clean(w.w) })).filter((w) => w.w !== ''))
+    .map((l) => l.words.map((w, k): Word => ({ ...w, w: clean(w.w), places: (l.places ?? []).filter((p) => p.w === k).map((p) => ({ t: p.t, c: p.c })) })).filter((w) => w.w !== ''))
     .filter((words) => words.length > 0)
     .flatMap((words) => split(words, maxWords))
     .sort((x, y) => x[0].t - y[0].t)
@@ -129,10 +134,14 @@ function sectionBody(lines: Word[][], chords: Change[], sounding: (t: number) =>
  * Leaves out chords shorter than `min` seconds (to the next change); the chord before one goes on
  * through it, and joins the next when that is the same chord (A, quick G, A -> A).
  */
-function withoutQuick(changes: Change[], min: number): Change[] {
+function withoutQuick(changes: Change[], min: number, keep: number[] = []): Change[] {
   const out: Change[] = []
   changes.forEach((c, i) => {
     const next = changes[i + 1]
+    if (keep.some((t) => Math.abs(t - c.t) < 0.002)) {
+      out.push(c)
+      return
+    }
     // quick when the next chord comes soon, or when it stops soon (a chord before the first beat, then no chord, say)
     if ((next && next.t - c.t < min) || (c.end !== undefined && c.end > c.t && c.end - c.t < min)) return
     if (out[out.length - 1]?.name !== c.name) out.push(c)
@@ -140,25 +149,40 @@ function withoutQuick(changes: Change[], min: number): Change[] {
   return out
 }
 
-/** "[D]Words of the [G]line". `sounding` (the chord playing, when it needs writing) goes on the first word when no change falls there. */
+/**
+ * "[D]Words of the [G]line". A chord placed by hand goes on its letter; the others on the word sung when they start.
+ * `sounding` (the chord playing, when it needs writing) goes on the first word when no change falls there.
+ */
 function sungLine(words: Word[], chords: Change[], sounding: string): string {
-  const at = words.map((): Change[] => [])
-  for (const c of chords) at[wordFor(words, c.t)].push(c)
+  type Spot = { name: string; t: number; pos?: number }
+  const at = words.map((): Spot[] => [])
+  for (const c of chords) {
+    const j = words.findIndex((w) => w.places?.some((p) => Math.abs(p.t - c.t) < 0.002))
+    if (j >= 0) at[j].push({ name: c.name, t: c.t, pos: words[j].places!.find((p) => Math.abs(p.t - c.t) < 0.002)!.c })
+    else at[wordFor(words, c.t)].push({ name: c.name, t: c.t })
+  }
   if (at[0].length === 0 && sounding) at[0].push({ t: words[0].t, name: sounding })
   return words
     .map((w, i) => {
-      const [first, ...more] = at[i]
       const text = w.w
-      // later changes inside a held word go where they fall in it (or after a one-letter word)
+      // the first chord by timing goes in front of the word; later changes inside a held word where they fall in it
+      // (or after a one-letter word)
+      let timed = 0
+      const spots = at[i]
+        .map((c) => {
+          if (c.pos !== undefined) return { ...c, pos: Math.min(c.pos, text.length) }
+          if (timed++ === 0) return { ...c, pos: 0 }
+          const share = w.end > w.t ? (c.t - w.t) / (w.end - w.t) : 1
+          return { ...c, pos: text.length < 2 ? text.length : Math.min(text.length - 1, Math.max(1, Math.round(share * text.length))) }
+        })
+        .sort((x, y) => x.pos - y.pos || x.t - y.t)
       let out = ''
       let from = 0
-      for (const c of more) {
-        const share = w.end > w.t ? (c.t - w.t) / (w.end - w.t) : 1
-        const pos = text.length < 2 ? text.length : Math.min(text.length - 1, Math.max(from || 1, Math.round(share * text.length)))
-        out += `${text.slice(from, pos)}[${c.name}]`
-        from = pos
+      for (const c of spots) {
+        out += `${text.slice(from, c.pos)}[${c.name}]`
+        from = c.pos
       }
-      return (first ? `[${first.name}]` : '') + out + text.slice(from)
+      return out + text.slice(from)
     })
     .join(' ')
 }

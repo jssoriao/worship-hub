@@ -133,7 +133,7 @@ moves only small files (KBs).
 10. A later PR can remove `src/mover`, `audio:migrate` and the legacy-folder fallback in `src/api/keys.ts`.
 
 ## History
-- (date): stems moved to the shared layout (`library/<audioId>/stems/`): fill in songs, files and MB from `audio:migrate`.
+- 2026-12-03: stems moved to the shared layout (`library/<audioId>/stems/`): 25 songs, 695 files, 2928.3 MB copied, checked and the legacy copies deleted; mover Worker deleted. `songs:share --all` dropped its database connection during a long run (the operator lookup comes after reading every song's files), so the 25 songs were shared to the second church in batches of 3.
 
 - 2026-11-12: moved to churches (multi-tenancy). A one-off migration created the first church, made every
   person a member, gave each song a database row and id, copied `songs/<slug>/...` to

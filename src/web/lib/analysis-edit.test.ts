@@ -454,3 +454,37 @@ describe('a section that starts a beat into its bar', () => {
     expect(removeSectionAt(base(), 10).sections).toHaveLength(2)
   })
 })
+
+describe('chords placed by hand in a lyric line', () => {
+  const a: SongAnalysis = {
+    key: 'C major',
+    bpm: 120,
+    beats: [],
+    chords: [],
+    sections: [],
+    lines: [{ t: 0, end: 3, words: [{ w: 'one', t: 0, end: 0.9 }, { w: 'two', t: 1, end: 1.9 }, { w: 'three', t: 2, end: 3 }] }],
+  }
+  it('stores the place, keeps it through a save, and leaves the timing alone', async () => {
+    const { placeChord, unplaceChord } = await import('./analysis-edit')
+    const placed = placeChord(a, 0, 1.5, 2, 3)
+    expect(placed.lines[0].places).toEqual([{ t: 1.5, w: 2, c: 3 }])
+    expect(placed.lines[0].words).toEqual(a.lines[0].words)
+    // a letter past the word's end goes on its last letter; placing it again moves it
+    expect(placeChord(placed, 0, 1.5, 0, 9).lines[0].places).toEqual([{ t: 1.5, w: 0, c: 2 }])
+    expect(parseAnalysis(toStored(placed) as never).lines[0].places).toEqual([{ t: 1.5, w: 2, c: 3 }])
+    expect(unplaceChord(placed, 0).lines[0].places).toBeUndefined()
+    expect(toStored(a).lines[0]).toHaveLength(3)
+  })
+  it('keeps places with their words when a line is split or its words are retyped', async () => {
+    const { placeChord } = await import('./analysis-edit')
+    const placed = placeChord(placeChord(a, 0, 0.5, 0, 1), 0, 2.5, 2, 2)
+    const split = splitLine(placed, 0, 2)
+    expect(split.lines[0].places).toEqual([{ t: 0.5, w: 0, c: 1 }])
+    expect(split.lines[1].places).toEqual([{ t: 2.5, w: 0, c: 2 }])
+    // "two" removed: "three" is now word 1 and keeps its chord; "one" keeps its chord
+    expect(setLineText(placed, 0, 'one three').lines[0].places).toEqual([
+      { t: 0.5, w: 0, c: 1 },
+      { t: 2.5, w: 1, c: 2 },
+    ])
+  })
+})
