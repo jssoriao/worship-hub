@@ -11,7 +11,6 @@ Cloudflare account: the owner's personal account. Run `pnpm exec wrangler whoami
 |---|---|---|---|
 | DNS zone `jssoriao.dev` | Cloudflare (registrar stays GoDaddy) | Dashboard: Add a domain, then set the two Cloudflare nameservers at GoDaddy | Point nameservers back to GoDaddy, then remove the site in Cloudflare |
 | Worker `worship-hub` (app assets, `/api/auth/*`, `/songs/*`; placed near the database, `placement.region` `aws:ap-southeast-1` in wrangler.jsonc). Secrets: `DATABASE_URL` (the app role `worship_hub_worker` on production, from `.prod.vars`), `BETTER_AUTH_SECRET` (random), `RESEND_API_KEY` | Cloudflare Workers | `pnpm cf:deploy`, then `pnpm exec wrangler secret put <NAME>` for each secret | `pnpm exec wrangler delete` |
-| Worker `worship-hub-redirect` (`src/redirect/`): redirect only, no bindings or secrets. Owns the app's previous address (custom domain, set in `src/redirect/wrangler.jsonc`, which is gitignored; template `src/redirect/wrangler.example.jsonc`) and sends every request to the same path on `worshiphub.jssoriao.dev` (301) | Cloudflare Workers | `pnpm cf:deploy:redirect` | `pnpm exec wrangler delete --config src/redirect/wrangler.jsonc` (the previous address then stops working; check DNS afterwards) |
 | Custom domain `worshiphub.jssoriao.dev` | Declared in `wrangler.jsonc` (`routes`) | Created by `pnpm cf:deploy` | Removed by `wrangler delete` (check DNS afterwards) |
 | R2 bucket `worship-hub` (private; per-church files under `churches/<churchId>/songs/<songId>/`, stems shared between churches under `library/<audioId>/stems/`) | Cloudflare R2 | `pnpm exec wrangler r2 bucket create worship-hub` | Empty it, then `pnpm exec wrangler r2 bucket delete worship-hub` |
 | Neon project `worship-hub` (branch `production`), database `worship_hub` (production: people, churches, members, sessions, songs, arrangements). URLs in `.prod.vars` (gitignored): `DATABASE_OWNER_URL` (owner) and `DATABASE_URL` (app role, also the Worker secret) | Neon, standalone account | Dashboard: create project; create database `worship_hub` (owner `neondb_owner`) and copy the owner's pooled connection string to it; then `pnpm db:migrate --target prod` and `pnpm db:app-role --target prod` | Dashboard: delete project |
@@ -86,7 +85,6 @@ pnpm db:migrate [--target prod]      # apply pending migrations (drizzle.__drizz
 pnpm db:app-role [--target prod]     # create the app role worship_hub_worker or give it a new password; writes DATABASE_URL
                                      # --keep-password: only grant on the database in DATABASE_OWNER_URL
 pnpm test                            # vitest: permissions, tenancy (PGlite + fake R2), address rules
-pnpm cf:deploy:redirect              # the redirect Worker for the previous address (rarely needed)
 
 # churches (a church is a Better Auth organization; only this CLI makes them)
 pnpm churches list [--target prod]
@@ -156,7 +154,7 @@ Share songs with another church: `pnpm songs:share "<title>" --from <slug> --to 
   Worker runs on it). Not applied to dev yet; production by the deploy workflow.
 - 2026-11-12: church-neutral names. The Worker, the bucket and the address dropped the first church's
   name: Worker `worship-hub`, bucket `worship-hub` (copied inside Cloudflare by a temporary Worker; the old bucket and that Worker were then deleted), address
-  `worshiphub.jssoriao.dev`. The previous address redirects (`src/redirect/`).
+  `worshiphub.jssoriao.dev`. The previous address redirect Worker (`worship-hub-redirect`) was deleted on 2026-12-03; the old address no longer answers.
 
 ## Notes
 

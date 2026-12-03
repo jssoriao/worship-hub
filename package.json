@@ -9,7 +9,6 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "cf:deploy:redirect": "wrangler deploy --config src/redirect/wrangler.jsonc",
     "cf:deploy": "pnpm build && wrangler deploy",
     "smoke": "node src/cli/smoke.ts",
     "cf-typegen": "wrangler types src/api/worker-configuration.d.ts",

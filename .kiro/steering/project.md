@@ -8,7 +8,7 @@ It is multi-tenant: one site serves every church; a church is a tenant (a Better
 Naming: everything is church-neutral. Repo and package `worship-hub`, Worker `worship-hub`, R2 bucket
 `worship-hub`, Neon project `worship-hub`, domain `worshiphub.jssoriao.dev`. Church names appear only
 as tenant data in the database, never in code, docs or resource names. The in-app name is
-"Worship Hub". The app's previous address only redirects (Worker `worship-hub-redirect`, `src/redirect/`).
+"Worship Hub".
 
 ## Stack
 - Vite 8 + React 19 + TypeScript 7, Tailwind v4, shadcn/ui (Radix, lucide icons), react-router, vite-plugin-pwa, JSZip. pnpm, Node 22 via fnm.
@@ -241,7 +241,6 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   `members.ts`, `analyse.ts`, `pack-song.ts`, `db-migrate.ts` (`pnpm db:migrate`), `share-song.ts` (`pnpm songs:share`).
   Scripts default to the dev database; `--target prod` uses `.prod.vars`. Scripts use the owner login
   (`DATABASE_OWNER_URL`); `pnpm db:app-role` manages the app's role.
-- `src/redirect/`: the redirect Worker for the previous address (`pnpm cf:deploy:redirect`).
 - `songs/` is gitignored. Song folders or symlinks go there for local testing.
 
 ## Auth model
