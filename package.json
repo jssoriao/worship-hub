@@ -33,7 +33,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.22",
+    "hono": "4.13.26",
     "jszip": "^3.10.2",
     "lucide-react": "1.81.0",
     "nanoid": "6.0.2",
