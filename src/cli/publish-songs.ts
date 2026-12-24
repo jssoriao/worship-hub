@@ -122,7 +122,7 @@ const root = path.resolve(process.env.SONGS_DIR || 'songs')
 // is a mistake worth stopping for, since it would otherwise be taken for a song name or ignored.
 let wantedTiers: string[]
 try {
-  const unknown = args.filter((a) => a.startsWith('--') && !/^--(dry-run|manifest-only|force|analysis|tiers=.*)$/.test(a))
+  const unknown = args.filter((a) => a.startsWith('--') && !/^--(dry-run|manifest-only|force|analysis|shared-ok|tiers=.*)$/.test(a))
   if (unknown.length) throw new Error(`Unknown option ${unknown.join(', ')}.${unknown.includes('--tiers') ? ' Write it as --tiers=standard,saver.' : ''}`)
   wantedTiers = parseTierList(args.find((a) => a.startsWith('--tiers='))?.slice('--tiers='.length))
 } catch (e) {
