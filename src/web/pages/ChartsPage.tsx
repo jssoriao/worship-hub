@@ -11,7 +11,8 @@ import { SongPicker } from '../components/SongPicker'
 import { PageHeader } from '../components/PageHeader'
 import { practicePath, resolveSongParam, songForAddress, songFromAddress } from '../lib/address'
 import { fetchAnalysis, type ChordLevel, type SongAnalysis } from '../lib/analysis'
-import { call, songFile, songsApi } from '../lib/api'
+import { call, songsApi } from '../lib/api'
+import { fetchChartText } from '../lib/use-chart'
 import { useChurch } from '../lib/church-context'
 import { activeSection, parseChart } from '../lib/chart'
 import { chartFromAnalysis } from '../lib/chart-from-analysis'
@@ -55,15 +56,9 @@ export default function ChartsPage() {
   useEffect(() => {
     if (!songId) return
     const ctl = new AbortController()
-    fetch(songFile(songId, 'chart.pro'), { signal: ctl.signal })
-      .then(async (r) => {
-        if (r.status === 404) return setLoaded({ id: songId, text: null, error: '' })
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        {
-          const body = await r.text()
-          setLoaded({ id: songId, text: body.trim() === '' ? null : body, error: '' })
-        }
-      })
+    // the kept copy is used with no network (use-chart.ts); null = the song has no chart.pro
+    fetchChartText(songId, ctl.signal)
+      .then((text) => !ctl.signal.aborted && setLoaded({ id: songId, text, error: '' }))
       .catch((e: unknown) => {
         if (!ctl.signal.aborted) setLoaded({ id: songId, text: null, error: e instanceof Error ? e.message : String(e) })
       })
