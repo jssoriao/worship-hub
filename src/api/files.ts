@@ -87,8 +87,9 @@ export async function serveFile(request: Request, env: Pick<Bindings, 'FILES'>, 
   let object: R2Object | R2ObjectBody | null
   try {
     object = await env.FILES.get(key, { range: request.headers, onlyIf: request.headers })
-  } catch {
-    // malformed or unsatisfiable Range header
+  } catch (error) {
+    // a malformed or unsatisfiable Range header; with none, the bucket itself failed, which is for the error handler (and the Health page)
+    if (!request.headers.has('Range')) throw error
     return text('Range Not Satisfiable', 416)
   }
   if (!object) return text('Not Found', 404)

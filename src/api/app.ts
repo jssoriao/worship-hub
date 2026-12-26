@@ -7,6 +7,7 @@
  *   /api/church/links/*    the active church's join links (links.ts)
  *   /api/church/services/* the active church's services and setlists (services.ts)
  *   /api/church/ai/*       the church's Music.AI credits (ai.ts)
+ *   /api/platform/*        the platform admin's Health page: errors and storage (platform.ts; 404 for everyone else)
  *   /api/join/*            joining a church through a link, signed out or in (join.ts)
  *   /api/dev/*             local development only: sign in as a role without a code (dev-login.ts; 404 elsewhere)
  *   /songs/*               the active church's songs (songs.ts) and their files in R2 (files.ts)
@@ -18,12 +19,14 @@ import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { ai } from './ai.ts'
 import { devLogin } from './dev-login.ts'
+import { describeError, recordError } from './errors.ts'
 import { join } from './join.ts'
 import { links } from './links.ts'
 import { members } from './members.ts'
+import { platform } from './platform.ts'
 import { servicesApp } from './services.ts'
 import { songs } from './songs.ts'
-import { authPathAllowed, fail, type AppEnv, type Deps } from './tenant.ts'
+import { authPathAllowed, fail, platformAdmin, type AppEnv, type Deps, type Tenant } from './tenant.ts'
 export type Provide = (c: Context<AppEnv>, run: (deps: Deps) => Promise<void>) => Promise<void>
 export function createApp(provide: Provide) {
   return (
@@ -42,14 +45,27 @@ export function createApp(provide: Provide) {
       .route('/api/church/links', links)
       .route('/api/church/services', servicesApp)
       .route('/api/church/ai', ai)
+      // the one platform-admin check for the whole area, before any of its routes
+      .use('/api/platform/*', platformAdmin)
+      .route('/api/platform', platform)
       .route('/api/join', join)
       .route('/api/dev', devLogin)
       .route('/songs', songs)
       .notFound((c) => fail(c, 404, 'not found'))
       .onError((error, c) => {
-        // malformed JSON bodies and the like; anything else is a bug, logged without personal data
-        if (error instanceof HTTPException) return fail(c, error.status, error.message || 'Bad Request')
-        console.error('request failed:', error instanceof Error ? error.message : 'unknown error')
+        // malformed JSON bodies and the like are the caller's doing, not ours
+        if (error instanceof HTTPException && error.status < 500) return fail(c, error.status, error.message || 'Bad Request')
+        // anything else is unexpected: logged and kept without personal data (errors.ts); never fails the answer
+        try {
+          const deps = c.var.deps as Deps | undefined
+          const info = describeError(error, { method: c.req.method, path: c.req.path }, { status: error instanceof HTTPException ? error.status : 500, organizationId: (c.var.tenant as Tenant | undefined)?.orgId })
+          const work = recordError(deps?.db, info)
+          // the Worker keeps its database open for the work; without a `defer` (tests, scripts) it just runs
+          if (work && deps?.defer) deps.defer(work)
+        } catch {
+          // recording is best effort
+        }
+        if (error instanceof HTTPException) return fail(c, error.status, error.message || 'Something went wrong')
         return fail(c, 500, 'Something went wrong')
       })
   )
