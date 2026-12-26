@@ -3,6 +3,7 @@
  * beat grid, sections, and lyrics with a time per word. Times here are seconds.
  */
 import { songFile } from './api'
+import { isOffline, readSaved, savedKey, timeoutSignal, writeSaved } from './saved'
 import { chordNumber, keyName, parseKey, prefersFlats, shiftKey, transposeChord } from './chords'
 
 export type ChordLevel = 'basic' | 'simple' | 'complex'
@@ -104,7 +105,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
 /** The song's analysis, or null when it has none (or it cannot be read). */
 export async function fetchAnalysis(id: string): Promise<SongAnalysis | null> {
-  return getAnalysis(songFile(id, 'analysis.json'))
+  return getAnalysis(songFile(id, 'analysis.json'), savedKey.analysis(id))
 }
 
 /** An earlier version of the song's analysis (see listVersions in analysis-edit.ts). */
@@ -112,10 +113,21 @@ export async function fetchAnalysisVersion(id: string, file: string): Promise<So
   return getAnalysis(songFile(id, 'analysis', 'history', file))
 }
 
-async function getAnalysis(url: string): Promise<SongAnalysis | null> {
-  const res = await fetch(url, { cache: 'no-store' }).catch(() => null)
-  if (!res?.ok) return null
+/** `saved`: where to keep what loads, and to read it from with no network (a song's current analysis only). */
+async function getAnalysis(url: string, saved?: string): Promise<SongAnalysis | null> {
+  let res: Response
+  const wait = timeoutSignal(8000) // a router with no internet can leave a request hanging
+  try {
+    res = await fetch(url, { cache: 'no-store', signal: saved ? wait.signal : undefined })
+  } catch (e) {
+    const copy = saved && (wait.timedOut() || isOffline(e)) ? await readSaved<Raw>(saved) : undefined
+    return copy ? parseAnalysis(copy.value) : null
+  } finally {
+    wait.done()
+  }
+  if (!res.ok) return null
   const raw = (await res.json().catch(() => null)) as Raw | null
+  if (raw && saved) void writeSaved(saved, raw)
   return raw ? parseAnalysis(raw) : null
 }
 

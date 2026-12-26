@@ -1,4 +1,4 @@
-import { ArrowRightIcon } from 'lucide-react'
+import { ArrowRightIcon, RadioIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { practicePath, serviceKeyShift } from '../../lib/address'
 import { useChurch } from '../../lib/church-context'
+import { readyLabel, useKeepReady } from '../../lib/keep-ready'
 import { saveNextService, savedNextService } from '../../lib/next-service-cache'
 import { formatDate, formatTime, serviceName, today, whenLabel } from '../../lib/services'
 import { getNextService, type ServiceFull } from '../../lib/services-api'
@@ -23,7 +24,7 @@ export function UpcomingService() {
   const saved = useMemo(() => savedNextService(church.id, today()), [church.id])
   useEffect(() => {
     let live = true
-    getNextService(today())
+    getNextService(church.id, today())
       .then(({ service }) => {
         if (!live) return
         saveNextService(church.id, service)
@@ -36,6 +37,8 @@ export function UpcomingService() {
     }
   }, [church.id])
   const service = loaded && loaded.church === church.id ? loaded.service : saved
+  // the songs' charts are kept on this device, so the live view opens with no network
+  const ready = useKeepReady(service ?? null)
   if (service === undefined) return <Skeleton aria-hidden="true" className="h-40 rounded-2xl" />
   if (!service) return null
   const now = today()
@@ -52,10 +55,15 @@ export function UpcomingService() {
           <p className="text-sm text-muted-foreground mobile:text-base">
             {formatDate(service.date)}
             {service.time ? ` · ${formatTime(service.time)}` : ''}
+            {readyLabel(ready) && ` · ${readyLabel(ready)}`}
           </p>
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
-          <Link to={`/services/${service.id}`} className={`${buttonVariants()} mobile:h-11 mobile:flex-1`}>
+          <Link to={`/live?service=${encodeURIComponent(service.id)}`} className={`${buttonVariants()} mobile:h-11 mobile:flex-1`}>
+            <RadioIcon aria-hidden="true" />
+            Go live
+          </Link>
+          <Link to={`/services/${service.id}`} className={`${buttonVariants({ variant: 'outline' })} mobile:h-11 mobile:flex-1`}>
             Service
             <ArrowRightIcon aria-hidden="true" />
           </Link>

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, AudioLinesIcon, ChevronDownIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PencilIcon, PlayIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, AudioLinesIcon, ChevronDownIcon, CopyIcon, ExternalLinkIcon, LinkIcon, PencilIcon, PlayIcon, PlusIcon, RadioIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { PageHeader } from '../components/PageHeader'
@@ -18,6 +18,7 @@ import { Segmented } from '../components/player/panels'
 import { ChoicePicker } from '../components/ChoicePicker'
 import { practicePath, serviceKeyShift } from '../lib/address'
 import { useChurch } from '../lib/church-context'
+import { readyLabel, useKeepReady } from '../lib/keep-ready'
 import { mediaOf } from '../lib/media'
 import { useNowPlaying } from '../lib/now-playing-context'
 import { DEFAULT_ASSIGNMENTS, sameName } from '../../shared/assignments'
@@ -254,6 +255,8 @@ export default function ServicePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+  // the songs' charts are kept on this device while the service is on screen
+  const ready = useKeepReady(service)
   if (missing) return <NotFoundPage />
   if (!service) {
     return (
@@ -304,7 +307,7 @@ export default function ServicePage() {
   const lastOf = (line: Line) => (isAssignment(line) ? assignments : orderLines).at(-1)?.uid === line.uid
   const current = songLines.find((l) => l.uid === selected) ?? songLines[0]
   const viewSwitch = <Segmented label="Show" value={songView} options={[['chart', 'Chart'], ['notes', current?.notes.trim() ? 'Notes •' : 'Notes']]} onChange={setSongView} size="sm" />
-  const when = `${formatDate(service.date)}${service.time ? ` · ${formatTime(service.time)}` : ''}`
+  const when = `${formatDate(service.date)}${service.time ? ` · ${formatTime(service.time)}` : ''}${readyLabel(ready) ? ` · ${readyLabel(ready)}` : ''}`
   const tabButton = (value: Tab, label: string, count: number) => (
     <button
       key={value}
@@ -332,8 +335,12 @@ export default function ServicePage() {
             <Link to="/services" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeftIcon aria-hidden="true" className="size-4" /> All services
             </Link>
+            {/* the setlist's charts, one tap each, in the key of this service (and kept on this device for use with no network) */}
+            <Link to={`/live?service=${encodeURIComponent(service.id)}`} className={`${buttonVariants({ size: 'sm' })} ml-auto`}>
+              <RadioIcon aria-hidden="true" /> Go live
+            </Link>
             {canPlan && (
-              <div className="ml-auto flex gap-1">
+              <div className="flex gap-1">
                 <Hint text={dirty || busy ? 'Save your changes first' : undefined}>
                   <Button type="button" variant="outline" size="sm" disabled={dirty || busy} onClick={() => setDialog('clone')}>
                     <CopyIcon /> Clone

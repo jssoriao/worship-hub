@@ -21,14 +21,14 @@ export default function ServicesPage() {
   const [adding, setAdding] = useState(false)
   const load = useCallback(
     () =>
-      listServices().then(
+      listServices(church.id).then(
         (l) => {
           setList(l)
           setError('')
         },
         (e: unknown) => setError(e instanceof Error ? e.message : 'Could not load services.'),
       ),
-    [],
+    [church.id],
   )
   useEffect(() => {
     // a promise, so state is only set after the answer arrives

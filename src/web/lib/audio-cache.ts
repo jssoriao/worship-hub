@@ -155,6 +155,12 @@ export const audioCache = {
     await (await caches.open(META)).put(url, new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } }))
   },
 
+  /** Forgets a saved JSON file. */
+  async deleteJson(url: string): Promise<void> {
+    const caches = store()
+    if (!caches) return
+    await (await caches.open(META)).delete(url)
+  },
   async getJson<T>(url: string): Promise<T | undefined> {
     const caches = store()
     if (!caches) return undefined

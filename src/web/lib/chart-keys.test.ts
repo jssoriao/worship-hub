@@ -118,3 +118,14 @@ describe('a chart that mixes numbers and letters', () => {
     expect(shown(c, chordDisplay(c.key, { transpose: 2, capo: 0 }, letters))).toEqual(['N.C.', 'E-A', 'B-A', '-'])
   })
 })
+describe('view settings', () => {
+  it('are kept apart per key (the live view has its own)', async () => {
+    const { LIVE_VIEW_KEY, loadView, saveView } = await import('./chart-view')
+    const mem = new Map<string, string>()
+    globalThis.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) } as unknown as Storage
+    saveView({ columns: 1, numbers: true, scale: 1.5, paper: 'dark' }, LIVE_VIEW_KEY)
+    expect(loadView(LIVE_VIEW_KEY)).toMatchObject({ numbers: true, scale: 1.5, paper: 'dark', columns: 1 })
+    expect(loadView().numbers).toBe(false)
+    expect(LIVE_VIEW_KEY).toBe('worship-hub:live-view')
+  })
+})

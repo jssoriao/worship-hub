@@ -12,6 +12,7 @@ import { useLoop } from './lib/loop-context'
 import { LoopProvider } from './lib/loop-provider'
 import ArrangePage from './pages/ArrangePage'
 import ChartsPage from './pages/ChartsPage'
+import LivePage from './pages/LivePage'
 import HomePage from './pages/HomePage'
 import MembersPage from './pages/MembersPage'
 import MidiPage from './pages/MidiPage'
@@ -131,7 +132,7 @@ export default function App() {
   const headerFor = useMemo(() => ({ shown: { el: headerSlot, shown: true }, practice: { el: headerSlot, shown: onPractice } }), [headerSlot, onPractice])
   const now = useNowPlaying()
   useEffect(() => {
-    const name = PAGES.find((p) => (p.to === pathname || (p.to !== '/' && pathname.startsWith(`${p.to}/`))) && pageShown(p, { mayManage, role: church.role }))?.label ?? (onPractice ? 'Practice' : 'Not found')
+    const name = PAGES.find((p) => (p.to === pathname || (p.to !== '/' && pathname.startsWith(`${p.to}/`))) && pageShown(p, { mayManage, role: church.role }))?.label ?? (onPractice ? 'Practice' : pathname === '/live' ? 'Live' : 'Not found')
     document.title = pathname === '/' ? 'Worship Hub' : `${name} · Worship Hub`
     // Moving to another page starts it at the top and moves a screen reader to it (a link click
     // would otherwise leave focus on a link that is no longer on screen). Opening the app on a
@@ -168,6 +169,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/charts" element={<ChartsPage />} />
+            {/* the set list's charts filling the screen (covers the sidebar and the play bar) */}
+            <Route path="/live" element={<LivePage />} />
             {/* owners only for now: it is not ready for everyone (the link is hidden too, pages.ts) */}
             <Route path="/arrange" element={church.role === 'owner' ? <ArrangePage /> : <NotFoundPage />} />
             <Route path="/midi" element={<MidiPage />} />
