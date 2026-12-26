@@ -23,6 +23,8 @@ export interface SongSettings {
 export const SECTION_CLASS = 'border-l-2 pl-[0.6em]'
 
 const VIEW_KEY = 'worship-hub:chart-view'
+/** where the live view keeps its own look (text size, chords or numbers, paper), apart from the Charts page's */
+export const LIVE_VIEW_KEY = 'worship-hub:live-view'
 const songKey = (id: string) => `worship-hub:chart:${id}`
 /** text sizes A− / A+ step through */
 export const SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.3]
@@ -42,8 +44,8 @@ function write(key: string, value: unknown) {
   }
 }
 
-export function loadView(): ViewSettings {
-  const v = read<ViewSettings>(VIEW_KEY)
+export function loadView(key: string = VIEW_KEY): ViewSettings {
+  const v = read<ViewSettings>(key)
   return {
     columns: v.columns === 1 || v.columns === 2 ? v.columns : 'auto',
     numbers: v.numbers === true,
@@ -51,7 +53,7 @@ export function loadView(): ViewSettings {
     paper: v.paper === 'dark' ? 'dark' : 'light',
   }
 }
-export const saveView = (v: ViewSettings) => write(VIEW_KEY, v)
+export const saveView = (v: ViewSettings, key: string = VIEW_KEY) => write(key, v)
 
 export function loadSong(id: string): SongSettings {
   const s = read<SongSettings>(songKey(id))

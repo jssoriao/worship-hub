@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { lineKind, type Chart } from '../lib/chart'
 import { paginate, pageOf, type Page } from '../lib/chart-layout'
-import { SECTION_CLASS, chordDisplay, loadSong, loadView, saveSong, saveView, type Paper, type SongSettings, type ViewSettings } from '../lib/chart-view'
+import { pinchStep, stepScale, swipeSong } from '../lib/live-touch'
+import { LIVE_VIEW_KEY, SECTION_CLASS, chordDisplay, loadSong, loadView, saveSong, saveView, type Paper, type SongSettings, type ViewSettings } from '../lib/chart-view'
 import { keyName, parseKey, semitonesBetween } from '../lib/chords'
 import { LineView, SectionFragment, SectionHeading } from './ChartFragment'
 import { ChartSettings } from './ChartSettings'
@@ -42,6 +43,12 @@ interface Props {
    * key it is in, with its move from the chart's key ("D (+1)").
    */
   embedded?: boolean
+  /**
+   * The live view (LivePage): the chart fills the room it is given, with its own text size and look (kept apart from
+   * the Charts page's), big A− / Fit / A+ buttons, a pinch to change the text size, and a swipe (or ← / → / Page keys)
+   * past the first or last sheet goes to the previous or next song.
+   */
+  live?: { hasPrev: boolean; hasNext: boolean; onPrev: () => void; onNext: () => void }
 }
 
 /** A letter-size sheet in CSS px, laid out like printed music and scaled to the screen. */
@@ -65,8 +72,9 @@ const PAPER_COLOURS: Record<Paper, CSSProperties> = {
  * is fixed on the sheet and the sheet is scaled to the screen. Text size "Fit" picks the largest
  * text that shows the whole chart at once. Follow turns to the section being played.
  */
-export default function ChartPages({ chart, songId, title, fallbackKey, serviceKey, bpm, active, onJump, loopPick, hasCues, follow, onFollow, playing, actions, lead, embedded = false }: Props) {
-  const [view, setView] = useState<ViewSettings>(() => (embedded ? { ...loadView(), scale: EMBEDDED_SCALE } : loadView()))
+export default function ChartPages({ chart, songId, title, fallbackKey, serviceKey, bpm, active, onJump, loopPick, hasCues, follow, onFollow, playing, actions, lead, embedded = false, live }: Props) {
+  const viewKey = live ? LIVE_VIEW_KEY : undefined
+  const [view, setView] = useState<ViewSettings>(() => (embedded ? { ...loadView(), scale: EMBEDDED_SCALE } : loadView(viewKey)))
   // a key given for this view moves the chart there; that and any change made here are not remembered
   const forced = useMemo(() => {
     const from = parseKey(chart.key || fallbackKey || '')
@@ -75,8 +83,8 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
   }, [chart.key, fallbackKey, serviceKey])
   const [song, setSong] = useState<SongSettings>(() => (forced !== null ? { transpose: forced, capo: 0 } : loadSong(songId)))
   useEffect(() => {
-    if (!embedded) saveView(view)
-  }, [view, embedded])
+    if (!embedded) saveView(view, viewKey)
+  }, [view, embedded, viewKey])
   useEffect(() => {
     if (forced === null) saveSong(songId, song)
   }, [songId, song, forced])
@@ -124,7 +132,7 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
 
   // not full screen: fill the window from where the viewer starts down to the play bar (the dock, App.tsx)
   useLayoutEffect(() => {
-    if (full) return
+    if (full || live) return
     const dock = document.querySelector<HTMLElement>('[data-player-dock]')
     const fit = () => {
       const el = root.current
@@ -141,7 +149,7 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
       watch.disconnect()
       window.removeEventListener('resize', fit)
     }
-  }, [full])
+  }, [full, live])
   // full screen covers the app: the shell then puts the play bar over it, behind a handle
   const tellFull = useChartFull()
   const songOpen = !!useNowPlaying().title
@@ -253,6 +261,12 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
     if (el && el.clientWidth > 0) setAt(Math.round(el.scrollLeft / el.clientWidth))
   }
 
+  // live: past the last sheet is the next song, before the first the previous one
+  const turn = (by: 1 | -1) => {
+    if (live && by > 0 && at >= count - 1) return live.hasNext ? live.onNext() : undefined
+    if (live && by < 0 && at <= 0) return live.hasPrev ? live.onPrev() : undefined
+    goTo(at + by)
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
@@ -260,10 +274,10 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
       if (e.altKey || e.ctrlKey || e.metaKey) return
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault()
-        goTo(at + 1)
+        turn(1)
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault()
-        goTo(at - 1)
+        turn(-1)
       } else if (e.key === 'Escape' && full) {
         void leaveFull()
       }
@@ -272,6 +286,42 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // live, on a touch screen: a swipe past the first or last sheet changes song; a pinch changes the text size
+  const touch = useRef<{ x: number; y: number; pinch: number | null; fingers: number; at: number } | null>(null)
+  const textStep = (by: 1 | -1) => setView((v) => ({ ...v, scale: stepScale(typeof v.scale === 'number' ? v.scale : text, by) }))
+  const spread = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+  const touchProps = live
+    ? {
+        onTouchStart: (e: React.TouchEvent) => {
+          touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, pinch: e.touches.length === 2 ? spread(e.touches) : null, fingers: e.touches.length, at }
+        },
+        onTouchMove: (e: React.TouchEvent) => {
+          const t = touch.current
+          if (!t) return
+          t.fingers = Math.max(t.fingers, e.touches.length)
+          if (e.touches.length === 2 && t.pinch) {
+            const d = spread(e.touches)
+            const step = pinchStep(t.pinch, d)
+            if (step) {
+              textStep(step)
+              t.pinch = d
+            }
+          }
+        },
+        onTouchEnd: (e: React.TouchEvent) => {
+          const t = touch.current
+          if (!t || e.touches.length > 0) return
+          touch.current = null
+          if (t.fingers !== 1) return
+          const dx = e.changedTouches[0].clientX - t.x
+          const dy = e.changedTouches[0].clientY - t.y
+          // a clear sideways swipe that began on the last (or first) sheet: the sheet it began on counts, since the swipe itself may already have moved the sheets
+          const go = swipeSong(dx, dy, t.at, count, live.hasPrev, live.hasNext)
+          if (go === 'next') live.onNext()
+          else if (go === 'prev') live.onPrev()
+        },
+      }
+    : {}
   // follow the song: turn to the sheet with the section being played (not when turned by hand)
   useEffect(() => {
     if (!follow || !playing || active < 0) return
@@ -326,9 +376,24 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
     <div
       ref={root}
       // in full screen with a song open, the play bar's handle (App.tsx) sits at the bottom edge: the sheets end above it
-      className={full ? `fixed inset-0 z-40 flex flex-col bg-background px-3 pt-2 ${songOpen ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'pb-2'}` : 'flex flex-col'}
-      style={full ? undefined : { height: rootHeight }}
+      className={full ? `fixed inset-0 z-40 flex flex-col bg-background px-3 pt-2 ${songOpen ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'pb-2'}` : live ? 'flex h-full min-h-0 flex-col' : 'flex flex-col'}
+      style={full || live ? undefined : { height: rootHeight }}
     >
+      {live ? (
+        <div className="flex items-center gap-2 pb-2">
+          <p className="mr-auto min-w-0 truncate text-sm text-muted-foreground">{keyLabel ? `Key ${keyLabel}` : meta}</p>
+          <button type="button" aria-label="Smaller text" onClick={() => textStep(-1)} className={`${small} grid size-11 place-items-center px-0 text-base`}>
+            A−
+          </button>
+          <button type="button" aria-label="Fit the text to the screen" aria-pressed={view.scale === 'fit'} onClick={() => setView((v) => ({ ...v, scale: 'fit' }))} className={`${small} h-11 px-4 ${view.scale === 'fit' ? 'border-highlight/70 text-highlight' : ''}`}>
+            Fit
+          </button>
+          <button type="button" aria-label="Larger text" onClick={() => textStep(1)} className={`${small} grid size-11 place-items-center px-0 text-lg`}>
+            A+
+          </button>
+          <ChartSettings fitScale={text} view={view} song={song} original={display.original} onView={setView} onSong={setSong} large />
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center justify-end gap-2 pb-2">
         <p className="mr-auto min-w-0 truncate text-sm text-muted-foreground">{full ? heading : embedded ? keyLabel : meta}</p>
         {!full && lead}
@@ -345,12 +410,14 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
           {full ? 'Exit full screen' : 'Full screen'}
         </button>
       </div>
-
+      )}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div
           ref={scroller}
           onScroll={onScroll}
-          className="flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          {...touchProps}
+          // live: only sideways panning, so a pinch reaches the handlers above instead of zooming the whole page
+          className={`flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${live ? 'touch-pan-x' : ''}`}
         >
           {views.map((sheets, v) => (
             <div key={v} className="flex h-full w-full shrink-0 snap-start snap-always items-start justify-center" style={{ gap: SPREAD_GAP }}>
@@ -434,13 +501,13 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
       {/* always takes its room, so showing it never shrinks the sheets (which could change the pages again) */}
       {(
         <nav aria-label="Pages" aria-hidden={count <= 1 || undefined} className={`mt-1 flex items-center justify-center gap-3 text-sm text-muted-foreground ${count > 1 ? '' : 'invisible'}`}>
-          <button type="button" aria-label="Previous page" disabled={at === 0} onClick={() => goTo(at - 1)} className="h-9 w-9 rounded-full border border-input outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30">
+          <button type="button" aria-label="Previous page" disabled={at === 0 && !(live && live.hasPrev)} onClick={() => turn(-1)} className={`${live ? 'size-11' : 'size-9'} rounded-full border border-input outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30`}>
             ‹
           </button>
           <span aria-live="polite" className="tabular-nums">
             {pageLabel}
           </span>
-          <button type="button" aria-label="Next page" disabled={at >= count - 1} onClick={() => goTo(at + 1)} className="h-9 w-9 rounded-full border border-input outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30">
+          <button type="button" aria-label="Next page" disabled={at >= count - 1 && !(live && live.hasNext)} onClick={() => turn(1)} className={`${live ? 'size-11' : 'size-9'} rounded-full border border-input outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30`}>
             ›
           </button>
         </nav>

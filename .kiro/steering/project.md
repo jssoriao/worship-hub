@@ -150,6 +150,20 @@ as tenant data in the database, never in code, docs or resource names. The in-ap
   `data-platform` on `<html>`; the `mobile:`, `desktop:`, `ios:`, `android:` variants are in index.css). Phones (under 768 px, or a
   touch screen under 500 px tall) are mobile only; other touch screens start mobile; a mouse screen starts desktop from 1024 px;
   the choice is remembered per device. Design rules for phones and tablets: `.kiro/steering/mobile.md`; rules for every screen (shared parts, `Hint`, header): `.kiro/steering/ui.md`. Mobile Practice: `TransportBar` picks `MobileTransport` (both times and a visible seek slider, click / back 5 s / play / forward 5 s / key button, the views as a floating pill with a settings button; tempo and key, click and settings open as `MobileSheet`s). The panel contents (`components/player/panels.tsx`: `ClickPanel`, `TempoKeyPanel`, `ViewPanel`) are the same ones the desktop popovers show; the quality select, offline button and Open zip move into the settings sheet on mobile. The sidebar is a drawer exactly when the layout is mobile (`useIsMobileLayout`); the account menu holds the "Mobile view" / "Desktop view" switch where one is offered.
+- Live mode (`/live?service=<id>&n=<index>`, `src/web/pages/LivePage.tsx`, outside the sidebar layout: a fixed full-screen view, no audio): the setlist's
+  charts one song at a time for playing on stage (MacBook, iPad landscape, iPhone portrait). It reuses `ChartPages` with a `live` prop (the chart
+  fills the room; its own view settings under `LIVE_VIEW_KEY` `worship-hub:live-view`, apart from Charts; A−/Fit/A+ and a 44 px View button; a pinch steps the
+  text size; a swipe that begins on the last sheet goes to the next song, on the first to the previous; Prev/Next page buttons do the same). Under the chart a set
+  strip: Prev, numbered chips (names on wide screens), Next. Each song shows in the key the service plays it in (`serviceKey`). Keeps the screen awake
+  (Wake Lock) and shows an "Offline" pill. "Go live" links are on the Home upcoming-service card and the service page.
+- Saving for offline, silent (`src/web/lib/saved.ts`, `keep-ready.ts`): `withSaved(key, load)` keeps what a load returns in Cache Storage META
+  (`audioCache.putJson/getJson/deleteJson`, made-up `/__saved/<key>` addresses, cleared on sign-out with the rest) and with no network (`isOffline`) gives the
+  saved copy. `services-api.ts` reads (`listServices`, `getService`, `getNextService`) go through it; changes (`updateService`, `saveItems`) refresh the saved copy and
+  `deleteService` forgets it; `fetchChartText` (`use-chart.ts`) does the same for `chart.pro`, and `fetchAnalysis` for `analysis.json`. `keep-ready.ts`:
+  `songsOf(service)` (song lines with a chart, not archived), `keepServiceReady` (loads each song's chart and analysis, 3 at a time, stops quietly offline),
+  `readyStatus`, `readyLabel` ("Ready offline ✓" / "N of M saved offline") and the `useKeepReady(service)` hook, used by LivePage, ServicePage and the Home card
+  whenever a service is on screen online. `savedKey.services/nextService` carry the church id (a church switch never shows another church's copy); `isOffline` is
+  `navigator.onLine === false` or a fetch-failure `TypeError`. `live-touch.ts` (`swipeSong`, `pinchStep`, `stepScale`, tested) holds ChartPages' live touch decisions. Offline is read-only; stems are not saved by this (Practice's "Save offline" does that).
 - Songs always come from the Worker at `/songs` (same origin). Sign-in is always on, also in development.
 - Pages (react-router): `/` Home, `/members` (admins and owners: add, re-role, remove people; `src/api/members.ts`,
   `src/web/lib/members-api.ts`), `/practice` (stays mounted/hidden on other routes so audio keeps
