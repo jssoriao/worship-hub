@@ -35,6 +35,7 @@ export async function sendLoginEmail(env: Pick<Bindings, 'MAIL_FROM' | 'RESEND_A
       .json()
       .then((body) => (body as { message?: string }).message ?? '')
       .catch(() => '')
-    throw new Error(`Resend responded ${response.status}${detail ? `: ${detail}` : ''}`)
+    // `code` is what the Health page keeps of this error (errors.ts); the message is not kept
+    throw Object.assign(new Error(`Resend responded ${response.status}${detail ? `: ${detail}` : ''}`), { code: `HTTP_${response.status}` })
   }
 }

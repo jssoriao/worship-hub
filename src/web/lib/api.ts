@@ -21,6 +21,8 @@ export const servicesApi = client.api.church.services
 
 /** /api/church/ai: the church's Music.AI credits. */
 export const aiApi = client.api.church.ai
+/** /api/platform: the platform admin's Health page (a 404 for everyone else). */
+export const platformApi = client.api.platform
 /** /api/join/<token>: joining a church through a link. */
 export const joinApi = client.api.join
 /** /api/dev: local development only, sign in as a role (a 404 anywhere else). */

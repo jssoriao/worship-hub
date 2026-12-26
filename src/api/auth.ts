@@ -8,6 +8,7 @@ import { hasJoinRequest } from './data.ts'
 import { routeLocalDb } from '../shared/local-neon.ts'
 import { authOptions } from './auth-options.ts'
 import type { Bindings } from './env.ts'
+import { describeError, recordError } from './errors.ts'
 import { sendLoginEmail } from './mail.ts'
 import { timePool, type Timing } from './timing.ts'
 
@@ -68,7 +69,14 @@ function createAuth(env: Bindings) {
         // timing reveals whether the address belongs to a member.
         background(
           (async () => {
-            if (await mayGetCode(db, email)) await sendLoginEmail(requestEnv, email.trim().toLowerCase(), code)
+            if (!(await mayGetCode(db, email))) return
+            try {
+              await sendLoginEmail(requestEnv, email.trim().toLowerCase(), code)
+            } catch (error) {
+              // kept for the Health page (no address, no message), then logged as before by `background`
+              await recordError(db, describeError(error, { method: 'POST', path: '/api/auth/email-otp/send-verification-otp' }, { kind: 'mail' }))
+              throw error
+            }
           })(),
         )
       },
@@ -84,7 +92,7 @@ let instance: Auth | undefined
  * Runs `run` with a request-scoped database, then closes its pool once background work is done.
  * With `timing`, the pool's queries and its first connection are timed (timing.ts).
  */
-export async function withAuth<T>(env: Bindings, ctx: ExecutionContext, run: (auth: Auth, db: Db) => Promise<T>, timing?: Timing): Promise<T> {
+export async function withAuth<T>(env: Bindings, ctx: ExecutionContext, run: (auth: Auth, db: Db, defer: (work: Promise<unknown>) => void) => Promise<T>, timing?: Timing): Promise<T> {
   instance ??= createAuth(env)
   // a database on this machine (docker-compose.local.yml) is reached through its WebSocket proxy; Neon and production are untouched
   routeLocalDb(neonConfig, env.DATABASE_URL)
@@ -95,8 +103,13 @@ export async function withAuth<T>(env: Bindings, ctx: ExecutionContext, run: (au
   if (timing) timePool(pool, timing)
   const db = dbOver(pool)
   const tasks: Promise<unknown>[] = []
+  // work that may finish after the answer (an error row): the pool stays open until it is done
+  const defer = (work: Promise<unknown>) => {
+    tasks.push(work)
+    ctx.waitUntil(work)
+  }
   try {
-    return await scope.run({ db, ctx, env, tasks }, () => run(instance!, db))
+    return await scope.run({ db, ctx, env, tasks }, () => run(instance!, db, defer))
   } finally {
     ctx.waitUntil(Promise.allSettled(tasks).then(() => pool.end()))
   }

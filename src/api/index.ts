@@ -14,7 +14,7 @@ const app = createApp(async (c, run) => {
   await withAuth(
     c.env as Bindings,
     c.executionCtx as ExecutionContext,
-    (auth, db) => run({ db, auth: auth as unknown as SessionSource, memo: data.memo, authHandler: (request) => auth.handler(request) }),
+    (auth, db, defer) => run({ db, auth: auth as unknown as SessionSource, memo: data.memo, authHandler: (request) => auth.handler(request), defer }),
     timing,
   )
   if (timing) {

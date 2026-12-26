@@ -6,12 +6,14 @@ import { AppSidebar } from './components/AppSidebar'
 import { useChurch } from './lib/church-context'
 import { HeaderSlotContext } from './lib/header-slot'
 import { PAGES, pageShown } from './lib/pages'
+import { usePlatformAdmin } from './lib/platform'
 import { useNowPlaying } from './lib/now-playing-context'
 import { ChartFullContext, PlayerSlotContext } from './lib/player-slot'
 import { useLoop } from './lib/loop-context'
 import { LoopProvider } from './lib/loop-provider'
 import ArrangePage from './pages/ArrangePage'
 import ChartsPage from './pages/ChartsPage'
+import HealthPage from './pages/HealthPage'
 import LivePage from './pages/LivePage'
 import HomePage from './pages/HomePage'
 import MembersPage from './pages/MembersPage'
@@ -123,6 +125,7 @@ export default function App() {
   const { pathname } = useLocation()
   const church = useChurch()
   const mayManage = church.can({ member: ['create'] })
+  const platformAdmin = usePlatformAdmin()
   const onPractice = pathname === '/practice' || pathname.startsWith('/practice/')
   const main = useRef<HTMLElement>(null)
   const shownPath = useRef<string | null>(null)
@@ -132,7 +135,7 @@ export default function App() {
   const headerFor = useMemo(() => ({ shown: { el: headerSlot, shown: true }, practice: { el: headerSlot, shown: onPractice } }), [headerSlot, onPractice])
   const now = useNowPlaying()
   useEffect(() => {
-    const name = PAGES.find((p) => (p.to === pathname || (p.to !== '/' && pathname.startsWith(`${p.to}/`))) && pageShown(p, { mayManage, role: church.role }))?.label ?? (onPractice ? 'Practice' : pathname === '/live' ? 'Live' : 'Not found')
+    const name = PAGES.find((p) => (p.to === pathname || (p.to !== '/' && pathname.startsWith(`${p.to}/`))) && pageShown(p, { mayManage, role: church.role, platformAdmin }))?.label ?? (onPractice ? 'Practice' : pathname === '/live' ? 'Live' : 'Not found')
     document.title = pathname === '/' ? 'Worship Hub' : `${name} · Worship Hub`
     // Moving to another page starts it at the top and moves a screen reader to it (a link click
     // would otherwise leave focus on a link that is no longer on screen). Opening the app on a
@@ -142,7 +145,7 @@ export default function App() {
     if (!moved) return
     window.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
-  }, [pathname, onPractice, mayManage, church.role])
+  }, [pathname, onPractice, mayManage, church.role, platformAdmin])
   return (
     <PlayerSlotContext.Provider value={slot}>
       <ChartFullContext.Provider value={setChartFull}>
@@ -177,6 +180,8 @@ export default function App() {
             <Route path="/services" element={<ServicesPage />} />
             <Route path="/services/:serviceId" element={<ServicePage />} />
             <Route path="/members" element={<MembersPage />} />
+            {/* the platform admin only (the link is hidden too, pages.ts); the Worker checks it on every call */}
+            <Route path="/platform/health" element={platformAdmin ? <HealthPage /> : <NotFoundPage />} />
             <Route path="/manage-songs" element={church.can({ song: ['archive'] }) ? <SongsAdminPage /> : <NotFoundPage />} />
             {/* shown by the PracticePage above */}
             <Route path="/practice/*" element={null} />

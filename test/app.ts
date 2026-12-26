@@ -27,15 +27,22 @@ const noCtx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {}
  * `call(path, who, init)` sends a request as `who` (a fake cookie, or null for signed out).
  */
 export function testApp(get: () => { db: Db; memo: Memo; files?: unknown }) {
+  // work a request hands over to run after its answer (error rows); `settle()` waits for it
+  let deferred: Promise<unknown>[] = []
   const app = createApp(async (_c, run) => {
     const { db, memo } = get()
-    await run({ db, memo, auth: fakeAuth, authHandler: async () => new Response('auth', { status: 200 }) })
+    await run({ db, memo, auth: fakeAuth, authHandler: async () => new Response('auth', { status: 200 }), defer: (work) => void deferred.push(work) })
   })
+  const settle = async () => {
+    const work = deferred
+    deferred = []
+    await Promise.all(work)
+  }
   const call = (path: string, who: string | null, init: RequestInit = {}) => {
     const headers = new Headers(init.headers)
     if (who) headers.set('cookie', who)
     if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
     return app.request(`https://x.test${path}`, { ...init, headers }, { FILES: get().files }, noCtx)
   }
-  return { app, call }
+  return { app, call, settle }
 }

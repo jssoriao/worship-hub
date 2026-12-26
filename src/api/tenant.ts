@@ -9,6 +9,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { isId } from '../shared/ids.ts'
 import { can, type Request as Permission, type Role } from '../shared/permissions.ts'
 import { memberRole, songBelongs, touchMember, type Db, type Memo } from './data.ts'
+import { isPlatformAdmin } from './platform-data.ts'
 import type { Bindings } from './env.ts'
 export interface Tenant {
   user: { id: string; name: string; email: string }
@@ -31,6 +32,8 @@ export interface Deps {
   memo: Memo
   /** Better Auth's own handler, for /api/auth/* */
   authHandler: (request: Request) => Promise<Response>
+  /** Keeps work (an error row) running after the answer is sent, while the request's database stays open; without it the work just starts. */
+  defer?: (work: Promise<unknown>) => void
 }
 export type AppEnv = {
   Bindings: Pick<Bindings, 'FILES'>
@@ -57,6 +60,18 @@ export const church = createMiddleware<AppEnv>(async (c, next) => {
   // last active, for the Members page; after the answer is built, and never fails the request
   await touchMember(db, orgId, user.id, memo).catch((error: unknown) => console.error('touchMember failed:', error instanceof Error ? error.message : 'unknown error'))
   for (const cookie of session.headers.getSetCookie()) c.res.headers.append('Set-Cookie', cookie)
+})
+/**
+ * The one check for everything under /api/platform/*: the person must be a platform admin. The session says who;
+ * `users.platform_admin` is read from the database on every request (not from the session cookie's 5 minute cache),
+ * so taking the right away applies at once. Anyone else, signed in or not, gets the 404 of an unknown path.
+ * It is not a church check: a platform admin gets nothing of any church's songs or data from it.
+ */
+export const platformAdmin = createMiddleware<AppEnv>(async (c, next) => {
+  const { auth, db } = c.get('deps')
+  const session = await auth.api.getSession({ headers: c.req.raw.headers, returnHeaders: true })
+  if (!session.response || !(await isPlatformAdmin(db, session.response.user.id))) return fail(c, 404, 'not found')
+  await next()
 })
 /** Writes only come from the app's own origin. */
 export const sameOrigin = createMiddleware<AppEnv>(async (c, next) => {

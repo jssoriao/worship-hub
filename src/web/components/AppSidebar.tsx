@@ -31,7 +31,8 @@ import { authClient } from '../lib/auth-client'
 import { useChurch } from '../lib/church-context'
 import { useLayout } from '../lib/layout-context'
 import { practiceLink, useNowPlaying } from '../lib/now-playing-context'
-import { inAdminGroup, PAGES, pageShown } from '../lib/pages'
+import { inAdminGroup, inPlatformGroup, PAGES, pageShown } from '../lib/pages'
+import { usePlatformAdmin, useUnseenErrors } from '../lib/platform'
 import { DEFAULT_THEME } from '../lib/theme'
 
 
@@ -174,9 +175,12 @@ export function AppSidebar() {
   const { isMobile, setOpenMobile } = useSidebar()
   const mayManage = church.can({ member: ['create'] })
   const appName = church.theme.appName ?? DEFAULT_THEME.appName
-  const shown = PAGES.filter((p) => pageShown(p, { mayManage, role: church.role }))
-  const main = shown.filter((p) => !inAdminGroup(p))
+  const platformAdmin = usePlatformAdmin()
+  const unseenErrors = useUnseenErrors(platformAdmin, pathname)
+  const shown = PAGES.filter((p) => pageShown(p, { mayManage, role: church.role, platformAdmin }))
+  const main = shown.filter((p) => !inAdminGroup(p) && !inPlatformGroup(p))
   const admin = shown.filter(inAdminGroup)
+  const platform = shown.filter(inPlatformGroup)
   return (
     <Sidebar collapsible="icon" variant="sidebar">
       <SidebarHeader>
@@ -187,18 +191,19 @@ export function AppSidebar() {
         <ChurchSwitcher />
       </SidebarHeader>
       <SidebarContent>
-        {[main, admin].map(
+        {[main, admin, platform].map(
           (pages, group) =>
             pages.length > 0 && (
               <Fragment key={group}>
-                {/* the admin pages sit under a separator, below the others */}
-                {group === 1 && <SidebarSeparator className="mx-0" />}
+                {/* the admin pages, then the platform page, each under a separator below the others */}
+                {group > 0 && <SidebarSeparator className="mx-0" />}
                 <SidebarGroup>
                   <SidebarGroupContent>
                     <SidebarMenu>
                       {pages.map((p) => {
                         const active = p.end ? pathname === p.to : pathname === p.to || pathname.startsWith(`${p.to}/`)
                         const playingHere = p.to === '/practice' && now.playing
+                        const unseen = p.to === '/platform/health' && unseenErrors && !active
                         return (
                           <SidebarMenuItem key={p.to}>
                             <SidebarMenuButton asChild isActive={active} tooltip={p.label}>
@@ -206,11 +211,17 @@ export function AppSidebar() {
                                 <p.icon aria-hidden="true" />
                                 <span>{p.label}</span>
                                 {playingHere && <span className="sr-only">{now.title ? `, playing ${now.title}` : ', playing'}</span>}
+                                {unseen && <span className="sr-only">, new errors</span>}
                               </NavLink>
                             </SidebarMenuButton>
                             {playingHere && (
                               <SidebarMenuBadge aria-hidden="true">
                                 <span className="size-2 animate-pulse rounded-full bg-highlight" />
+                              </SidebarMenuBadge>
+                            )}
+                            {unseen && (
+                              <SidebarMenuBadge aria-hidden="true">
+                                <span className="size-2 rounded-full bg-red-400" />
                               </SidebarMenuBadge>
                             )}
                           </SidebarMenuItem>
