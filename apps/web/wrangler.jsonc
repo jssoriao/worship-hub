@@ -5,6 +5,8 @@
   "compatibility_date": "2026-11-10",
   // Better Auth needs AsyncLocalStorage and node:async_hooks
   "compatibility_flags": ["nodejs_compat"],
+  // hono-openapi lazily imports zod-to-json-schema for Zod 3 schemas only; the app uses Zod 4. See src/api/no-zod3.ts
+  "alias": { "zod-to-json-schema": "./src/api/no-zod3.ts" },
 
   // The built PWA is served as static assets. Only /api/* (auth, church data, the song library)
   // hits the Worker, everything else is answered by the assets layer (SPA fallback for client routes).
