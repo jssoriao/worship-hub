@@ -1,0 +1,32 @@
+name: iOS
+# The Swift package of the iOS app (apps/ios/Packages/WorshipHubKit): its API client is generated from
+# contracts/openapi.json, so an API change the Swift side cannot read fails here, on the pull request.
+on:
+  pull_request:
+    paths:
+      - apps/ios/**
+      - contracts/**
+      - .github/workflows/ios.yml
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  kit:
+    name: Swift client and tests
+    # macOS 26 with Xcode 26 (the iOS 26 SDK the app targets); see actions/runner-images for what it holds
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/ios/Packages/WorshipHubKit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version && swift --version
+      - name: Build (generates the client from contracts/openapi.json)
+        run: swift build
+      - name: Test
+        run: swift test

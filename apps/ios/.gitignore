@@ -1,0 +1,9 @@
+# made by `xcodegen` from project.yml
+*.xcodeproj/
+# your signing team (see Config/Base.xcconfig)
+Config/Local.xcconfig
+# builds
+build/
+DerivedData/
+Packages/WorshipHubKit/.build/
+Packages/WorshipHubKit/.swiftpm/

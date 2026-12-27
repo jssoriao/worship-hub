@@ -89,7 +89,12 @@ async function authSpec(): Promise<{ paths: Paths; schemas: Record<string, unkno
     if (!item) throw new Error(`Better Auth has no ${path}: update AUTH_PATHS`)
     paths[`/api/auth${path}`] = item
   }
-  return { paths, schemas: all.components.schemas ?? {} }
+  const schemas = all.components.schemas ?? {}
+  // A church's settings (theme, app name: src/shared/theme.ts) are JSON text in the database. Better Auth says "string", but
+  // some of its endpoints answer them parsed (an object), others as the text: described as any value, so a client reads both.
+  const organization = schemas.Organization as { properties?: Record<string, unknown> } | undefined
+  if (organization?.properties?.metadata) organization.properties.metadata = { description: "The church's settings: JSON text, or the same parsed" }
+  return { paths, schemas }
 }
 
 /** Every `#/components/schemas/<name>` a document part points at, followed through the schemas it reaches. */
@@ -102,6 +107,56 @@ function referenced(part: unknown, schemas: Record<string, unknown>, found = new
     }
   }
   return found
+}
+
+type Schema = Record<string, unknown>
+const isNull = (s: unknown) => !!s && typeof s === 'object' && (s as Schema).type === 'null' && Object.keys(s as Schema).length === 1
+/** The other branch of `anyOf: [X, { type: 'null' }]` (or oneOf), if `schema` is that. */
+function nullableOf(schema: unknown): Schema | undefined {
+  if (!schema || typeof schema !== 'object') return undefined
+  const s = schema as Schema
+  const branches = (s.anyOf ?? s.oneOf) as unknown[] | undefined
+  if (!Array.isArray(branches) || branches.length !== 2 || Object.keys(s).some((k) => !['anyOf', 'oneOf', 'description', 'default'].includes(k))) return undefined
+  const other = branches.find((b) => !isNull(b))
+  return branches.some(isNull) && other && typeof other === 'object' ? { ...(other as Schema), ...(s.description ? { description: s.description } : {}), ...('default' in s ? { default: s.default } : {}) } : undefined
+}
+
+/**
+ * Small rewrites so code generators can read the document (Swift OpenAPI Generator, which uses OpenAPIKit). They keep the
+ * meaning, as far as a generated client can tell:
+ * - A tuple is `prefixItems` plus `items: false` ("nothing after these"). OpenAPIKit cannot read the boolean schema, so it
+ *   is dropped: the places stay described.
+ * - "X or null" (`anyOf: [X, { type: 'null' }]`, what Zod writes for `.nullable()` of anything but a plain type) is not
+ *   understood, and the whole property is lost. A plain type becomes `type: [t, 'null']`; anything else (a reference, an
+ *   enum) becomes X and leaves `required`, which a generated client reads the same way: the value may be absent.
+ *   (Swift cannot tell "null" from "left out" when it sends, so clearing such a field needs a hand-written request.)
+ */
+function forGenerators(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(forGenerators)
+  if (!value || typeof value !== 'object') return value
+  const out: Schema = {}
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'items' && child === false && 'prefixItems' in value) continue
+    out[key] = forGenerators(child)
+  }
+  if (out.properties && typeof out.properties === 'object') {
+    const properties = out.properties as Record<string, unknown>
+    let required = Array.isArray(out.required) ? (out.required as string[]) : undefined
+    for (const [name, schema] of Object.entries(properties)) {
+      const other = nullableOf(schema)
+      if (!other) continue
+      if (typeof other.type === 'string' && !('enum' in other) && !('$ref' in other)) properties[name] = { ...other, type: [other.type, 'null'] }
+      else {
+        properties[name] = other
+        required = required?.filter((r) => r !== name)
+      }
+    }
+    if (required) {
+      if (required.length > 0) out.required = required
+      else delete out.required
+    }
+  }
+  return out
 }
 
 export async function buildSpec(): Promise<object> {
@@ -159,5 +214,5 @@ export async function buildSpec(): Promise<object> {
   const sorted = Object.fromEntries(Object.entries(paths).sort(([a], [b]) => a.localeCompare(b)))
   const wanted = referenced(auth.paths, auth.schemas)
   const schemas = { ...Object.fromEntries([...wanted].map((name) => [name, auth.schemas[name]])), ...ours.components.schemas }
-  return { ...ours, paths: sorted, components: { ...ours.components, schemas: Object.fromEntries(Object.entries(schemas).sort(([a], [b]) => a.localeCompare(b))) } }
+  return forGenerators({ ...ours, paths: sorted, components: { ...ours.components, schemas: Object.fromEntries(Object.entries(schemas).sort(([a], [b]) => a.localeCompare(b))) } }) as object
 }

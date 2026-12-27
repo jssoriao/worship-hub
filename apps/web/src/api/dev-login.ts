@@ -2,7 +2,8 @@
  * Local development only: sign in as someone with a given role, with no emailed code.
  *
  *   GET  /api/dev/people    the churches in the database, with who holds each role
- *   POST /api/dev/sign-in   { churchId, role }: a session for the first person with that role in that church
+ *   POST /api/dev/sign-in   { churchId, role }: a session for the first person with that role in that church (its cookie, and
+ *                           the same token in `set-auth-token` for a native app in the simulator)
  *                           (a "Dev <Role>" person at <role>.dev@example.test is added there when nobody has it)
  *
  * It answers only when BOTH hold: the variable DEV_LOGIN is "on" (set it in .dev.vars) and APP_URL is a plain
@@ -97,5 +98,12 @@ export const devLogin = new Hono<AppEnv>({ strict: false })
     // a cached session from whoever was signed in before would win for 5 minutes: drop it
     deleteCookie(c, CACHE_COOKIE, { path: '/' })
     await setSignedCookie(c, SESSION_COOKIE, token, env.BETTER_AUTH_SECRET!, { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: DAYS_30 })
+    // the same signed token for a native app in the simulator (Authorization: Bearer), as a real sign-in hands it out
+    const signed = c.res.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`))
+      ?.split(';')[0]
+      .slice(SESSION_COOKIE.length + 1)
+    if (signed) c.header('set-auth-token', decodeURIComponent(signed))
     return c.json({ ok: true as const })
   })

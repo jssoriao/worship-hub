@@ -1,0 +1,6 @@
+# Swift OpenAPI Generator: the client and its types, from openapi.json (a link to contracts/openapi.json).
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic
