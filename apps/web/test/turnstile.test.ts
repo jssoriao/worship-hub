@@ -94,7 +94,7 @@ describe('Turnstile before a sign-in code', () => {
     expect(res.status).toBeGreaterThanOrEqual(400)
     expect(sent).toEqual([])
   })
-  it('still limits one address to 3 requests a minute', async () => {
+  it('still limits one network address (30 requests in 10 minutes: a church shares one)', async () => {
     const auth = makeAuth(TEST_SECRET)
     const same = () =>
       auth.handler(
@@ -105,8 +105,9 @@ describe('Turnstile before a sign-in code', () => {
         }),
       )
     const statuses = []
-    for (let i = 0; i < 4; i++) statuses.push((await same()).status)
-    expect(statuses).toEqual([200, 200, 200, 429])
+    for (let i = 0; i < 31; i++) statuses.push((await same()).status)
+    expect(statuses.slice(0, 30).every((s) => s === 200)).toBe(true)
+    expect(statuses[30]).toBe(429)
   })
   it('a stranger gets the same answer as a member (who gets mail is decided after this, in src/api/auth.ts)', async () => {
     const auth = makeAuth(TEST_SECRET)
@@ -119,5 +120,14 @@ describe('Turnstile before a sign-in code', () => {
     )
     expect(stranger.status).toBe(200)
     expect(await stranger.json()).toEqual({ success: true })
+  })
+})
+describe('asking for a code without Turnstile (the native apps: src/api/signin.ts)', () => {
+  it('the same request over HTTP is refused without a token, while the direct call the route makes is not', async () => {
+    const auth = makeAuth(REAL_SECRET)
+    expect((await askForCode(auth)).status).toBeGreaterThanOrEqual(400)
+    expect(sent).toEqual([])
+    await auth.api.sendVerificationOTP({ body: { email: EMAIL, type: 'sign-in' } })
+    expect(sent).toEqual([EMAIL])
   })
 })

@@ -19,5 +19,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "src/cli", "src/shared", "src/db"]
+  "include": ["vite.config.ts", "src/cli", "src/shared", "src/db"],
+  // imports the whole API, which needs the Worker types: checked by tsconfig.test.json instead
+  "exclude": ["src/cli/openapi.ts"]
 }

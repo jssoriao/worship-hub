@@ -42,7 +42,7 @@ interface Arrangement {
 - A block plays one section. Repeating a chorus is two blocks. A block mutes stems at the level the
   Practice page shows them (a combined stem such as Drums, or a stem on its own).
 - Storage: the Neon `arrangements` table (`id, song_id, owner_id, name, data jsonb`), through the Worker at
-  `/songs/<songId>/arrangements/[<id>.json]` (same URLs as before). Scoped to the church through its
+  `/api/songs/<songId>/arrangements/[<id>.json]`. Scoped to the church through its
   song. Any member can make their own (`arrangement:create`); only its owner or someone with
   `arrangement:manage` can change or delete one.
 

@@ -2,6 +2,7 @@
  * The API as one Hono app. Only these paths reach the Worker (see run_worker_first in wrangler.jsonc);
  * the PWA itself is answered by the static assets layer.
  *
+ *   /api/auth/app/*        asking for a sign-in code without the web page's Turnstile check (signin.ts)
  *   /api/auth/*            Better Auth (emailed sign-in code, sessions, churches the person belongs to)
  *   /api/church/members/*  the active church's people (members.ts)
  *   /api/church/links/*    the active church's join links (links.ts)
@@ -10,7 +11,7 @@
  *   /api/platform/*        the platform admin's Health page: errors and storage (platform.ts; 404 for everyone else)
  *   /api/join/*            joining a church through a link, signed out or in (join.ts)
  *   /api/dev/*             local development only: sign in as a role without a code (dev-login.ts; 404 elsewhere)
- *   /songs/*               the active church's songs (songs.ts) and their files in R2 (files.ts)
+ *   /api/songs/*           the active church's songs (songs.ts) and their files in R2 (files.ts)
  *
  * `provide` gives each request its database, session source and Better Auth handler: the Worker
  * opens a pool per request (index.ts); tests pass PGlite and fakes.
@@ -25,6 +26,7 @@ import { links } from './links.ts'
 import { members } from './members.ts'
 import { platform } from './platform.ts'
 import { servicesApp } from './services.ts'
+import { appSignIn } from './signin.ts'
 import { songs } from './songs.ts'
 import { authPathAllowed, fail, platformAdmin, type AppEnv, type Deps, type Tenant } from './tenant.ts'
 export type Provide = (c: Context<AppEnv>, run: (deps: Deps) => Promise<void>) => Promise<void>
@@ -39,6 +41,8 @@ export function createApp(provide: Provide) {
         // nothing the API answers is for shared caches, unless a route says otherwise (files do)
         if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'no-store')
       })
+      // before the catch-all below, which would answer it
+      .route('/api/auth/app', appSignIn)
       // churches and members are made with the CLI; the organization plugin's other endpoints stay closed
       .on(['GET', 'POST'], '/api/auth/*', async (c) => (authPathAllowed(c.req.path) ? await c.get('deps').authHandler(c.req.raw) : c.json({ error: 'not found' }, 404)))
       .route('/api/church/members', members)
@@ -50,7 +54,7 @@ export function createApp(provide: Provide) {
       .route('/api/platform', platform)
       .route('/api/join', join)
       .route('/api/dev', devLogin)
-      .route('/songs', songs)
+      .route('/api/songs', songs)
       .notFound((c) => fail(c, 404, 'not found'))
       .onError((error, c) => {
         // malformed JSON bodies and the like are the caller's doing, not ours

@@ -14,7 +14,15 @@ const app = createApp(async (c, run) => {
   await withAuth(
     c.env as Bindings,
     c.executionCtx as ExecutionContext,
-    (auth, db, defer) => run({ db, auth: auth as unknown as SessionSource, memo: data.memo, authHandler: (request) => auth.handler(request), defer }),
+    (auth, db, defer) =>
+      run({
+        db,
+        auth: auth as unknown as SessionSource,
+        memo: data.memo,
+        authHandler: (request) => auth.handler(request),
+        requestCode: async (email) => void (await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } })),
+        defer,
+      }),
     timing,
   )
   if (timing) {

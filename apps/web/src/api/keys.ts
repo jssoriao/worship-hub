@@ -5,7 +5,7 @@
  *
  * <rest> is stems/manifest.json, stems/<file>, stems/<tier>/<file>, chart.pro, analysis.json,
  * analysis/history/<time>.json. A song with an audio id (songs.audio_id) keeps its stems apart, shared by
- * every song row with that id: library/<audioId>/stems/<...>. A song without one keeps them in its own folder. The public URL is /songs/<songId>/<rest>: the church comes from the
+ * every song row with that id: library/<audioId>/stems/<...>. A song without one keeps them in its own folder. The public URL is /api/songs/<songId>/<rest>: the church comes from the
  * session, never from the URL. A key can only be built for ids of the right shape, and <rest> can
  * never climb out of the song's prefix.
  */
@@ -39,10 +39,10 @@ export type SongPath =
   | { kind: 'new' }
   | { kind: 'song'; songId: string; rest: string[]; trailingSlash: boolean }
 
-/** "/songs/index.json", "/songs/new", "/songs/<id>", "/songs/<id>/<rest...>" (percent-decoded). Null for anything else. */
+/** "/api/songs/index.json", "/api/songs/new", "/api/songs/<id>", "/api/songs/<id>/<rest...>" (percent-decoded). Null for anything else. */
 export function parseSongPath(pathname: string): SongPath | null {
-  if (!pathname.startsWith('/songs/')) return null
-  const raw = pathname.slice('/songs/'.length)
+  if (!pathname.startsWith('/api/songs/')) return null
+  const raw = pathname.slice('/api/songs/'.length)
   if (raw === 'index.json') return { kind: 'index' }
   if (raw === 'new') return { kind: 'new' }
   const trailingSlash = raw.endsWith('/')

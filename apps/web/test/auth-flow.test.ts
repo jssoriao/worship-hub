@@ -81,3 +81,43 @@ describe('sign-in with an emailed code', () => {
     expect((await pg.query(`select 1 from users where email = 'stranger@example.com'`)).rows).toHaveLength(0)
   })
 })
+describe('bearer token for native apps', () => {
+  const signIn = async (auth: ReturnType<typeof makeAuth>) => {
+    await auth.api.sendVerificationOTP({ body: { email: EMAIL, type: 'sign-in' } })
+    const res = await auth.handler(
+      new Request('http://x.test/api/auth/sign-in/email-otp', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://x.test' }, body: JSON.stringify({ email: EMAIL, otp: sent[0].code }) }),
+    )
+    expect(res.status).toBe(200)
+    await Promise.all(tasks)
+    return res
+  }
+  it('sign-in hands out a token that stands for the session, next to the cookie', async () => {
+    const auth = makeAuth()
+    const res = await signIn(auth)
+    const token = res.headers.get('set-auth-token')
+    expect(token).toMatch(/^[\w-]+\.[\w%+/=-]+$/)
+    expect(res.headers.getSetCookie().join(';')).toContain('worship-hub.session_token=')
+    const session = await auth.api.getSession({ headers: new Headers({ authorization: `Bearer ${token}` }) })
+    expect(session?.user.email).toBe(EMAIL)
+    expect((session?.session as { activeOrganizationId?: string } | undefined)?.activeOrganizationId).toBe(CHURCH)
+    // the same session as the cookie's: one row
+    expect((await pg.query('select id from sessions')).rows).toHaveLength(1)
+  })
+  it('refuses a token without its signature, a wrong one, and none', async () => {
+    const auth = makeAuth()
+    const token = (await signIn(auth)).headers.get('set-auth-token')!
+    const bare = (await pg.query<{ token: string }>('select token from sessions')).rows[0].token
+    for (const bad of [bare, `${bare}.AAAA`, token.slice(0, -4) + 'AAAA', 'nonsense']) {
+      expect(await auth.api.getSession({ headers: new Headers({ authorization: `Bearer ${bad}` }) })).toBeNull()
+    }
+    expect(await auth.api.getSession({ headers: new Headers() })).toBeNull()
+  })
+  it('sign-out with the token ends the session', async () => {
+    const auth = makeAuth()
+    const token = (await signIn(auth)).headers.get('set-auth-token')!
+    const out = await auth.handler(new Request('http://x.test/api/auth/sign-out', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', origin: 'http://x.test' }, body: '{}' }))
+    expect(out.status).toBe(200)
+    expect(await auth.api.getSession({ headers: new Headers({ authorization: `Bearer ${token}` }) })).toBeNull()
+    expect((await pg.query('select id from sessions')).rows).toHaveLength(0)
+  })
+})

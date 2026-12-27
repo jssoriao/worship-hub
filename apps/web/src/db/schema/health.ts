@@ -12,7 +12,7 @@ export const errorEvents = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     /** mail, database, storage or other (src/api/errors.ts) */
     kind: text('kind').notNull(),
-    /** "GET /songs/:id/stems/manifest.json": the path with ids and tokens replaced */
+    /** "GET /api/songs/:id/stems/manifest.json": the path with ids and tokens replaced */
     route: text('route').notNull(),
     status: integer('status'),
     /** the church the request was for, when known; no foreign key so a row outlives a deleted church */

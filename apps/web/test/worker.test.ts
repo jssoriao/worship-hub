@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../src/db/client.ts'
 import { Memo } from '../src/api/data.ts'
 import { audioKey, songFileKey, songKey, songPrefix, parseSongPath } from '../src/api/keys.ts'
-import { authPathAllowed } from '../src/api/tenant.ts'
+import { betterAuth } from 'better-auth'
+import { authOptions } from '../src/api/auth-options.ts'
+import { AUTH_PATHS, authPathAllowed } from '../src/api/tenant.ts'
 import { testApp } from './app.ts'
 import { FakeR2 } from './fake-r2.ts'
 import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
@@ -61,58 +63,70 @@ describe('keys', () => {
     expect(audioKey(AUD, [])).toBeNull()
   })
   it('parses paths and rejects traversal', () => {
-    expect(parseSongPath('/songs/index.json')).toEqual({ kind: 'index' })
-    expect(parseSongPath(`/songs/${SONG_A}/stems/a%20b.mp3`)).toEqual({ kind: 'song', songId: SONG_A, rest: ['stems', 'a b.mp3'], trailingSlash: false })
-    expect(parseSongPath(`/songs/${SONG_A}/..%2Fx`)).toBeNull()
-    expect(parseSongPath(`/songs/${SONG_A}/stems/../x`)).toBeNull()
-    expect(parseSongPath('/songs/some-song-title/stems/manifest.json')).toBeNull() // old slugs are gone
+    expect(parseSongPath('/api/songs/index.json')).toEqual({ kind: 'index' })
+    expect(parseSongPath(`/api/songs/${SONG_A}/stems/a%20b.mp3`)).toEqual({ kind: 'song', songId: SONG_A, rest: ['stems', 'a b.mp3'], trailingSlash: false })
+    expect(parseSongPath(`/api/songs/${SONG_A}/..%2Fx`)).toBeNull()
+    expect(parseSongPath(`/api/songs/${SONG_A}/stems/../x`)).toBeNull()
+    expect(parseSongPath('/api/songs/some-song-title/stems/manifest.json')).toBeNull() // old slugs are gone
   })
 })
 
 describe('auth guard', () => {
-  it('closes the organization endpoints the app does not use', () => {
-    expect(authPathAllowed('/api/auth/organization/create')).toBe(false)
-    expect(authPathAllowed('/api/auth/organization/invite-member')).toBe(false)
+  it('opens only the endpoints the apps use', () => {
+    for (const path of AUTH_PATHS) expect(authPathAllowed(`/api/auth${path}`)).toBe(true)
+    expect(authPathAllowed('/api/auth/organization/set-active/')).toBe(true)
+    for (const path of ['/organization/create', '/organization/invite-member', '/list-sessions', '/update-user', '/sign-in/email', '/sign-up/email', '/delete-user', '/email-otp/reset-password', '/callback/github', '/']) {
+      expect(authPathAllowed(`/api/auth${path}`)).toBe(false)
+    }
+  })
+  it('does not let casing, doubled slashes or encoded characters open a closed endpoint', () => {
     expect(authPathAllowed('/api/auth/Organization/Create')).toBe(false)
     expect(authPathAllowed('/api/auth//organization//create')).toBe(false)
-    expect(authPathAllowed('/api/auth/organization/set-active')).toBe(true)
-    expect(authPathAllowed('/api/auth/organization/list')).toBe(true)
-    expect(authPathAllowed('/api/auth/email-otp/send-verification-otp')).toBe(true)
+    expect(authPathAllowed('/api/auth/%6frganization/create')).toBe(false)
+    expect(authPathAllowed('/api/auth/organization%2Fcreate')).toBe(false)
+    expect(authPathAllowed('/api/auth/list-sessions%00')).toBe(false)
+    expect(authPathAllowed('/api/auth/ok/../list-sessions')).toBe(false)
+  })
+  it('matches what Better Auth really has: nothing but AUTH_PATHS is open, and each of those exists', () => {
+    const auth = betterAuth(authOptions({ baseURL: 'http://x.test', secret: 'x'.repeat(32), db, sendCode: () => {}, background: () => {} }))
+    const paths = Object.values(auth.api as Record<string, { path?: string }>).flatMap((endpoint) => (endpoint.path ? [endpoint.path] : []))
+    expect(paths.length).toBeGreaterThan(40)
+    expect(paths.filter((path) => authPathAllowed(`/api/auth${path}`)).sort()).toEqual([...AUTH_PATHS].sort())
   })
 })
 
 describe('session and church', () => {
   it('401 without a session, 409 without an active church, 403 for a non-member', async () => {
-    expect((await call('/songs/index.json', null)).status).toBe(401)
-    expect((await call('/songs/index.json', 'user=member-a; church=none')).status).toBe(409)
-    expect((await call('/songs/index.json', `user=bob-b; church=${A}`)).status).toBe(403)
+    expect((await call('/api/songs/index.json', null)).status).toBe(401)
+    expect((await call('/api/songs/index.json', 'user=member-a; church=none')).status).toBe(409)
+    expect((await call('/api/songs/index.json', `user=bob-b; church=${A}`)).status).toBe(403)
   })
   it('lists only the active church songs', async () => {
-    const list = (await (await call('/songs/index.json', asA('member'))).json()) as { id: string }[]
+    const list = (await (await call('/api/songs/index.json', asA('member'))).json()) as { id: string }[]
     expect(list.map((s) => s.id)).toEqual([SONG_A])
-    const other = (await (await call('/songs/index.json', `user=bob-b; church=${B}`)).json()) as { id: string }[]
+    const other = (await (await call('/api/songs/index.json', `user=bob-b; church=${B}`)).json()) as { id: string }[]
     expect(other.map((s) => s.id)).toEqual([SONG_B])
   })
   it('a removed member is denied once the memo expires', async () => {
-    expect((await call('/songs/index.json', asA('member'))).status).toBe(200)
+    expect((await call('/api/songs/index.json', asA('member'))).status).toBe(200)
     await pg.query(`delete from members where user_id = 'member-a'`)
-    expect((await call('/songs/index.json', asA('member'))).status).toBe(200) // inside the 30 s window
+    expect((await call('/api/songs/index.json', asA('member'))).status).toBe(200) // inside the 30 s window
     now = 31_000
-    expect((await call('/songs/index.json', asA('member'))).status).toBe(403)
+    expect((await call('/api/songs/index.json', asA('member'))).status).toBe(403)
   })
 })
 
 describe('tenancy: church A cannot touch church B song', () => {
   const asBob = `user=bob-b; church=${B}`
   it.each([
-    ['GET', `/songs/${SONG_A}/stems/manifest.json`],
-    ['HEAD', `/songs/${SONG_A}/stems/a.mp3`],
-    ['GET', `/songs/${SONG_A}/analysis/history/`],
-    ['GET', `/songs/${SONG_A}/arrangements/`],
-    ['PUT', `/songs/${SONG_A}/chart.pro`],
-    ['PUT', `/songs/${SONG_A}/analysis.json`],
-    ['PATCH', `/songs/${SONG_A}`],
-    ['DELETE', `/songs/${SONG_A}`],
+    ['GET', `/api/songs/${SONG_A}/stems/manifest.json`],
+    ['HEAD', `/api/songs/${SONG_A}/stems/a.mp3`],
+    ['GET', `/api/songs/${SONG_A}/analysis/history/`],
+    ['GET', `/api/songs/${SONG_A}/arrangements/`],
+    ['PUT', `/api/songs/${SONG_A}/chart.pro`],
+    ['PUT', `/api/songs/${SONG_A}/analysis.json`],
+    ['PATCH', `/api/songs/${SONG_A}`],
+    ['DELETE', `/api/songs/${SONG_A}`],
   ])('%s %s -> 404 for the other church (even as owner)', async (method, path) => {
     const res = await call(path, asBob, { method, body: method === 'GET' || method === 'HEAD' ? undefined : '{}' })
     expect(res.status).toBe(404)
@@ -121,14 +135,14 @@ describe('tenancy: church A cannot touch church B song', () => {
     expect((await pg.query('select 1 from songs where id = $1', [SONG_A])).rows).toHaveLength(1)
   })
   it('an active church the person is not in is refused', async () => {
-    expect((await call(`/songs/${SONG_A}/stems/manifest.json`, `user=bob-b; church=${A}`)).status).toBe(403)
+    expect((await call(`/api/songs/${SONG_A}/stems/manifest.json`, `user=bob-b; church=${A}`)).status).toBe(403)
   })
   it('arrangements of A are invisible to B', async () => {
     const body = JSON.stringify({ name: 'mine', sections: [], blocks: [] })
-    expect((await call(`/songs/${SONG_A}/arrangements/arr_111111111111111111111111.json`, asA('member'), { method: 'PUT', body })).status).toBe(200)
-    expect((await call(`/songs/${SONG_A}/arrangements/arr_111111111111111111111111.json`, asBob)).status).toBe(404)
+    expect((await call(`/api/songs/${SONG_A}/arrangements/arr_111111111111111111111111.json`, asA('member'), { method: 'PUT', body })).status).toBe(200)
+    expect((await call(`/api/songs/${SONG_A}/arrangements/arr_111111111111111111111111.json`, asBob)).status).toBe(404)
     // B cannot overwrite A's arrangement id by saving to its own song
-    const res = await call(`/songs/${SONG_B}/arrangements/arr_111111111111111111111111.json`, asBob, { method: 'PUT', body })
+    const res = await call(`/api/songs/${SONG_B}/arrangements/arr_111111111111111111111111.json`, asBob, { method: 'PUT', body })
     expect([404, 403, 200]).toContain(res.status)
     const { rows } = await pg.query<{ songId: string; owner: string }>('select song_id as "songId", owner_id as owner from arrangements where id = $1', ['arr_111111111111111111111111'])
     expect(rows).toEqual([{ songId: SONG_A, owner: 'member-a' }])
@@ -137,48 +151,48 @@ describe('tenancy: church A cannot touch church B song', () => {
 
 describe('serving files', () => {
   it('serves manifest and a byte range from the id based path', async () => {
-    const man = await call(`/songs/${SONG_A}/stems/manifest.json`, asA('member'))
+    const man = await call(`/api/songs/${SONG_A}/stems/manifest.json`, asA('member'))
     expect(await man.text()).toBe('{"title":"A"}')
-    const part = await call(`/songs/${SONG_A}/stems/a.mp3`, asA('member'), { headers: { Range: 'bytes=2-5' } })
+    const part = await call(`/api/songs/${SONG_A}/stems/a.mp3`, asA('member'), { headers: { Range: 'bytes=2-5' } })
     expect(part.status).toBe(206)
     expect(part.headers.get('Content-Range')).toBe('bytes 2-5/10')
     expect([...new Uint8Array(await part.arrayBuffer())]).toEqual([2, 3, 4, 5])
   })
   it('404s for a missing file of an own song', async () => {
-    expect((await call(`/songs/${SONG_A}/stems/none.mp3`, asA('member'))).status).toBe(404)
+    expect((await call(`/api/songs/${SONG_A}/stems/none.mp3`, asA('member'))).status).toBe(404)
   })
 })
 
 describe('permissions per route', () => {
   const post = (path: string, who: string, body: unknown, method = 'POST') => call(path, who, { method, body: JSON.stringify(body) })
   it('song:create is admin and up', async () => {
-    for (const role of ['member', 'editor']) expect((await post('/songs/new', asA(role), { title: 'New' })).status).toBe(403)
-    const res = await post('/songs/new', asA('admin'), { title: 'New' })
+    for (const role of ['member', 'editor']) expect((await post('/api/songs/new', asA(role), { title: 'New' })).status).toBe(403)
+    const res = await post('/api/songs/new', asA('admin'), { title: 'New' })
     expect(res.status).toBe(201)
     const song = (await res.json()) as { id: string; stems: boolean }
     expect(song.id).toMatch(/^song_[0-9a-z]{24}$/)
     expect(song.stems).toBe(false)
-    expect((await post('/songs/new', asA('owner'), { title: 'New' })).status).toBe(409)
+    expect((await post('/api/songs/new', asA('owner'), { title: 'New' })).status).toBe(409)
   })
   it('content:edit (chart, analysis, details) is editor and up', async () => {
     const analysis = JSON.stringify({ v: 1, beats: [], chords: [], sections: [], lines: [] })
-    expect((await call(`/songs/${SONG_A}/chart.pro`, asA('member'), { method: 'PUT', body: '{title: x}' })).status).toBe(403)
-    expect((await call(`/songs/${SONG_A}/chart.pro`, asA('editor'), { method: 'PUT', body: '{title: x}' })).status).toBe(204)
+    expect((await call(`/api/songs/${SONG_A}/chart.pro`, asA('member'), { method: 'PUT', body: '{title: x}' })).status).toBe(403)
+    expect((await call(`/api/songs/${SONG_A}/chart.pro`, asA('editor'), { method: 'PUT', body: '{title: x}' })).status).toBe(204)
     expect(r2.objects.has(`churches/${A}/songs/${SONG_A}/chart.pro`)).toBe(true)
-    expect((await call(`/songs/${SONG_A}/analysis.json`, asA('member'), { method: 'PUT', body: analysis })).status).toBe(403)
-    expect((await call(`/songs/${SONG_A}/analysis.json`, asA('editor'), { method: 'PUT', body: analysis })).status).toBe(200)
-    const history = (await (await call(`/songs/${SONG_A}/analysis/history/`, asA('member'))).json()) as unknown[]
+    expect((await call(`/api/songs/${SONG_A}/analysis.json`, asA('member'), { method: 'PUT', body: analysis })).status).toBe(403)
+    expect((await call(`/api/songs/${SONG_A}/analysis.json`, asA('editor'), { method: 'PUT', body: analysis })).status).toBe(200)
+    const history = (await (await call(`/api/songs/${SONG_A}/analysis/history/`, asA('member'))).json()) as unknown[]
     expect(history).toHaveLength(1) // the replaced copy is kept
-    expect((await post(`/songs/${SONG_A}`, asA('member'), { title: 'Z' }, 'PATCH')).status).toBe(403)
-    expect((await post(`/songs/${SONG_A}`, asA('editor'), { title: 'Song A2', bpm: 72.5, key: 'G' }, 'PATCH')).status).toBe(200)
+    expect((await post(`/api/songs/${SONG_A}`, asA('member'), { title: 'Z' }, 'PATCH')).status).toBe(403)
+    expect((await post(`/api/songs/${SONG_A}`, asA('editor'), { title: 'Song A2', bpm: 72.5, key: 'G' }, 'PATCH')).status).toBe(200)
   })
   it('the app cannot delete a song: there is no such route', async () => {
-    expect((await call(`/songs/${SONG_A}`, asA('owner'), { method: 'DELETE' })).status).toBe(405)
+    expect((await call(`/api/songs/${SONG_A}`, asA('owner'), { method: 'DELETE' })).status).toBe(405)
     expect(r2.objects.has(`churches/${A}/songs/${SONG_A}/stems/manifest.json`)).toBe(true)
   })
   it('arrangements: members make their own; only the owner or a manager changes them', async () => {
     const body = JSON.stringify({ name: 'Sunday', sections: [], blocks: [] })
-    const url = `/songs/${SONG_A}/arrangements/arr_ssssssssssssssssssssssss.json`
+    const url = `/api/songs/${SONG_A}/arrangements/arr_ssssssssssssssssssssssss.json`
     expect((await call(url, asA('member'), { method: 'PUT', body })).status).toBe(200)
     // another member (a second member user)
     await seedUser(pg, 'member2-a')
@@ -186,13 +200,13 @@ describe('permissions per route', () => {
     expect((await call(url, `user=member2-a; church=${A}`, { method: 'PUT', body })).status).toBe(403)
     expect((await call(url, `user=member2-a; church=${A}`, { method: 'DELETE' })).status).toBe(403)
     expect((await call(url, asA('editor'), { method: 'PUT', body })).status).toBe(200)
-    const list = (await (await call(`/songs/${SONG_A}/arrangements/`, asA('member'))).json()) as { id: string; owner: string }[]
+    const list = (await (await call(`/api/songs/${SONG_A}/arrangements/`, asA('member'))).json()) as { id: string; owner: string }[]
     expect(list).toHaveLength(1)
     expect(list[0].owner).toBe('member-a') // the owner is kept when a manager saves
     expect((await call(url, asA('member'), { method: 'DELETE' })).status).toBe(200)
   })
   it('refuses writes from another origin', async () => {
-    const res = await call('/songs/new', asA('owner'), { method: 'POST', body: '{"title":"X"}', headers: { Origin: 'https://evil.test' } })
+    const res = await call('/api/songs/new', asA('owner'), { method: 'POST', body: '{"title":"X"}', headers: { Origin: 'https://evil.test' } })
     expect(res.status).toBe(403)
   })
 })

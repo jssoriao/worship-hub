@@ -15,6 +15,7 @@ import * as z from 'zod'
 import { isRole, type Role } from '../shared/permissions.ts'
 import * as data from './data.ts'
 import { manageableRoles } from './members.ts'
+import { churchDoc, joinLink, json, notFound, okBody, problem, role } from './contract.ts'
 import { church, fail, need, sameOrigin, type AppEnv } from './tenant.ts'
 import { body, only } from './validate.ts'
 
@@ -31,13 +32,13 @@ const LINK = '/:linkId'
 export const links = new Hono<AppEnv>({ strict: false })
   .use(church, sameOrigin)
   .use('/', only('GET', 'POST'))
-  .get('/', need({ member: ['create'] }), async (c) => {
+  .get('/', churchDoc('links', "The church's join links, and the roles this person may put on one", { 200: json(z.object({ links: z.array(joinLink), roles: z.array(role) })) }), need({ member: ['create'] }), async (c) => {
     const tenant = c.get('tenant')
     const { db } = c.get('deps')
     await data.deleteStaleJoinData(db, tenant.orgId)
     return c.json({ links: await data.listJoinLinks(db, tenant.orgId), roles: linkRoles(tenant.role) })
   })
-  .post('/', need({ member: ['create'] }), body(newLink), async (c) => {
+  .post('/', churchDoc('links', 'Make a join link: `path` (/join/<secret>) is shown once; the client adds its own address', { 201: json(z.object({ link: joinLink, path: z.string() }), 'Made'), 403: problem('You cannot give that role') }), need({ member: ['create'] }), body(newLink), async (c) => {
     const tenant = c.get('tenant')
     const { role, singleUse } = c.req.valid('json')
     if (!isRole(role) || !linkRoles(tenant.role).includes(role)) return fail(c, 403, 'You cannot give that role')
@@ -46,7 +47,7 @@ export const links = new Hono<AppEnv>({ strict: false })
     return c.json({ link, path: `/join/${token}` }, 201)
   })
   .use(LINK, only('DELETE'))
-  .delete(LINK, need({ member: ['create'] }), async (c) => {
+  .delete(LINK, churchDoc('links', 'Turn a join link off', { 200: json(okBody), 403: problem('You cannot turn off this link'), 404: notFound }), need({ member: ['create'] }), async (c) => {
     const tenant = c.get('tenant')
     const { db } = c.get('deps')
     const linkId = c.req.param('linkId')

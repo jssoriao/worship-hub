@@ -2,8 +2,8 @@
  * Serves one file of a church's private R2 song folder, using the same URL layout as
  * src/cli/lib/song-files.ts:
  *
- *   /songs/<id>/stems/manifest.json    -> { title, stems: [...] }
- *   /songs/<id>/stems/<group>/<file>   -> audio bytes (Range supported)
+ *   /api/songs/<id>/stems/manifest.json    -> { title, stems: [...] }
+ *   /api/songs/<id>/stems/<group>/<file>   -> audio bytes (Range supported)
  *
  * The object lives at churches/<churchId>/songs/<songId>/<same path>, or at library/<audioId>/stems/... for the
  * shared stems of a song with an audio id (see keys.ts). The route has

@@ -15,6 +15,7 @@ import { Hono } from 'hono'
 import * as z from 'zod'
 import { isPieceId, LANGUAGES, MAX_SECONDS, PIECES, planJobs, type PieceId } from '../shared/ai-pieces.ts'
 import * as data from './data.ts'
+import { aiEstimate, aiJob, aiUsage, churchDoc, json } from './contract.ts'
 import { church, need, sameOrigin, type AppEnv } from './tenant.ts'
 import { body, only } from './validate.ts'
 
@@ -33,14 +34,14 @@ const estimate = z.object({
 export const ai = new Hono<AppEnv>({ strict: false })
   .use(church, sameOrigin)
   .use('/', only('GET'))
-  .get('/', need({ musicai: ['run'] }), async (c) => {
+  .get('/', churchDoc('ai', "This month's Music.AI credits and the latest jobs", { 200: json(z.object({ usage: aiUsage, jobs: z.array(aiJob) })) }), need({ musicai: ['run'] }), async (c) => {
     const { orgId } = c.get('tenant')
     const { db } = c.get('deps')
     const [usage, jobs] = await Promise.all([data.aiUsage(db, orgId), data.listAiJobs(db, orgId)])
     return c.json({ usage, jobs })
   })
   .use('/estimate', only('POST'))
-  .post('/estimate', need({ musicai: ['run'] }), body(estimate), async (c) => {
+  .post('/estimate', churchDoc('ai', 'What generating these pieces would cost, and whether it fits', { 200: json(aiEstimate) }), need({ musicai: ['run'] }), body(estimate), async (c) => {
     const { orgId } = c.get('tenant')
     const { pieces, seconds, language, have } = c.req.valid('json')
     const plan = planJobs(pieces as PieceId[], seconds, language, have)

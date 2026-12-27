@@ -51,7 +51,7 @@ of a resource name.
 - The Worker never trusts a role from the cookie: it reads the `members` row (memoised 30 s per isolate,
   positive answers only), so a removed member loses song access within 30 s.
 - Always answer "if that email is registered, we sent a code" so membership does not leak.
-- Asking for a code needs a Cloudflare Turnstile token (Better Auth's captcha plugin, on `/email-otp/send-verification-otp` only), so scripts cannot make the site send mail; plus Better Auth's limit of 3 a minute per IP.
+- Asking for a code needs a Cloudflare Turnstile token (Better Auth's captcha plugin, on `/email-otp/send-verification-otp` only), so scripts cannot make the site send mail; plus Better Auth's limit of 30 a 10 minutes per network address (a church shares one). The native apps cannot run the widget: they ask through `POST /api/auth/app/request-code` (`apps/web/src/api/signin.ts`), which has no captcha and the same limits, so Turnstile only slows casual abuse on the web page. Per address: one code a minute and 5 an hour (SHA-256 of the email); 300 sign-in emails a day (`apps/web/src/api/limits.ts`).
 - Short link expiry (about 10 min), single use, rate limited per email and IP.
 - Long sessions (about 30 days). httpOnly, Secure, SameSite cookies.
 - Neon connection string and secrets live in Worker secrets, never in `VITE_*` vars. The Worker connects as
@@ -64,7 +64,7 @@ Songs belong to one church, because each church edits its own lyrics, chords and
 (large, and the same audio) can be shared: a song row has an optional `audio_id`, and every row with the same id uses
 the files at `library/<audioId>/stems/`. Neon holds the relational data:
 - `songs(id, organization_id, title, artist, music_key, bpm, meter, has_stems, audio_id, created_by, created_at, updated_at)`,
-  title unique per church; `audio_id` null = the stems are still in the song's own folder. The song list (`GET /songs/index.json`) is a query, scoped to the active church.
+  title unique per church; `audio_id` null = the stems are still in the song's own folder. The song list (`GET /api/songs/index.json`) is a query, scoped to the active church.
 - `arrangements(id, song_id, owner_id, name, data jsonb, ...)`, scoped to the church through its song.
 - Tables are plural and snake_case (`apps/web/src/db/schema`); TypeScript names are camelCase.
 - Ids are `<prefix>_<24 random [0-9a-z]>` (nanoid, about 124 bits) for every table, Better Auth's included (`apps/web/src/shared/ids.ts`). `?song=` in the address is the song's id without its prefix.
@@ -74,7 +74,7 @@ The stems of a song with an audio id: `library/<audioId>/stems/manifest.json`, `
 `stems/standard/<file>`, `stems/saver/<file>`. The shared manifest holds audio facts only (stems, groups, qualities,
 peaks, fingerprints, beat grid); anything a church edits is in its own `analysis.json`. `pnpm songs:share` gives another
 church a row with the same audio id and copies only the small files. Deleting a song or church keeps shared stems while
-another song row uses them. A person in two churches who saves the same audio offline in both stores it twice (the cache is keyed by song URL). URLs stay `/songs/<songId>/...`: the
+another song row uses them. A person in two churches who saves the same audio offline in both stores it twice (the cache is keyed by song URL). URLs stay `/api/songs/<songId>/...`: the
 church comes from the session, never the URL. Before building any key the Worker checks that the song
 belongs to the member's active church (404 otherwise, the same as missing); keys are built only from
 validated ids (`apps/web/src/api/keys.ts`), so no path can leave the song's prefix. Audio is keyed by file name only

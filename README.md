@@ -30,7 +30,7 @@ Vite's hot reload, in two terminals:
 cd apps/web
 pnpm install
 pnpm dev:api        # the Worker on http://127.0.0.1:8787 (database from .dev.vars, files in a local R2)
-pnpm dev            # the app with hot reload on http://127.0.0.1:5173, forwarding /api and /songs to the Worker
+pnpm dev            # the app with hot reload on http://127.0.0.1:5173, forwarding /api to the Worker
 pnpm build          # type-check + production build
 pnpm lint
 pnpm test
@@ -128,7 +128,7 @@ editor can change one (the Neon `arrangements` table). Plan and later phases (ke
 
 1. **Open zip**: a zip of mp3/wav files. Flat, one wrapping folder, or subfolders (shown as plain
    group labels) all work. A zip with a `manifest.json` also gets combined stems (see below).
-2. **Library**: the active church's songs, served by the Worker at `/songs`.
+2. **Library**: the active church's songs, served by the Worker at `/api/songs`.
 
 ### Groups and combined stems
 
@@ -285,14 +285,14 @@ Republish with `pnpm songs:publish <song> --manifest-only`.
 Put song folders (or symlinks) in `./songs` (gitignored), or point `SONGS_DIR` at another folder
 (`SONGS_DIR=~/Music/Stems pnpm songs:publish ...`).
 `pnpm songs:publish --church <slug>` uploads them to the local R2 (and the dev database), which
-`pnpm dev:api` serves at `/songs`. Production serves the same URLs from the private R2 bucket. Either way
+`pnpm dev:api` serves at `/api/songs`. Production serves the same URLs from the private R2 bucket. Either way
 the files are under `churches/<churchId>/songs/<songId>/`:
 
 | URL | Content |
 | --- | --- |
-| `/songs/index.json` | `[{ "id", "title", "artist", "key", "bpm", "meter", "stems" }]`, the active church's songs (Neon) |
-| `/songs/<id>/stems/manifest.json` | `{ "title", "stems": [{ "file", "name", "group", "mix" }] }` |
-| `/songs/<id>/stems/<file name>` | audio (Range supported) |
+| `/api/songs/index.json` | `[{ "id", "title", "artist", "key", "bpm", "meter", "stems" }]`, the active church's songs (Neon) |
+| `/api/songs/<id>/stems/manifest.json` | `{ "title", "stems": [{ "file", "name", "group", "mix" }] }` |
+| `/api/songs/<id>/stems/<file name>` | audio (Range supported) |
 
 The `<id>` is the song's row id (`song_<24 random [0-9a-z]>`); `?song=` shows it without the `song_` prefix. The folder name is the
 song's title and how `songs:publish` finds its row. `mix: true` marks a group's

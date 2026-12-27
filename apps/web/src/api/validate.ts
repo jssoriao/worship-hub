@@ -1,13 +1,16 @@
-/** Request validation with Zod. A failed check answers 400 with the first issue's message. */
-import { zValidator } from '@hono/zod-validator'
+/**
+ * Request validation with Zod. A failed check answers 400 with the first issue's message. The same checks describe the
+ * request in `contracts/openapi.json` (hono-openapi's `validator`).
+ */
 import type { ValidationTargets } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
+import { validator } from 'hono-openapi'
 import type * as z from 'zod'
 import { fail } from './tenant.ts'
 const check = <S extends z.ZodType, T extends keyof ValidationTargets>(target: T, schema: S) =>
-  zValidator(target, schema, (result, c) => {
-    if (!result.success) return fail(c, 400, result.error.issues[0]?.message ?? 'Bad Request')
+  validator(target, schema, (result, c) => {
+    if (!result.success) return fail(c, 400, result.error[0]?.message ?? 'Bad Request')
   })
 /** A JSON body matching `schema` (the request must say Content-Type: application/json). */
 export const body = <S extends z.ZodType>(schema: S) => check('json', schema)

@@ -32,6 +32,8 @@ export interface Deps {
   memo: Memo
   /** Better Auth's own handler, for /api/auth/* */
   authHandler: (request: Request) => Promise<Response>
+  /** Starts a sign-in code for this address, as Better Auth's own endpoint does but without the web page's Turnstile check (signin.ts). */
+  requestCode: (email: string) => Promise<void>
   /** Keeps work (an error row) running after the answer is sent, while the request's database stays open; without it the work just starts. */
   defer?: (work: Promise<unknown>) => void
 }
@@ -96,12 +98,26 @@ export const songOwned = createMiddleware<AppEnv>(async (c, next) => {
   c.set('song', song)
   await next()
 })
-/** Paths of the Better Auth organization plugin the app uses. The plugin has more (create, invite, ...) which stay closed. */
-const ORG_ALLOWED = new Set(['set-active', 'list', 'get-active-member', 'get-active-member-role', 'has-permission'])
-/** False for organization endpoints the app does not use: churches and members are added by the CLI only. */
+/**
+ * The Better Auth endpoints (below /api/auth) the apps use, and the only ones that are open. Better Auth has about 55: password
+ * sign-in, sessions listing (which shows session tokens), user updates and more. They stay unreachable until one is needed here
+ * and a test (test/worker.test.ts) lists every endpoint it has, so a new plugin cannot open anything by itself.
+ */
+export const AUTH_PATHS = [
+  '/ok',
+  '/get-session',
+  '/sign-out',
+  '/email-otp/send-verification-otp',
+  '/sign-in/email-otp',
+  '/organization/set-active',
+  '/organization/list',
+  '/organization/get-active-member',
+  '/organization/get-active-member-role',
+  '/organization/has-permission',
+] as const
+const AUTH_ALLOWED: ReadonlySet<string> = new Set(AUTH_PATHS.map((p) => `/api/auth${p}`))
+/** True only for the endpoints in AUTH_PATHS. Anything else (other casing, doubled or encoded slashes included) is closed. */
 export function authPathAllowed(pathname: string): boolean {
   const path = pathname.toLowerCase().replace(/\/{2,}/g, '/').replace(/\/+$/, '')
-  if (!path.startsWith('/api/auth/organization')) return true
-  const m = /^\/api\/auth\/organization\/(.*)$/.exec(path)
-  return !!m && ORG_ALLOWED.has(m[1])
+  return AUTH_ALLOWED.has(path)
 }

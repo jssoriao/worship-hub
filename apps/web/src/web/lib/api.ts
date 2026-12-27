@@ -10,8 +10,8 @@ import type { AppType } from '../../api/app.ts'
 const origin = typeof location === 'undefined' ? 'http://localhost' : location.origin
 // answers are always fresh (the API says no-store too); a call that passes its own `init` replaces this
 const client = hc<AppType>(origin, { init: { cache: 'no-store' } })
-/** /songs/*: the active church's songs. */
-export const songsApi = client.songs
+/** /api/songs/*: the active church's songs. */
+export const songsApi = client.api.songs
 /** /api/church/members: the active church's people. */
 export const membersApi = client.api.church.members
 /** /api/church/links: the active church's join links. */
@@ -49,5 +49,5 @@ export function call<T extends ClientResponse<unknown>>(request: Promise<T>, mes
     throw new ApiError(messages[status] ?? (server || `Something went wrong (HTTP ${status}). Try again.`), status)
   })
 }
-/** A song file's address: /songs/<id>/<path...> (each part encoded). */
-export const songFile = (songId: string, ...path: string[]) => `/songs/${[songId, ...path].map(encodeURIComponent).join('/')}`
+/** A song file's address: /api/songs/<id>/<path...> (each part encoded). */
+export const songFile = (songId: string, ...path: string[]) => `/api/songs/${[songId, ...path].map(encodeURIComponent).join('/')}`

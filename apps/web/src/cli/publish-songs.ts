@@ -29,7 +29,7 @@
  * The folder name is the song's title and identifies it within the church. Renaming a folder makes a
  * new song; rename the title in the app instead.
  *
- * Layout in the bucket (the Worker maps /songs/<songId>/<path> to the key below, church from the session).
+ * Layout in the bucket (the Worker maps /api/songs/<songId>/<path> to the key below, church from the session).
  * The stems are the audio, <audio> is library/<audioId> for a song with an audio id (shared by every song row
  * with that id, see `pnpm songs:share`) and churches/<churchId>/songs/<songId> for a song without one:
  *   <audio>/stems/manifest.json

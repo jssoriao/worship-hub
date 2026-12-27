@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "cf:deploy": "pnpm build && wrangler deploy",
+    "contract": "node src/cli/openapi.ts",
     "smoke": "node src/cli/smoke.ts",
     "cf-typegen": "wrangler types src/api/worker-configuration.d.ts",
     "songs:publish": "node src/cli/publish-songs.ts",
@@ -27,13 +28,13 @@
     "ai": "node src/cli/ai.ts"
   },
   "dependencies": {
-    "@hono/zod-validator": "0.9.1",
     "@neondatabase/serverless": "1.2.1",
     "better-auth": "1.7.28",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.22",
+    "hono-openapi": "1.7.0",
     "jszip": "^3.10.2",
     "lucide-react": "1.81.0",
     "nanoid": "6.0.2",
@@ -46,6 +47,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
     "@electric-sql/pglite": "0.6.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.4",

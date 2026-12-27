@@ -3,7 +3,7 @@
  * Checks that a deployed Worker answers, without signing in or touching data:
  *   /                  the PWA shell (static assets)
  *   /api/auth/ok       the Worker and Better Auth are up
- *   /songs/index.json  song routing answers 401 to a stranger
+ *   /api/songs/index.json  song routing answers 401 to a stranger
  * Retries for about a minute, since a new version takes a moment to reach every location.
  * Exit code 1 when a check still fails, so the deploy workflow can roll back.
  */
@@ -12,7 +12,7 @@ const base = (process.argv[2] ?? process.env.SMOKE_URL ?? 'https://worshiphub.js
 const checks: { path: string; status: number; text?: string }[] = [
   { path: '/', status: 200, text: '<div id="root"' },
   { path: '/api/auth/ok', status: 200, text: '"ok":true' },
-  { path: '/songs/index.json', status: 401 },
+  { path: '/api/songs/index.json', status: 401 },
 ]
 
 async function check(c: (typeof checks)[number]): Promise<string | null> {
