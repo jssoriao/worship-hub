@@ -25,8 +25,10 @@
  */
 import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
+import { describeRoute } from 'hono-openapi'
 import * as z from 'zod'
 import { isId } from '../shared/ids.ts'
+import { churchErrors, json, song as songSchema } from './contract.ts'
 import * as data from './data.ts'
 import { serveFile } from './files.ts'
 import { parseSongPath, songFileKey, songKey } from './keys.ts'
@@ -109,7 +111,7 @@ function timeFromFile(file: string): string | undefined {
 export const songs = new Hono<AppEnv>({ strict: false })
   .use(church, sameOrigin)
   .use('/index.json', only('GET'))
-  .get('/index.json', need({ song: ['read'] }), async (c) => {
+  .get('/index.json', describeRoute({ tags: ['songs'], summary: "The church's songs that are not archived", responses: { 200: json(z.array(songSchema)), ...churchErrors } }), need({ song: ['read'] }), async (c) => {
     c.header('Cache-Control', 'private, no-cache')
     return c.json(await data.listSongs(c.get('deps').db, c.get('tenant').orgId))
   })
