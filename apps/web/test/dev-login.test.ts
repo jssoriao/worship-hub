@@ -18,7 +18,7 @@ describe('dev sign-in (local development only)', () => {
     await seedMember(pg, 'org_dev000000000000000000000a', 'user_owner0000000000000000000a', 'owner')
   })
   afterEach(async () => pg.close())
-  const app = createApp(async (_c, run) => run({ db, memo: new Memo(), auth: fakeAuth, authHandler: async () => new Response('auth') }))
+  const app = createApp(async (_c, run) => run({ db, memo: new Memo(), auth: fakeAuth, authHandler: async () => new Response('auth'), requestCode: async () => {} }))
   const req = (path: string, env: Record<string, string>, init: RequestInit = {}) =>
     app.request(`http://127.0.0.1:8787${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers as Record<string, string>) } }, env, noCtx)
   const on = { DEV_LOGIN: 'on', APP_URL: 'http://127.0.0.1:8787', BETTER_AUTH_SECRET: SECRET }

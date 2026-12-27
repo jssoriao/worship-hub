@@ -32,6 +32,8 @@ export interface Deps {
   memo: Memo
   /** Better Auth's own handler, for /api/auth/* */
   authHandler: (request: Request) => Promise<Response>
+  /** Starts a sign-in code for this address, as Better Auth's own endpoint does but without the web page's Turnstile check (signin.ts). */
+  requestCode: (email: string) => Promise<void>
   /** Keeps work (an error row) running after the answer is sent, while the request's database stays open; without it the work just starts. */
   defer?: (work: Promise<unknown>) => void
 }

@@ -29,9 +29,11 @@ const noCtx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {}
 export function testApp(get: () => { db: Db; memo: Memo; files?: unknown }) {
   // work a request hands over to run after its answer (error rows); `settle()` waits for it
   let deferred: Promise<unknown>[] = []
+  // addresses a sign-in code was asked for through POST /api/auth/app/request-code
+  const codes: string[] = []
   const app = createApp(async (_c, run) => {
     const { db, memo } = get()
-    await run({ db, memo, auth: fakeAuth, authHandler: async () => new Response('auth', { status: 200 }), defer: (work) => void deferred.push(work) })
+    await run({ db, memo, auth: fakeAuth, authHandler: async () => new Response('auth', { status: 200 }), requestCode: async (email) => void codes.push(email), defer: (work) => void deferred.push(work) })
   })
   const settle = async () => {
     const work = deferred
@@ -44,5 +46,5 @@ export function testApp(get: () => { db: Db; memo: Memo; files?: unknown }) {
     if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
     return app.request(`https://x.test${path}`, { ...init, headers }, { FILES: get().files }, noCtx)
   }
-  return { app, call, settle }
+  return { app, call, settle, codes }
 }

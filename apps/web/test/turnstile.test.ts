@@ -122,3 +122,12 @@ describe('Turnstile before a sign-in code', () => {
     expect(await stranger.json()).toEqual({ success: true })
   })
 })
+describe('asking for a code without Turnstile (the native apps: src/api/signin.ts)', () => {
+  it('the same request over HTTP is refused without a token, while the direct call the route makes is not', async () => {
+    const auth = makeAuth(REAL_SECRET)
+    expect((await askForCode(auth)).status).toBeGreaterThanOrEqual(400)
+    expect(sent).toEqual([])
+    await auth.api.sendVerificationOTP({ body: { email: EMAIL, type: 'sign-in' } })
+    expect(sent).toEqual([EMAIL])
+  })
+})

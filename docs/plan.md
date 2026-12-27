@@ -51,7 +51,7 @@ of a resource name.
 - The Worker never trusts a role from the cookie: it reads the `members` row (memoised 30 s per isolate,
   positive answers only), so a removed member loses song access within 30 s.
 - Always answer "if that email is registered, we sent a code" so membership does not leak.
-- Asking for a code needs a Cloudflare Turnstile token (Better Auth's captcha plugin, on `/email-otp/send-verification-otp` only), so scripts cannot make the site send mail; plus Better Auth's limit of 3 a minute per IP.
+- Asking for a code needs a Cloudflare Turnstile token (Better Auth's captcha plugin, on `/email-otp/send-verification-otp` only), so scripts cannot make the site send mail; plus Better Auth's limit of 30 a 10 minutes per network address (a church shares one). The native apps cannot run the widget: they ask through `POST /api/auth/app/request-code` (`apps/web/src/api/signin.ts`), which has no captcha and the same limits, so Turnstile only slows casual abuse on the web page. Per address: one code a minute and 5 an hour (SHA-256 of the email); 300 sign-in emails a day (`apps/web/src/api/limits.ts`).
 - Short link expiry (about 10 min), single use, rate limited per email and IP.
 - Long sessions (about 30 days). httpOnly, Secure, SameSite cookies.
 - Neon connection string and secrets live in Worker secrets, never in `VITE_*` vars. The Worker connects as

@@ -10,12 +10,18 @@ import { authOptions } from './auth-options.ts'
 import { createApp } from './app.ts'
 import { AUTH_PATHS } from './tenant.ts'
 
+/**
+ * The Better Auth endpoints the description takes from Better Auth: all of AUTH_PATHS but the code request, which the apps make
+ * through /api/auth/app/request-code (signin.ts): Better Auth's own is behind the web page's Turnstile check.
+ */
+const FROM_BETTER_AUTH = AUTH_PATHS.filter((path) => path !== '/email-otp/send-verification-otp')
+
 /** The name of each operation, which the apps' generated clients turn into function names. Every operation needs one (a test checks). */
 export const OPERATION_IDS: Record<string, string> = {
   'GET /api/auth/ok': 'getAuthStatus',
   'GET /api/auth/get-session': 'getSession',
   'POST /api/auth/sign-out': 'signOut',
-  'POST /api/auth/email-otp/send-verification-otp': 'requestSignInCode',
+  'POST /api/auth/app/request-code': 'requestSignInCode',
   'POST /api/auth/sign-in/email-otp': 'signInWithCode',
   'POST /api/auth/organization/set-active': 'setActiveChurch',
   'GET /api/auth/organization/list': 'listMyChurches',
@@ -78,7 +84,7 @@ async function authSpec(): Promise<{ paths: Paths; schemas: Record<string, unkno
   const auth = betterAuth({ ...options, plugins: [...options.plugins, openAPI()] } as never) as unknown as { api: { generateOpenAPISchema: () => Promise<Document> } }
   const all = await auth.api.generateOpenAPISchema()
   const paths: Paths = {}
-  for (const path of AUTH_PATHS) {
+  for (const path of FROM_BETTER_AUTH) {
     const item = all.paths[path]
     if (!item) throw new Error(`Better Auth has no ${path}: update AUTH_PATHS`)
     paths[`/api/auth${path}`] = item

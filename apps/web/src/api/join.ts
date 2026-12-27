@@ -14,17 +14,12 @@ import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import * as data from './data.ts'
 import { doc, joinInfo, json, okBody, problem, tooMany } from './contract.ts'
+import { emailAddress } from './email.ts'
 import { allow, limit } from './limits.ts'
 import { fail, sameOrigin, type AppEnv } from './tenant.ts'
 import { body, only } from './validate.ts'
 
-const EMAIL_MESSAGE = 'Enter a valid email address'
-const start = z.object({
-  email: z
-    .string({ error: EMAIL_MESSAGE })
-    .transform((v) => v.trim().toLowerCase())
-    .pipe(z.string().max(254, EMAIL_MESSAGE).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, EMAIL_MESSAGE)),
-})
+const start = z.object({ email: emailAddress })
 
 /** What a person sees for a link that does not work (shown as the page's heading). */
 const PROBLEMS: Record<data.LinkProblem, string> = {

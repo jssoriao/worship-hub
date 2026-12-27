@@ -287,6 +287,9 @@ Native apps go in `apps/ios` and `apps/android`. They build against `contracts/o
   email, counted for members and strangers alike), 300 sign-in emails a day, join link lookups 30 a minute and starts 10 an hour per IP (20 an hour per
   link); Better Auth limits its own paths by IP (loose: a church shares one address). Limited sign-in requests are answered like any other, the email is
   just not sent. `/api/join` answers 429 with `Retry-After`.
+- The web page asks for a code behind Cloudflare Turnstile (Better Auth's captcha plugin on `email-otp/send-verification-otp`). The native apps cannot run the
+  widget: they use `POST /api/auth/app/request-code` (`signin.ts`), no captcha, 30 per 10 minutes per IP and the same per-address limits. A script can use it too,
+  so the limits are the real protection.
 - Secrets (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`) live in Worker secrets; locally
   `.dev.vars` (development branch) and `.prod.vars` (production), both gitignored. Two database logins:
   `DATABASE_URL` is the app role `worship_hub_worker` (data only, no DDL; the Worker, locally and deployed) and

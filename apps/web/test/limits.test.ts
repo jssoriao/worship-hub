@@ -14,6 +14,7 @@ const T0 = Date.parse('2031-03-02T10:00:00Z')
 
 beforeEach(async () => {
   ;({ pg, db } = await freshDb())
+  app.codes.length = 0
 })
 
 describe('allow', () => {
@@ -80,5 +81,31 @@ describe('join link routes', () => {
     let used = 10
     for (let ip = 1; used < 20; ip++) for (let i = 0; i < 10 && used < 20; i++, used++) expect((await join(TOKEN, 'POST', '/start', { email: `q${used}@example.com` }, `198.51.100.${ip}`)).status).toBe(404)
     expect((await join(TOKEN, 'POST', '/start', { email: 'late@example.com' }, '198.51.100.99')).status).toBe(429)
+  })
+})
+
+describe('POST /api/auth/app/request-code', () => {
+  const ask = (email: unknown, ip = '203.0.113.9', who: string | null = null) =>
+    app.call('/api/auth/app/request-code', who, { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ email }) })
+  it('asks for a code and answers the same for anybody, signed in or not', async () => {
+    const res = await ask(' Singer@Example.com ')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true })
+    expect(app.codes).toEqual(['singer@example.com'])
+  })
+  it('refuses what is not an address', async () => {
+    expect((await ask('nope')).status).toBe(400)
+    expect((await ask(42)).status).toBe(400)
+    expect(app.codes).toEqual([])
+  })
+  it('limits a network address to 30 requests in 10 minutes', async () => {
+    for (let i = 0; i < 30; i++) expect((await ask(`p${i}@example.com`)).status).toBe(200)
+    const limited = await ask('p31@example.com')
+    expect(limited.status).toBe(429)
+    expect(limited.headers.get('Retry-After')).toBe('600')
+    expect((await ask('other@example.com', '203.0.113.10')).status).toBe(200)
+  })
+  it('is POST only', async () => {
+    expect((await app.call('/api/auth/app/request-code', null, { method: 'GET' })).status).toBe(405)
   })
 })
