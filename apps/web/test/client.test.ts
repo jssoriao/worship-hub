@@ -34,7 +34,7 @@ beforeEach(async () => {
 })
 describe('typed client', () => {
   it('songs: list, add, edit details, chart, analysis and its history', async () => {
-    const api = as('owner').songs
+    const api = as('owner').api.songs
     const list = await (await api['index.json'].$get()).json()
     expect(list.map((s) => s.title)).toEqual(['Song'])
     const added = await api.new.$post({ json: { title: 'New one' } })
@@ -64,7 +64,7 @@ describe('typed client', () => {
     expect((await one.restore.$post({ param: { songId: song.id } })).status).toBe(200)
   })
   it('arrangements: save, list, load, delete', async () => {
-    const arr = as('member').songs[':songId'].arrangements
+    const arr = as('member').api.songs[':songId'].arrangements
     const param = { songId: SONG, arrangementId: 'arr_ssssssssssssssssssssssss' }
     const saved = await arr[':arrangementId'].$put({ param, json: { name: 'Sunday', sections: [], blocks: [] } })
     expect(saved.status).toBe(200)
@@ -82,7 +82,7 @@ describe('typed client', () => {
     expect((await api[':memberId'].$delete({ param: { memberId: added.id } })).status).toBe(200)
   })
   it('errors arrive as JSON { error }', async () => {
-    const res = await as('member').songs.new.$post({ json: { title: 'x' } })
+    const res = await as('member').api.songs.new.$post({ json: { title: 'x' } })
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: 'forbidden' })
   })

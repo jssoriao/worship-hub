@@ -10,7 +10,7 @@
  *   /api/platform/*        the platform admin's Health page: errors and storage (platform.ts; 404 for everyone else)
  *   /api/join/*            joining a church through a link, signed out or in (join.ts)
  *   /api/dev/*             local development only: sign in as a role without a code (dev-login.ts; 404 elsewhere)
- *   /songs/*               the active church's songs (songs.ts) and their files in R2 (files.ts)
+ *   /api/songs/*           the active church's songs (songs.ts) and their files in R2 (files.ts)
  *
  * `provide` gives each request its database, session source and Better Auth handler: the Worker
  * opens a pool per request (index.ts); tests pass PGlite and fakes.
@@ -50,7 +50,7 @@ export function createApp(provide: Provide) {
       .route('/api/platform', platform)
       .route('/api/join', join)
       .route('/api/dev', devLogin)
-      .route('/songs', songs)
+      .route('/api/songs', songs)
       .notFound((c) => fail(c, 404, 'not found'))
       .onError((error, c) => {
         // malformed JSON bodies and the like are the caller's doing, not ours

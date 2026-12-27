@@ -41,62 +41,62 @@ beforeEach(async () => {
 describe('archiving a song', () => {
   it('is for admins and owners only', async () => {
     for (const role of ['member', 'editor']) {
-      expect((await post(`/songs/${ONE}/archive`, as(role))).status).toBe(403)
-      expect((await call('/songs/admin.json', as(role))).status).toBe(403)
+      expect((await post(`/api/songs/${ONE}/archive`, as(role))).status).toBe(403)
+      expect((await call('/api/songs/admin.json', as(role))).status).toBe(403)
     }
-    expect((await post(`/songs/${ONE}/archive`, null)).status).toBe(401)
-    expect((await post(`/songs/${ONE}/archive`, as('admin'))).status).toBe(200)
+    expect((await post(`/api/songs/${ONE}/archive`, null)).status).toBe(401)
+    expect((await post(`/api/songs/${ONE}/archive`, as('admin'))).status).toBe(200)
   })
 
   it('hides the song from the library and from every route about it, and keeps its files', async () => {
-    expect((await post(`/songs/${ONE}/archive`, as('admin'))).status).toBe(200)
-    expect(await titles('/songs/index.json', as('member'))).toEqual(['Second'])
-    expect((await call(`/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(404)
-    expect((await call(`/songs/${ONE}/analysis.json`, as('editor'), { method: 'PUT', body: '{"v":1,"beats":[],"chords":[],"sections":[],"lines":[]}' })).status).toBe(404)
-    expect((await call(`/songs/${ONE}`, as('editor'), { method: 'PATCH', body: JSON.stringify({ title: 'X' }) })).status).toBe(404)
+    expect((await post(`/api/songs/${ONE}/archive`, as('admin'))).status).toBe(200)
+    expect(await titles('/api/songs/index.json', as('member'))).toEqual(['Second'])
+    expect((await call(`/api/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(404)
+    expect((await call(`/api/songs/${ONE}/analysis.json`, as('editor'), { method: 'PUT', body: '{"v":1,"beats":[],"chords":[],"sections":[],"lines":[]}' })).status).toBe(404)
+    expect((await call(`/api/songs/${ONE}`, as('editor'), { method: 'PATCH', body: JSON.stringify({ title: 'X' }) })).status).toBe(404)
     // nothing is removed
     expect(r2.objects.has(`churches/${A}/songs/${ONE}/stems/manifest.json`)).toBe(true)
     expect(r2.objects.has(`churches/${A}/songs/${ONE}/analysis.json`)).toBe(true)
   })
 
   it('applies at once even after the song was looked up a moment ago', async () => {
-    expect((await call(`/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(200) // now remembered as a song of this church
-    await post(`/songs/${ONE}/archive`, as('admin'))
-    expect((await call(`/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(404)
+    expect((await call(`/api/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(200) // now remembered as a song of this church
+    await post(`/api/songs/${ONE}/archive`, as('admin'))
+    expect((await call(`/api/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(404)
   })
 
   it('cannot be done twice, to another church, or to something that is not a song', async () => {
-    expect((await post(`/songs/${ONE}/archive`, as('admin'))).status).toBe(200)
-    expect((await post(`/songs/${ONE}/archive`, as('admin'))).status).toBe(404)
-    expect((await post(`/songs/${OTHER}/archive`, as('admin'))).status).toBe(404)
-    expect((await post(`/songs/not-a-song/archive`, as('admin'))).status).toBe(404)
+    expect((await post(`/api/songs/${ONE}/archive`, as('admin'))).status).toBe(200)
+    expect((await post(`/api/songs/${ONE}/archive`, as('admin'))).status).toBe(404)
+    expect((await post(`/api/songs/${OTHER}/archive`, as('admin'))).status).toBe(404)
+    expect((await post(`/api/songs/not-a-song/archive`, as('admin'))).status).toBe(404)
     expect((await pg.query('select archived_at from songs where id = $1', [OTHER])).rows[0]).toEqual({ archived_at: null })
   })
 
   it('records who archived it, and restoring brings everything back', async () => {
-    await post(`/songs/${ONE}/archive`, as('admin'))
+    await post(`/api/songs/${ONE}/archive`, as('admin'))
     expect((await pg.query<{ archived_by: string }>('select archived_by from songs where id = $1', [ONE])).rows[0].archived_by).toBe('admin-a')
-    expect((await post(`/songs/${ONE}/restore`, as('editor'))).status).toBe(403)
-    expect((await post(`/songs/${ONE}/restore`, as('owner'))).status).toBe(200)
-    expect((await post(`/songs/${ONE}/restore`, as('owner'))).status).toBe(404) // not archived any more
-    expect(await titles('/songs/index.json', as('member'))).toEqual(['First', 'Second'])
-    expect((await call(`/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(200)
+    expect((await post(`/api/songs/${ONE}/restore`, as('editor'))).status).toBe(403)
+    expect((await post(`/api/songs/${ONE}/restore`, as('owner'))).status).toBe(200)
+    expect((await post(`/api/songs/${ONE}/restore`, as('owner'))).status).toBe(404) // not archived any more
+    expect(await titles('/api/songs/index.json', as('member'))).toEqual(['First', 'Second'])
+    expect((await call(`/api/songs/${ONE}/stems/manifest.json`, as('member'))).status).toBe(200)
     expect((await pg.query('select archived_by from songs where id = $1', [ONE])).rows[0]).toEqual({ archived_by: null })
   })
 
   it('cannot restore a song of another church', async () => {
     await pg.query(`update songs set archived_at = now() where id = $1`, [OTHER])
-    expect((await post(`/songs/${OTHER}/restore`, as('owner'))).status).toBe(404)
+    expect((await post(`/api/songs/${OTHER}/restore`, as('owner'))).status).toBe(404)
   })
 
   it('keeps the title taken, and says so when someone tries it again', async () => {
-    await post(`/songs/${ONE}/archive`, as('admin'))
-    const again = await post('/songs/new', as('admin'), { title: 'First' })
+    await post(`/api/songs/${ONE}/archive`, as('admin'))
+    const again = await post('/api/songs/new', as('admin'), { title: 'First' })
     expect(again.status).toBe(409)
     expect(await again.json()).toEqual({ error: 'A song with this name is in the archive. Restore it from Songs.' })
-    const clash = await post('/songs/new', as('admin'), { title: 'Second' })
+    const clash = await post('/api/songs/new', as('admin'), { title: 'Second' })
     expect(await clash.json()).toEqual({ error: 'A song with this name exists already' })
-    const rename = await call(`/songs/${TWO}`, as('editor'), { method: 'PATCH', body: JSON.stringify({ title: 'First' }) })
+    const rename = await call(`/api/songs/${TWO}`, as('editor'), { method: 'PATCH', body: JSON.stringify({ title: 'First' }) })
     expect(rename.status).toBe(409)
     expect(((await rename.json()) as { error: string }).error).toContain('archive')
   })
@@ -104,8 +104,8 @@ describe('archiving a song', () => {
 
 describe('the admin list', () => {
   it('has every song with what it has, archived ones marked', async () => {
-    await post(`/songs/${TWO}/archive`, as('admin'))
-    const list = (await (await call('/songs/admin.json', as('owner'))).json()) as { id: string; title: string; archivedAt: string | null; archivedBy: string | null; has: Record<string, boolean> }[]
+    await post(`/api/songs/${TWO}/archive`, as('admin'))
+    const list = (await (await call('/api/songs/admin.json', as('owner'))).json()) as { id: string; title: string; archivedAt: string | null; archivedBy: string | null; has: Record<string, boolean> }[]
     expect(list.map((s) => s.title)).toEqual(['First', 'Second'])
     expect(list[0]).toMatchObject({ id: ONE, archivedAt: null, has: { stems: true, analysis: true, chart: false } })
     expect(list[1]).toMatchObject({ id: TWO, archivedBy: 'admin-a', has: { stems: false, analysis: false, chart: true } })
@@ -113,7 +113,7 @@ describe('the admin list', () => {
   })
 
   it('shows only the church of the person asking', async () => {
-    const list = (await (await call('/songs/admin.json', `user=bob-b; church=${B}`)).json()) as { title: string }[]
+    const list = (await (await call('/api/songs/admin.json', `user=bob-b; church=${B}`)).json()) as { title: string }[]
     expect(list.map((s) => s.title)).toEqual(['Other'])
   })
 })

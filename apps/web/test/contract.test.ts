@@ -44,7 +44,7 @@ describe('answers match their schemas', () => {
     await pg.query(`insert into songs (id, organization_id, title, artist, music_key, bpm, meter, has_stems) values ($1, $2, 'Song A', 'Someone', 'E', 72, 4, true)`, [SONG, A])
   })
   it('songs', async () => {
-    const list = await get('/songs/index.json')
+    const list = await get('/api/songs/index.json')
     expect(list).toHaveLength(1)
     matches(z.array(song), list)
   })

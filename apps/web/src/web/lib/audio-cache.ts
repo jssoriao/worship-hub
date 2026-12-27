@@ -9,9 +9,12 @@
  */
 import { ByteStream, download } from './bytestream.ts'
 
-const AUDIO = 'worship-hub-audio-v2'
-const META = 'worship-hub-meta-v2'
-const REGISTRY = 'worship-hub:audio-registry-v2'
+const AUDIO = 'worship-hub-audio-v3'
+const META = 'worship-hub-meta-v3'
+const REGISTRY = 'worship-hub:audio-registry-v3'
+// v3: songs are served from /api/songs (they were at /songs), so files saved under the old names can never be found again
+const OLD_CACHES = ['worship-hub-audio-v2', 'worship-hub-meta-v2']
+const OLD_REGISTRY = 'worship-hub:audio-registry-v2'
 /** Unpinned songs beyond this many bytes are removed, least recently used first. */
 export const AUTO_LIMIT = 300 * 1024 * 1024
 
@@ -197,4 +200,14 @@ export function openStem(o: { url: string; version?: string; group?: string; sig
     if (group && stream.done) audioCache.put(o.url, stream.bytes(), group).catch(() => {})
   })()
   return stream
+}
+/** Files saved under the old names are dropped once, so they do not sit on the device for good. */
+if (typeof window !== 'undefined') {
+  try {
+    localStorage.removeItem(OLD_REGISTRY)
+  } catch {
+    // storage blocked: nothing to remove
+  }
+  const old = store()
+  if (old) void Promise.all(OLD_CACHES.map((name) => old.delete(name))).catch(() => {})
 }

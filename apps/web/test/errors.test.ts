@@ -3,9 +3,9 @@ import { classify, describeError, detailOf, routeOf } from '../src/api/errors.ts
 const S1 = 'song_aaaaaaaaaaaaaaaaaaaaaaa1'
 describe('describing errors', () => {
   it('replaces ids and tokens in the route', () => {
-    expect(routeOf('get', `/songs/${S1}/stems/standard/lead_vocals.mp3`)).toBe('GET /songs/:id/stems/standard/lead_vocals.mp3')
+    expect(routeOf('get', `/api/songs/${S1}/stems/standard/lead_vocals.mp3`)).toBe('GET /api/songs/:id/stems/standard/lead_vocals.mp3')
     expect(routeOf('POST', '/api/join/abcdefghijklmnopqrstuvwxyz123456')).toBe('POST /api/join/:id')
-    expect(routeOf('GET', '/songs/%E0%A4%A')).toBe('GET /songs/%E0%A4%A')
+    expect(routeOf('GET', '/api/songs/%E0%A4%A')).toBe('GET /api/songs/%E0%A4%A')
     expect(routeOf('GET', `/${'a/'.repeat(30)}`).split('/').length).toBeLessThanOrEqual(13)
   })
   it('sorts failures into mail, database, storage and other, looking through a wrapper', () => {

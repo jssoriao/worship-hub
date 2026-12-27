@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 import { audioCache } from './audio-cache'
 
 /** Where the active church's songs are (the Worker, same origin). */
-const SONGS = '/songs'
+const SONGS = '/api/songs'
 
 /**
  * A stem source only knows how to produce its (compressed) bytes.

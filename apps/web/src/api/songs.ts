@@ -1,25 +1,25 @@
 /**
- * /songs/*: the signed-in member's active church. Song list and details come from the database;
+ * /api/songs/*: the signed-in member's active church. Song list and details come from the database;
  * files, charts and analyses from R2 (files.ts). The church always comes from the session, never
  * from the URL, and a song id is only honoured once the song is known to belong to it (songOwned).
  *
- *   GET    /songs/index.json                       the church's songs (not the archived ones)
- *   GET    /songs/admin.json                       every song with what it has, archived ones too (admins and owners)
- *   POST   /songs/new                {title}       add a song (no stems yet), so it can have a chart
- *   PATCH  /songs/<id>               {title?, artist?, key?, bpm?, meter?}
- *   POST   /songs/<id>/archive                     hides the song everywhere; its files stay (admins and owners)
- *   POST   /songs/<id>/restore                     brings an archived song back
+ *   GET    /api/songs/index.json                       the church's songs (not the archived ones)
+ *   GET    /api/songs/admin.json                       every song with what it has, archived ones too (admins and owners)
+ *   POST   /api/songs/new                {title}       add a song (no stems yet), so it can have a chart
+ *   PATCH  /api/songs/<id>               {title?, artist?, key?, bpm?, meter?}
+ *   POST   /api/songs/<id>/archive                     hides the song everywhere; its files stay (admins and owners)
+ *   POST   /api/songs/<id>/restore                     brings an archived song back
  *
  * The app never deletes a song or a part of it (regenerating costs credits): archive is the most it does.
  * A real delete is `pnpm songs:delete`, run by the platform admin.
- *   GET    /songs/<id>/arrangements/               [{ id, name, owner, ownerName, updated }], newest first
- *   GET    /songs/<id>/arrangements/<aid>
- *   PUT    /songs/<id>/arrangements/<aid>          any member makes one; then only its owner or a manager
- *   DELETE /songs/<id>/arrangements/<aid>          (<aid>.json is accepted too)
- *   PUT    /songs/<id>/chart.pro                   text
- *   PUT    /songs/<id>/analysis.json               the replaced copy is kept under analysis/history/
- *   GET    /songs/<id>/analysis/history/           [{ file, savedAt, savedBy }], newest first
- *   GET    /songs/<id>/<rest>                      a file (stems/manifest.json, stems/<file>, chart.pro, ...); the stems of a
+ *   GET    /api/songs/<id>/arrangements/               [{ id, name, owner, ownerName, updated }], newest first
+ *   GET    /api/songs/<id>/arrangements/<aid>
+ *   PUT    /api/songs/<id>/arrangements/<aid>          any member makes one; then only its owner or a manager
+ *   DELETE /api/songs/<id>/arrangements/<aid>          (<aid>.json is accepted too)
+ *   PUT    /api/songs/<id>/chart.pro                   text
+ *   PUT    /api/songs/<id>/analysis.json               the replaced copy is kept under analysis/history/
+ *   GET    /api/songs/<id>/analysis/history/           [{ file, savedAt, savedBy }], newest first
+ *   GET    /api/songs/<id>/<rest>                      a file (stems/manifest.json, stems/<file>, chart.pro, ...); the stems of a
  *                                                  song with an audio id come from library/<audioId>/stems/, shared with other churches
  *                                                  and reached only through this church's own song row
  */

@@ -65,7 +65,7 @@ describe('who may use /api/platform/*', () => {
     }
     // only GET; and a church's songs stay closed to someone who is not in the church
     expect((await call('/api/platform/errors', who('root'), { method: 'POST' })).status).toBe(405)
-    expect((await call('/songs/index.json', who('root', B))).status).toBe(403)
+    expect((await call('/api/songs/index.json', who('root', B))).status).toBe(403)
   })
   it('reads the right from the database on each request, not from the session', async () => {
     expect((await call('/api/platform/errors', who('owner-a', A))).status).toBe(404)
@@ -77,7 +77,7 @@ describe('who may use /api/platform/*', () => {
 })
 const failing = (error: Error) => ({ get: () => Promise.reject(error), head: () => Promise.reject(error) })
 const r2Error = () => Object.assign(new Error('R2 GET failed: (10001) internal error'), { name: 'Error' })
-const manifestRoute = (song: string) => `/songs/${song}/stems/manifest.json`
+const manifestRoute = (song: string) => `/api/songs/${song}/stems/manifest.json`
 const groups = async () => ((await (await call('/api/platform/errors', who('root'))).json()) as { groups: { kind: string; route: string; churchId: string | null; churchName: string | null; count: number; first: string; last: string; status: number | null; detail: string }[] }).groups
 describe('recording unexpected errors', () => {
   it('keeps one short row per error, grouped by kind, route and church, with count and first and last time', async () => {
@@ -88,13 +88,13 @@ describe('recording unexpected errors', () => {
     const list = await groups()
     expect(list).toHaveLength(2)
     const mine = list.find((g) => g.churchId === A)!
-    expect(mine).toMatchObject({ kind: 'storage', route: 'GET /songs/:id/stems/manifest.json', churchName: 'A', count: 3, status: 500, detail: 'Error' })
+    expect(mine).toMatchObject({ kind: 'storage', route: 'GET /api/songs/:id/stems/manifest.json', churchName: 'A', count: 3, status: 500, detail: 'Error' })
     expect(new Date(mine.first).getTime()).toBeLessThanOrEqual(new Date(mine.last).getTime())
     expect(list.find((g) => g.churchId === B)).toMatchObject({ kind: 'storage', count: 1 })
     // one structured console line each, with the same few fields and nothing else
     const lines = logged.filter((l) => l.startsWith('{"event":"error"'))
     expect(lines).toHaveLength(4)
-    expect(JSON.parse(lines[0])).toEqual({ event: 'error', kind: 'storage', route: 'GET /songs/:id/stems/manifest.json', status: 500, organizationId: A, detail: 'Error' })
+    expect(JSON.parse(lines[0])).toEqual({ event: 'error', kind: 'storage', route: 'GET /api/songs/:id/stems/manifest.json', status: 500, organizationId: A, detail: 'Error' })
   })
   it('keeps no message, person, id or secret in the row', async () => {
     files = failing(Object.assign(new Error('R2 failed for member-a@example.com token=abc123'), { code: 'E_X' }))
@@ -115,7 +115,7 @@ describe('recording unexpected errors', () => {
     expect((await pg.query(`select count(*)::int as n from error_events`)).rows[0]).toEqual({ n: 0 })
   })
   it('does not record what the caller caused (a 4xx) and records other failures as "other"', async () => {
-    expect((await call('/songs/new', who('owner-a', A), { method: 'POST', body: '{bad json' })).status).toBe(400)
+    expect((await call('/api/songs/new', who('owner-a', A), { method: 'POST', body: '{bad json' })).status).toBe(400)
     files = failing(new TypeError('x is not a function'))
     await call(manifestRoute(S1), who('member-a', A))
     await settle()
@@ -256,6 +256,6 @@ describe('storage', () => {
     expect(report.pending).toBe(0)
     expect(report.totalBytes).toBeGreaterThan(1600)
     expect(report.churches).toHaveLength(2)
-    expect((await call(`/songs/${S1}/platform/storage-cache.json`, who('member-a', A))).status).toBe(404)
+    expect((await call(`/api/songs/${S1}/platform/storage-cache.json`, who('member-a', A))).status).toBe(404)
   })
 })

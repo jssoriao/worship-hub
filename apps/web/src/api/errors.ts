@@ -54,7 +54,7 @@ export function detailOf(error: unknown): string {
   const part = (v: unknown) => (typeof v === 'string' ? v.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 30) : '')
   return [part(e?.name), part(e?.code)].filter(Boolean).join(' ')
 }
-/** "GET /songs/:id/stems/manifest.json": anything id-shaped or long (ids, join secrets) is replaced, the rest is capped. */
+/** "GET /api/songs/:id/stems/manifest.json": anything id-shaped or long (ids, join secrets) is replaced, the rest is capped. */
 export function routeOf(method: string, pathname: string): string {
   const parts = pathname
     .split('/')

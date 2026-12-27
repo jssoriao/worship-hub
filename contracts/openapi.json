@@ -1269,9 +1269,9 @@
         }
       }
     },
-    "/songs/index.json": {
+    "/api/songs/index.json": {
       "get": {
-        "operationId": "getSongsIndexJson",
+        "operationId": "getApiSongsIndexJson",
         "tags": [
           "songs"
         ],
@@ -1323,9 +1323,9 @@
         }
       }
     },
-    "/songs/new": {
+    "/api/songs/new": {
       "post": {
-        "operationId": "postSongsNew",
+        "operationId": "postApiSongsNew",
         "requestBody": {
           "required": true,
           "content": {
@@ -1369,9 +1369,9 @@
         }
       }
     },
-    "/songs/{songId}": {
+    "/api/songs/{songId}": {
       "patch": {
-        "operationId": "patchSongsBySongId",
+        "operationId": "patchApiSongsBySongId",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1457,9 +1457,9 @@
         }
       }
     },
-    "/songs/{songId}/arrangements/{arrangementId}": {
+    "/api/songs/{songId}/arrangements/{arrangementId}": {
       "put": {
-        "operationId": "putSongsBySongIdArrangementsByArrangementId",
+        "operationId": "putApiSongsBySongIdArrangementsByArrangementId",
         "requestBody": {
           "required": true,
           "content": {
@@ -1531,9 +1531,9 @@
         }
       }
     },
-    "/songs/{songId}/analysis.json": {
+    "/api/songs/{songId}/analysis.json": {
       "put": {
-        "operationId": "putSongsBySongIdAnalysisJson",
+        "operationId": "putApiSongsBySongIdAnalysisJson",
         "requestBody": {
           "required": true,
           "content": {

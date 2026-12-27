@@ -37,9 +37,9 @@ Native apps go in `apps/ios` and `apps/android`. They build against `contracts/o
 - Arrange is owner-only for now (not ready for others): `PAGES[].owner` + `pageShown` (`apps/web/src/web/lib/pages.ts`) hide its
   sidebar and Home link, and `/arrange` shows Not found to anyone but an owner (UI only; its API is unchanged).
 - Songs are never deleted by the app, only ARCHIVED (`songs.archived_at/archived_by`; permission `song:archive`, admins and
-  owners): the admin Songs page (`/manage-songs`, `SongsAdminPage`, `GET /songs/admin.json` = every song incl. archived, with
+  owners): the admin Songs page (`/manage-songs`, `SongsAdminPage`, `GET /api/songs/admin.json` = every song incl. archived, with
   `has: {stems, analysis, chart}` from `has_stems` and two R2 `head`s) archives and restores; archived songs are absent
-  from `/songs/index.json` and `songBelongs` (so every route about them answers not found) and keep their title
+  from `/api/songs/index.json` and `songBelongs` (so every route about them answers not found) and keep their title
   (a new song with it gets "in the archive"). A real delete is `pnpm songs:delete` (platform admin, typed title,
   `apps/web/src/cli/lib/song-delete.ts`; it keeps shared stems while another song row uses them); `songs:publish` refuses an archived song. Regenerating AI data costs credits, so the app
   also never deletes parts of a song.
@@ -73,7 +73,7 @@ Native apps go in `apps/ios` and `apps/android`. They build against `contracts/o
   `analysis/history/<time>.json`. The stems (`stems/manifest.json`, `stems/<file>` (original), `stems/standard|saver/<file>`)
   of a song with `songs.audio_id` set live at `library/<audioId>/stems/...`, shared by every song row with that id; a
   song with a null `audio_id` still has them in its own folder (`churches/<churchId>/songs/<songId>/stems/`). URLs are
-  always `/songs/<songId>/...`; the church always comes from the session, never the URL.
+  always `/api/songs/<songId>/...`; the church always comes from the session, never the URL.
 - Isolation lives in the Worker (a Hono app, `apps/web/src/api/app.ts`): the `church` middleware in
   `apps/web/src/api/tenant.ts` (session -> active church -> `members` row read from the database, memoised 30 s),
   then `songOwned` (`data.songBelongs(orgId, songId)`, which also gives the row's `audioId`) before any handler or key, then `apps/web/src/api/keys.ts` (`songKey`, `songFileKey`: `stems/**` of a song with an audio id maps to `library/<audioId>/`) builds keys only from validated ids (no path can leave the
@@ -170,7 +170,7 @@ Native apps go in `apps/ios` and `apps/android`. They build against `contracts/o
   `readyStatus`, `readyLabel` ("Ready offline ✓" / "N of M saved offline") and the `useKeepReady(service)` hook, used by LivePage, ServicePage and the Home card
   whenever a service is on screen online. `savedKey.services/nextService` carry the church id (a church switch never shows another church's copy); `isOffline` is
   `navigator.onLine === false` or a fetch-failure `TypeError`. `live-touch.ts` (`swipeSong`, `pinchStep`, `stepScale`, tested) holds ChartPages' live touch decisions. Offline is read-only; stems are not saved by this (Practice's "Save offline" does that).
-- Songs always come from the Worker at `/songs` (same origin). Sign-in is always on, also in development.
+- Songs always come from the Worker at `/api/songs` (same origin). Sign-in is always on, also in development.
 - Pages (react-router): `/` Home, `/members` (admins and owners: add, re-role, remove people; `apps/web/src/api/members.ts`,
   `apps/web/src/web/lib/members-api.ts`), `/practice` (stays mounted/hidden on other routes so audio keeps
   playing; the sidebar links back with `?song=` of the open song), `/charts`, `/arrange`.
@@ -249,7 +249,7 @@ Native apps go in `apps/ios` and `apps/android`. They build against `contracts/o
 - `apps/web/src/web/components/AuthGate.tsx`, `apps/web/src/web/lib/auth-client.ts`: login form (email, then 6-digit code),
   sign-out. `AuthScreen` is the card the screens before the app share (sign-in, choosing a church).
 - Local dev: `pnpm dev:api` (the Worker on 127.0.0.1:8787, local R2 in the main checkout's `.wrangler/state`,
-  shared by worktrees) + `pnpm dev` (Vite with hot reload, forwarding `/api` and `/songs`; `vite.config.ts`).
+  shared by worktrees) + `pnpm dev` (Vite with hot reload, forwarding `/api`; `vite.config.ts`).
   `pnpm songs:publish` without `--target prod` writes the dev database and that local R2 (dev ids; its upload
   record is kept apart in `.publish-state.json`). `pnpm db:local` (`docker-compose.local.yml`) is an optional
   Postgres on this machine: `apps/web/src/shared/local-neon.ts` sends the Neon driver through a WebSocket proxy when a
@@ -257,7 +257,7 @@ Native apps go in `apps/ios` and `apps/android`. They build against `contracts/o
 - `apps/web/src/cli/lib/song-files.ts`: reads a local folder of songs (`./songs` or `SONGS_DIR`): stems, groups,
   manifests, qualities and their re-encoding. Used by `songs:publish`, `songs:analyse` and `songs:pack`.
 - `apps/web/src/api/` (Hono, Zod via hono-openapi's `validator`): `app.ts` (`createApp(provide)`: `/api/auth/*` to Better
-  Auth behind an allowlist, `/api/church/members` to `members.ts`, `/songs/*` to `songs.ts`; exports
+  Auth behind an allowlist, `/api/church/members` to `members.ts`, `/api/songs/*` to `songs.ts`; exports
   `AppType` for the typed client), `index.ts` (Worker entry: a pool and Better Auth per request),
   `tenant.ts` (`church`, `sameOrigin`, `need(permission)`, `songOwned` middleware), `validate.ts`,
   `songs.ts` (song, chart, analysis, arrangement routes), `files.ts` (R2 serving with Range/HEAD/304

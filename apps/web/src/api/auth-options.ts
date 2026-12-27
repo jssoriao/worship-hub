@@ -110,7 +110,7 @@ export function authOptions(deps: AuthDeps) {
     session: {
       expiresIn: 60 * 60 * 24 * 30, // stay signed in for 30 days
       updateAge: 60 * 60 * 24, // and extend the session when used, at most once a day
-      // A signed cookie lets /songs/* range requests skip the database. Removing a member
+      // A signed cookie lets /api/songs/* range requests skip the database. Removing a member
       // therefore takes up to maxAge to apply to sessions that are already open.
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },

@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 const repo = fileURLToPath(new URL('.', import.meta.url))
 
 // https://vite.dev/config/
-// The app lives in src/web. In development the real Worker (`pnpm dev:api`) answers /api and /songs;
+// The app lives in src/web. In development the real Worker (`pnpm dev:api`) answers /api;
 // this dev server only serves the app and forwards those paths to it.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, repo, '')
@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
     build: { outDir: '../../dist', emptyOutDir: true },
     server: {
       proxy: Object.fromEntries(
-        ['/api', '/songs'].map((path) => [
+        ['/api'].map((path) => [
           path,
           {
             target: backend,
@@ -56,7 +56,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           // never let the service worker cache/intercept song audio or the auth API
-          navigateFallbackDenylist: [/^\/songs\//, /^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//],
         },
       }),
     ],
