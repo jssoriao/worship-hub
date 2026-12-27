@@ -5,11 +5,11 @@ engine, analysis, edit logic and API are shared, the layout components are not. 
 changing any screen for phones or tablets.
 
 ## Which layout, and how to ask
-- Rules live in `src/web/lib/layout.ts` (tested): under 768 px wide, or a touch screen under 500 px tall (a phone
+- Rules live in `apps/web/src/web/lib/layout.ts` (tested): under 768 px wide, or a touch screen under 500 px tall (a phone
   sideways), is mobile only with no switch. Any other touch screen (iPads) starts mobile and may switch to desktop. A mouse
   screen starts desktop from 1024 px, mobile below it, and may always switch. The person's choice is remembered on the device.
 - `useLayout()` gives `layout`, `canSwitch`, `platform`, `choose`; `useIsMobileLayout()` is the short form
-  (`src/web/lib/layout-context.ts`, provider `layout-provider.tsx` in `main.tsx`).
+  (`apps/web/src/web/lib/layout-context.ts`, provider `layout-provider.tsx` in `main.tsx`).
 - The provider writes `data-layout` and `data-platform` on `<html>`. Tailwind variants `mobile:`, `desktop:`, `ios:` and
   `android:` read them (index.css); `ios:` and `android:` apply in the mobile layout only. Prefer a variant for a
   style difference. Use two components (chosen with `useIsMobileLayout()`) when the structure differs.

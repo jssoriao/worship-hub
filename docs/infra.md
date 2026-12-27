@@ -16,7 +16,7 @@ Cloudflare account: the owner's personal account. Run `pnpm exec wrangler whoami
 | Neon project `worship-hub` (branch `production`), database `worship_hub` (production: people, churches, members, sessions, songs, arrangements). URLs in `.prod.vars` (gitignored): `DATABASE_OWNER_URL` (owner) and `DATABASE_URL` (app role, also the Worker secret) | Neon, standalone account | Dashboard: create project; create database `worship_hub` (owner `neondb_owner`) and copy the owner's pooled connection string to it; then `pnpm db:migrate --target prod` and `pnpm db:app-role --target prod` | Dashboard: delete project |
 | Postgres role `worship_hub_worker` on each branch: the app's login, data access only (select/insert/update/delete on the app's tables, also on tables added later; no DDL, no create database/role) | Neon (SQL, not the console: console roles join `neon_superuser`, which the owner cannot remove) | `pnpm db:app-role [--target prod]` (also rotates the password); for prod then `pnpm exec wrangler secret put DATABASE_URL` | `drop owned by worship_hub_worker; drop role worship_hub_worker;` as the owner (after pointing the Worker elsewhere) |
 | Neon branch `development` of project `worship-hub` (child of `production`, database `worship_hub`; development only). Pooled URL in `.dev.vars` (gitignored) | Neon | Dashboard > Branches > Create branch `development`, parent `production`, "Branch data and schema", auto-delete Never; create database `worship_hub` (Dashboard > Databases, owner `neondb_owner`), then `pnpm db:migrate` and `pnpm db:app-role` | Dashboard > Branches > `development` > Delete |
-| Cloudflare Turnstile widget "Worship Hub sign-in" (hostname `worshiphub.jssoriao.dev`, mode Managed): the human check before a sign-in code is sent. Site key (public) in `.env.production` (`VITE_TURNSTILE_SITE_KEY`), secret key as the Worker secret `TURNSTILE_SECRET_KEY` | Cloudflare dashboard: Turnstile | Dashboard: Turnstile > Add widget; then the site key into `.env.production` and `pnpm exec wrangler secret put TURNSTILE_SECRET_KEY` (before deploying code that needs it: without it no code can be requested) | Remove the captcha plugin first (`src/api/auth-options.ts`), then delete the widget |
+| Cloudflare Turnstile widget "Worship Hub sign-in" (hostname `worshiphub.jssoriao.dev`, mode Managed): the human check before a sign-in code is sent. Site key (public) in `.env.production` (`VITE_TURNSTILE_SITE_KEY`), secret key as the Worker secret `TURNSTILE_SECRET_KEY` | Cloudflare dashboard: Turnstile | Dashboard: Turnstile > Add widget; then the site key into `.env.production` and `pnpm exec wrangler secret put TURNSTILE_SECRET_KEY` (before deploying code that needs it: without it no code can be requested) | Remove the captcha plugin first (`apps/web/src/api/auth-options.ts`), then delete the widget |
 | Resend domain `mail.jssoriao.dev` + API key | Resend, DNS records in Cloudflare | Dashboard: Domains > Add domain, add the records it lists in Cloudflare DNS | Dashboard: delete domain and key, remove the DNS records |
 | Budget alert | Cloudflare dashboard: Billing, Billable usage | Dashboard: Add Budget Alert | Dashboard |
 
@@ -80,7 +80,7 @@ Manual deploy from a laptop still works: `pnpm db:migrate --target prod`, `pnpm 
 ```sh
 pnpm cf:deploy                       # build the PWA and deploy the Worker + assets (CI does this on every push to main)
 pnpm smoke [url]                     # check a deployed Worker answers (/, /api/auth/ok, /songs/index.json is 401)
-pnpm db:generate                     # a new migration in src/db/migrations from changes to src/db/schema (Drizzle; Better Auth's tables included)
+pnpm db:generate                     # a new migration in apps/web/src/db/migrations from changes to apps/web/src/db/schema (Drizzle; Better Auth's tables included)
 pnpm db:migrate [--target prod]      # apply pending migrations (drizzle.__drizzle_migrations records them); owner login
 pnpm db:app-role [--target prod]     # create the app role worship_hub_worker or give it a new password; writes DATABASE_URL
                                      # --keep-password: only grant on the database in DATABASE_OWNER_URL
@@ -102,7 +102,7 @@ pnpm members remove <email> --church <slug>    # leaves that church; someone in 
 pnpm members platform-admin <email> [--revoke] # the platform super admin (Music.AI, any church)
 
 # songs (per church; the folder name is the title; --target prod writes the real bucket, the default writes the
-# dev database and the LOCAL R2 in <main checkout>/.wrangler/state, which pnpm dev:api serves; never prod)
+# dev database and the LOCAL R2 in <main checkout>/apps/web/.wrangler/state, which pnpm dev:api serves; never prod)
 pnpm songs:publish --church <slug> --target prod                  # every song in ./songs (or $SONGS_DIR)
 pnpm songs:publish "Song Folder" --church <slug> --target prod    # one song: finds or creates its row, uploads under its id
 pnpm songs:publish --church <slug> --dry-run                      # list what would be uploaded (new layout keys)
@@ -111,12 +111,12 @@ pnpm songs:publish ... --force            # upload audio again even if it is onl
 pnpm songs:publish ... --manifest-only    # manifests only (regroup folders without re-uploading audio); needs ffmpeg for waveforms
 pnpm songs:analyse "Song Folder" --church <slug> --target prod    # Music.AI; only the platform admin (checked by git user.email)
 pnpm songs:pack "Song Folder"        # write packs/<slug>.zip: manifest.json + audio, for "Open zip"
-pnpm cf-typegen                      # regenerate src/api/worker-configuration.d.ts after editing wrangler.jsonc
+pnpm cf-typegen                      # regenerate apps/web/src/api/worker-configuration.d.ts after editing wrangler.jsonc
 ```
 
 ## Shared stems: production migration (done 2026-12-03)
 Stems moved from each song's folder to `library/<audioId>/stems/` (see History). The steps were: deploy a temporary
-mover Worker (`src/mover`) bound to the bucket with a throwaway token, `pnpm audio:migrate --target prod` (copy inside
+mover Worker (`apps/web/src/mover`) bound to the bucket with a throwaway token, `pnpm audio:migrate --target prod` (copy inside
 Cloudflare, check keys and sizes, set `audio_id`), check playback, `--finish` (delete the legacy stems, at least 30 s
 after `audio_id` was set), delete the mover. The mover and `audio:migrate` were removed in a later commit; they are in
 the git history if a new church's old data ever needs the same move. The Worker still serves a song whose row has no
