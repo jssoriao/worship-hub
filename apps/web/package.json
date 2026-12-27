@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "dev:api": "wrangler dev --infer-origin-from-routes=false --ip 127.0.0.1 --port 8787 --persist-to \"$(git rev-parse --path-format=absolute --git-common-dir)/../.wrangler/state\"",
+    "dev:api": "wrangler dev --infer-origin-from-routes=false --ip 127.0.0.1 --port 8787 --persist-to \"$(git rev-parse --path-format=absolute --git-common-dir)/../apps/web/.wrangler/state\"",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",

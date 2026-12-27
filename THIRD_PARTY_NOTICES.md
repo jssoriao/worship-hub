@@ -7,8 +7,8 @@ their own licenses; they are not repeated here.
 ## shadcn/ui
 
 - Source: https://github.com/shadcn-ui/ui
-- Covers: `src/web/components/ui/` (components generated with the shadcn CLI, then adapted) and
-  `src/web/lib/utils.ts`
+- Covers: `apps/web/src/web/components/ui/` (components generated with the shadcn CLI, then adapted) and
+  `apps/web/src/web/lib/utils.ts`
 - License: MIT
 
 ```

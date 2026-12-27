@@ -4,7 +4,7 @@ One look and one way of doing each thing, on every page. Read this before adding
 and tablet specifics are in `mobile.md`.
 
 ## Build once, reuse
-- Layers: tokens (`src/web/index.css`: colours, `bg-app`, `surface-glass`, `bg-brand-gradient`) then primitives
+- Layers: tokens (`apps/web/src/web/index.css`: colours, `bg-app`, `surface-glass`, `bg-brand-gradient`) then primitives
   (`components/ui/`, shadcn adapted to our look) then shared app parts (`components/`: `PageHeader`, `Hint`, `SongPicker`,
   `Popover`, ...) then pages. Pages only compose.
 - Anything used on two or more pages is a shared part, designed once. A page never restyles a shared part or hand-makes

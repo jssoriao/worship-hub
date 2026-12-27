@@ -21,6 +21,9 @@ jobs:
     name: Migrate and deploy
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
     # secrets and variables live in the GitHub environment "production"
     environment:
       name: production
@@ -41,6 +44,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
 

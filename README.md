@@ -15,12 +15,19 @@ All rights reserved: the code is published for viewing only (see `LICENSE`).
 Project context for AI assistants is in `.kiro/steering/project.md`. Decisions are in `docs/plan.md`.
 Every external resource, with create and delete commands, is in `docs/infra.md`.
 
+## Repo layout
+- `apps/web/`: everything TypeScript and its config (the web app, the Worker API, the CLI scripts, tests, `package.json`,
+  tsconfigs, `wrangler.jsonc`, `.oxlintrc.json`, `.dev.vars`). Run every `pnpm` command below from this folder.
+- `apps/ios/`, `apps/android/`: the native apps (planned), so web tooling never mixes with them.
+- `docs/`, `.github/`, `.kiro/`: shared by all apps.
+
 ## Run
 
 Local development runs the real Worker (sign-in, roles, the church's database and files) next to
 Vite's hot reload, in two terminals:
 
 ```sh
+cd apps/web
 pnpm install
 pnpm dev:api        # the Worker on http://127.0.0.1:8787 (database from .dev.vars, files in a local R2)
 pnpm dev            # the app with hot reload on http://127.0.0.1:5173, forwarding /api and /songs to the Worker
@@ -32,7 +39,7 @@ pnpm test
 Open http://127.0.0.1:5173 (not `localhost`: sign-in only trusts the address in `APP_URL`). Sign-in
 asks Cloudflare Turnstile whether you are human; in development it uses Cloudflare's test keys, which always pass
 (`TURNSTILE_SECRET_KEY` in `.dev.vars`). The
-Worker reads and writes a **local R2** kept in `.wrangler/state` of the main checkout, shared by every
+Worker reads and writes a **local R2** kept in `apps/web/.wrangler/state` of the main checkout, shared by every
 git worktree, and never touches the production bucket. Put songs there with a dev publish:
 
 ```sh
@@ -94,7 +101,7 @@ numbers, columns (auto: two while a column holds about 24 em), text size and pap
 Text size **Fit** (default) picks the largest text that shows the whole chart in the sheets on
 screen without wrapped lines, never below about 9 px; A−/A+ step from there and reflow the sheets.
 Key and capo are remembered per song, the rest per device. **Follow** turns to the sheet of the
-section being played. Layout: `src/web/lib/chart-layout.ts` (paginate), chords: `src/web/lib/chords.ts`.
+section being played. Layout: `apps/web/src/web/lib/chart-layout.ts` (paginate), chords: `apps/web/src/web/lib/chords.ts`.
 
 Editors edit charts in the app: **Edit** (or **Create one**) opens ChordPro text beside a live preview.
 Paste a chart in, **Mark cue** inserts `{cue: m:ss.s}` at the cursor from the playhead (the song must be
@@ -110,7 +117,7 @@ one edited in the app.
 
 Your own arrangement of a song (`/arrange`, its own player; playing pauses Practice, leaving the
 page stops it): sections from the chart's cues snapped to bars, else the ones `songs:publish`
-suggests from the stems (`src/cli/lib/sections.ts`: lead vocal in/out, drums in/out, loudness steps on
+suggests from the stems (`apps/web/src/cli/lib/sections.ts`: lead vocal in/out, drums in/out, loudness steps on
 4-bar phrases; labels Intro/Instrumental/Outro/Part n; `song.json` `sections` overrides), else the
 whole song. The strip shows the waveform and bars; tap to place the playhead, split at the
 playhead and joined back, then an order of blocks you can move, repeat and remove, with stems muted
@@ -158,7 +165,7 @@ can be a folder too, with its own combined stem and parts.
 `worship-hub-analysis`: Chords, Beats, Sections, Musical stems → Lyrics with word alignment; about
 $0.46/min, pay as you go) and keeps every result in `songs/<song>/analysis/raw/`; the job is then
 deleted on their side. The key is read from the macOS Keychain item `musicai-worship-hub` (or
-`MUSICAI_API_KEY`); audio results are skipped unless `--with-audio`. `src/cli/lib/analysis.ts` turns the
+`MUSICAI_API_KEY`); audio results are skipped unless `--with-audio`. `apps/web/src/cli/lib/analysis.ts` turns the
 raw files into `analysis.json` (about 20 KB), uploaded by
 `songs:publish` to the song's `analysis.json` in R2; its section labels also go into the manifest.
 Practice then shows **Stems · Lyrics · Chords · Shapes** (bottom bar, with play/pause). On wide
@@ -166,7 +173,7 @@ screens Stems is one timeline (`StemTimeline`): a strip of the coming chords as 
 bars, sections, chords and lyrics, a slim row per stem (parts of a combined stem fold out) and the
 click, under one playhead; phones keep the stacked list. The other views: chords over
 the lyrics with the sung line and words lit, bars of beat boxes with the current beat lit, and the
-current and next chords as guitar diagrams or piano keys (`src/web/lib/chord-shapes.ts`; a slash
+current and next chords as guitar diagrams or piano keys (`apps/web/src/web/lib/chord-shapes.ts`; a slash
 chord shows the chord's own shape), at Basic, Simple or Full chord detail.
 
 Editors (and up) fix what the AI got wrong right there: **Edit** in the Chords view (tap a beat to
@@ -192,14 +199,14 @@ the next tap, and its words are spread over that time by length, a first guess t
 retyped or moved as before; nothing is saved until Save changes). A song with only beats (key, bpm and
 `beats`, empty chords and lines) is a valid analysis to start from.
 **Practice from a service.** A service item with its own key opens Practice in that key: the link adds
-`&key=<semitones from the recording>` (`serviceKeyShift` in `src/web/lib/address.ts`), Practice applies it, saves
+`&key=<semitones from the recording>` (`serviceKeyShift` in `apps/web/src/web/lib/address.ts`), Practice applies it, saves
 it on this device like any key change and drops it from the address. An item with no key (or one that cannot be
 read) opens the song as the device last had it.
 
 ### Churches and roles
 
 A church is a Better Auth organization; songs (stems included) belong to one church. Roles per church
-are permission bundles in `src/shared/permissions.ts` (the Worker enforces them, the app shows or hides
+are permission bundles in `apps/web/src/shared/permissions.ts` (the Worker enforces them, the app shows or hides
 controls with the same `can()`): `member` (plays, own arrangements), `editor` (+ chords, lyrics,
 sections, charts, song details, any arrangement), `admin` (+ adds and removes songs, manages members
 and editors), `owner` (+ church settings, grants admin/owner). The platform super admin
@@ -208,8 +215,8 @@ and editors), `owner` (+ church settings, grants admin/owner). The platform supe
 
 Branding (white label): `pnpm churches theme <slug> --brand #2563eb --brand2 #7c3aed --app-name "Our Hub"
 --logo https://...` (`--reset` goes back to the default; no options shows the current one). Every colour
-in the app is derived from the two brand colours (`src/web/index.css`); text on the brand colour and
-brand-coloured text on the dark page are kept readable (`src/shared/theme.ts`). Members see a change on
+in the app is derived from the two brand colours (`apps/web/src/web/index.css`); text on the brand colour and
+brand-coloured text on the dark page are kept readable (`apps/web/src/shared/theme.ts`). Members see a change on
 their next load. Ids are `<prefix>_<24 random [0-9a-z]>` for every table (`org_`, `song_`, `user_`, ...).
 
 ### Members (admins and owners)
@@ -217,14 +224,14 @@ their next load. Ids are `<prefix>_<24 random [0-9a-z]>` for every table (`org_`
 The **Members** page lists the church's people and lets an admin or owner add someone by email (with a
 role), change a role, or remove them. Added people sign in with the emailed code; nobody signs up
 themselves, and the sign-in still only emails people who are members. The rules are enforced by the
-Worker (`src/api/members.ts`, `/api/church/members`), not just hidden in the page:
+Worker (`apps/web/src/api/members.ts`, `/api/church/members`), not just hidden in the page:
 
 - An **owner** can give, change and remove any role. An **admin** can only manage members and editors.
 - Nobody can change their own role or remove themselves, so a church always keeps its owner.
-- **Join links** (`src/api/links.ts`, `/api/church/links`): instead of typing someone's email, make a link
+- **Join links** (`apps/web/src/api/links.ts`, `/api/church/links`): instead of typing someone's email, make a link
   for one person (works once, 3 days) or a shared one (anyone with it, 1 day), with a role (owners up to
   admin, admins up to editor). Whoever opens it sees "Join <church> as <role>", enters their email, signs
-  in with the emailed code, and is in the church with that role (`/join/<token>`, `src/api/join.ts`,
+  in with the emailed code, and is in the church with that role (`/join/<token>`, `apps/web/src/api/join.ts`,
   `JoinPage`). A link's address is shown once when it is made (only a hash of it is stored); working links
   are listed and can be turned off. An expired, used or turned-off link shows a page saying so, and its
   row is deleted a week after it ended (when the list is loaded). If a link stops working between the
@@ -239,15 +246,15 @@ Worker (`src/api/members.ts`, `/api/church/members`), not just hidden in the pag
 
 ### Music.AI credits (owners)
 Generating with Music.AI (lyrics, beats, chords, sections, stems and splits) costs real money, so it is counted in
-**credits** (cents). Each church is on a **plan** (`src/shared/plans.ts`: Free, no AI; Team, $25 a month with $20 of credits; set with
+**credits** (cents). Each church is on a **plan** (`apps/web/src/shared/plans.ts`: Free, no AI; Team, $25 a month with $20 of credits; set with
 `pnpm churches plan <slug> <plan>`; no payment provider yet, a church is taken to have paid each month) and its plan
 gives the monthly limit (`pnpm ai limit` sets an own limit instead). All churches together have a monthly cap
 (default **$30**); months are UTC calendar months and a new month starts empty. Only **owners** may run it
 (permission `musicai:run`); an owner sees "AI credits" at the top of the Songs page. When the church's limit or
 the platform cap is used up, jobs wait for the next month. A job holds its estimated price before it starts and
-gives it back if it fails (`src/api/data.ts` `reserveAi`, one lock for all reservations, so two requests at once
+gives it back if it fails (`apps/web/src/api/data.ts` `reserveAi`, one lock for all reservations, so two requests at once
 cannot overspend). Music.AI does not report a job's cost, so the ledger (`ai_jobs`) keeps our estimate (minutes
-x the piece's rate in `src/shared/ai-pieces.ts`, the "Estimated (per minute)" of each Music.AI workflow; their API does not
+x the piece's rate in `apps/web/src/shared/ai-pieces.ts`, the "Estimated (per minute)" of each Music.AI workflow; their API does not
 return prices, so they are kept there by hand) next to an
 `actual_cents` you can fill in from their dashboard. `planJobs` turns the ticked pieces into the fewest jobs: Sections
 runs Beats inside it, Lyrics start from a vocal stem when there is one (cheaper), and a split starts from its stem or from
@@ -337,7 +344,7 @@ pnpm churches list            # churches (tenants)
 pnpm members list [--church <slug>]
 pnpm members add a@b.com "Name" --church <slug> --role member|editor|admin|owner
 pnpm members remove a@b.com --church <slug>   # the same can be done in the app: Members page (admins and owners)
-pnpm db:generate              # write a migration for changes to src/db/schema (Drizzle)
+pnpm db:generate              # write a migration for changes to apps/web/src/db/schema (Drizzle)
 pnpm db:migrate               # apply pending migrations (add --target prod for production)
 pnpm db:app-role              # the app's database role (data access only); also rotates its password (--keep-password: grant only)
 pnpm churches theme <slug> --brand #hex --brand2 #hex --app-name "..." --logo https://...   # a church's branding

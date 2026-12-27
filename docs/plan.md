@@ -40,7 +40,7 @@ of a resource name.
 - After sign-in the person lands in their (earliest) church (`session.activeOrganizationId`, set by a
   session-create hook). Someone in several churches gets a switcher in the sidebar; the device remembers
   the last one. Switching reloads at Practice, so nothing of the other church stays open.
-- Roles are permission bundles (`src/shared/permissions.ts`, `createAccessControl`); code asks
+- Roles are permission bundles (`apps/web/src/shared/permissions.ts`, `createAccessControl`); code asks
   `can(role, { content: ['edit'] })`, never compares role names:
   member (plays, own arrangements), editor (+ chords, lyrics, sections, charts, song details, any
   arrangement), admin (+ add and archive songs, manage members and editors), owner (+ church settings,
@@ -66,8 +66,8 @@ the files at `library/<audioId>/stems/`. Neon holds the relational data:
 - `songs(id, organization_id, title, artist, music_key, bpm, meter, has_stems, audio_id, created_by, created_at, updated_at)`,
   title unique per church; `audio_id` null = the stems are still in the song's own folder. The song list (`GET /songs/index.json`) is a query, scoped to the active church.
 - `arrangements(id, song_id, owner_id, name, data jsonb, ...)`, scoped to the church through its song.
-- Tables are plural and snake_case (`src/db/schema`); TypeScript names are camelCase.
-- Ids are `<prefix>_<24 random [0-9a-z]>` (nanoid, about 124 bits) for every table, Better Auth's included (`src/shared/ids.ts`). `?song=` in the address is the song's id without its prefix.
+- Tables are plural and snake_case (`apps/web/src/db/schema`); TypeScript names are camelCase.
+- Ids are `<prefix>_<24 random [0-9a-z]>` (nanoid, about 124 bits) for every table, Better Auth's included (`apps/web/src/shared/ids.ts`). `?song=` in the address is the song's id without its prefix.
 R2 holds the files. Per church, under one prefix per song: `churches/<churchId>/songs/<songId>/` with
 `chart.pro`, `analysis.json`, `analysis/history/<time>.json` (and, for a song with a null `audio_id`, the stems below).
 The stems of a song with an audio id: `library/<audioId>/stems/manifest.json`, `stems/<file>` (original),
@@ -77,9 +77,9 @@ church a row with the same audio id and copies only the small files. Deleting a 
 another song row uses them. A person in two churches who saves the same audio offline in both stores it twice (the cache is keyed by song URL). URLs stay `/songs/<songId>/...`: the
 church comes from the session, never the URL. Before building any key the Worker checks that the song
 belongs to the member's active church (404 otherwise, the same as missing); keys are built only from
-validated ids (`src/api/keys.ts`), so no path can leave the song's prefix. Audio is keyed by file name only
+validated ids (`apps/web/src/api/keys.ts`), so no path can leave the song's prefix. Audio is keyed by file name only
 and groups live in the manifest, so regrouping never moves or re-uploads audio.
-Saved-offline songs are kept per device in Cache Storage, keyed by URL (`src/web/lib/audio-cache.ts`).
+Saved-offline songs are kept per device in Cache Storage, keyed by URL (`apps/web/src/web/lib/audio-cache.ts`).
 The library URL carries `?church=<id>` so the offline copy of the list is per church. Signing out clears it.
 How the data got here from the single-church layout: docs/infra.md, History.
 Existing stems were moved to the shared layout on 2026-12-03 by a temporary mover Worker inside Cloudflare (docs/infra.md, History); the mover and its `audio:migrate` driver were removed afterwards (they are in the git history). Songs whose row has no `audio_id` (old dev data) are still served from their own folder.
