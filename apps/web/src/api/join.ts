@@ -13,6 +13,7 @@
 import { Hono, type Context } from 'hono'
 import * as z from 'zod'
 import * as data from './data.ts'
+import { allow, limit } from './limits.ts'
 import { fail, sameOrigin, type AppEnv } from './tenant.ts'
 import { body, only } from './validate.ts'
 
@@ -37,14 +38,16 @@ const problem = (c: Context, p: data.LinkProblem) => (p === 'missing' ? fail(c, 
 export const join = new Hono<AppEnv>({ strict: false })
   .use(sameOrigin)
   .use('/:token', only('GET'))
-  .get('/:token', async (c) => {
+  .get('/:token', limit('join:get', 60, 30), async (c) => {
     const link = await data.findJoinLink(c.get('deps').db, c.req.param('token'))
     if (typeof link === 'string') return problem(c, link)
     return c.json({ church: link.church, role: link.role, singleUse: link.singleUse })
   })
   .use('/:token/start', only('POST'))
-  .post('/:token/start', body(start), async (c) => {
+  .post('/:token/start', limit('join:start', 3600, 10), body(start), async (c) => {
     const { db } = c.get('deps')
+    // a shared link must not become a way to send sign-in emails to anybody: this link only, 20 addresses an hour
+    if (!(await allow(db, `join:start:token:${await data.hashToken(c.req.param('token'))}`, 3600, 20))) return fail(c, 429, 'Too many tries. Wait a few minutes and try again.')
     const link = await data.findJoinLink(db, c.req.param('token'))
     if (typeof link === 'string') return problem(c, link)
     await data.addJoinRequest(db, link.id, c.req.valid('json').email)

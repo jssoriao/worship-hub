@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Db } from '../src/db/client.ts'
 import { Memo } from '../src/api/data.ts'
 import { audioKey, songFileKey, songKey, songPrefix, parseSongPath } from '../src/api/keys.ts'
-import { authPathAllowed } from '../src/api/tenant.ts'
+import { betterAuth } from 'better-auth'
+import { authOptions } from '../src/api/auth-options.ts'
+import { AUTH_PATHS, authPathAllowed } from '../src/api/tenant.ts'
 import { testApp } from './app.ts'
 import { FakeR2 } from './fake-r2.ts'
 import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
@@ -70,14 +72,26 @@ describe('keys', () => {
 })
 
 describe('auth guard', () => {
-  it('closes the organization endpoints the app does not use', () => {
-    expect(authPathAllowed('/api/auth/organization/create')).toBe(false)
-    expect(authPathAllowed('/api/auth/organization/invite-member')).toBe(false)
+  it('opens only the endpoints the apps use', () => {
+    for (const path of AUTH_PATHS) expect(authPathAllowed(`/api/auth${path}`)).toBe(true)
+    expect(authPathAllowed('/api/auth/organization/set-active/')).toBe(true)
+    for (const path of ['/organization/create', '/organization/invite-member', '/list-sessions', '/update-user', '/sign-in/email', '/sign-up/email', '/delete-user', '/email-otp/reset-password', '/callback/github', '/']) {
+      expect(authPathAllowed(`/api/auth${path}`)).toBe(false)
+    }
+  })
+  it('does not let casing, doubled slashes or encoded characters open a closed endpoint', () => {
     expect(authPathAllowed('/api/auth/Organization/Create')).toBe(false)
     expect(authPathAllowed('/api/auth//organization//create')).toBe(false)
-    expect(authPathAllowed('/api/auth/organization/set-active')).toBe(true)
-    expect(authPathAllowed('/api/auth/organization/list')).toBe(true)
-    expect(authPathAllowed('/api/auth/email-otp/send-verification-otp')).toBe(true)
+    expect(authPathAllowed('/api/auth/%6frganization/create')).toBe(false)
+    expect(authPathAllowed('/api/auth/organization%2Fcreate')).toBe(false)
+    expect(authPathAllowed('/api/auth/list-sessions%00')).toBe(false)
+    expect(authPathAllowed('/api/auth/ok/../list-sessions')).toBe(false)
+  })
+  it('matches what Better Auth really has: nothing but AUTH_PATHS is open, and each of those exists', () => {
+    const auth = betterAuth(authOptions({ baseURL: 'http://x.test', secret: 'x'.repeat(32), db, sendCode: () => {}, background: () => {} }))
+    const paths = Object.values(auth.api as Record<string, { path?: string }>).flatMap((endpoint) => (endpoint.path ? [endpoint.path] : []))
+    expect(paths.length).toBeGreaterThan(40)
+    expect(paths.filter((path) => authPathAllowed(`/api/auth${path}`)).sort()).toEqual([...AUTH_PATHS].sort())
   })
 })
 

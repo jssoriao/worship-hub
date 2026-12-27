@@ -10,7 +10,7 @@
  */
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError } from 'better-auth/api'
-import { captcha, emailOTP, organization } from 'better-auth/plugins'
+import { bearer, captcha, emailOTP, organization } from 'better-auth/plugins'
 import type { Db } from '../db/client.ts'
 import * as schema from '../db/schema/index.ts'
 import { ac, roles } from '../shared/permissions.ts'
@@ -122,7 +122,12 @@ export function authOptions(deps: AuthDeps) {
       max: 60,
       // Reads of a signed-in session skip the limiter: each check costs two database round trips. Sign-in
       // (asking for and redeeming a code), sign-out and switching church stay limited.
-      customRules: Object.fromEntries(UNLIMITED_READS.map((path) => [path, false as const])),
+      customRules: {
+        ...Object.fromEntries(UNLIMITED_READS.map((path) => [path, false as const])),
+        // loose: a whole church can share one address. Per person limits are in limits.ts
+        '/email-otp/send-verification-otp': { window: 600, max: 30 },
+        '/sign-in/email-otp': { window: 600, max: 60 },
+      },
     },
 
     advanced: {
@@ -151,6 +156,10 @@ export function authOptions(deps: AuthDeps) {
               ...(isTestSecret(deps.turnstileSecret) ? {} : { expectedAction: CAPTCHA_ACTION, allowedHostnames: [new URL(deps.baseURL).hostname] }),
             }),
           ]),
+      // Native apps keep the session token themselves: sign-in answers with it in the `set-auth-token` header, and
+      // `Authorization: Bearer <token>` then stands for the session, the same one the cookie names (the web app keeps its cookie).
+      // The signature is required, so the bare token stored in the database is not a credential.
+      bearer({ requireSignature: true }),
       organization({
         ac,
         roles,

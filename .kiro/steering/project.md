@@ -278,6 +278,15 @@ Native apps go in `apps/ios` and `apps/android`. They build against `contracts/o
 - Sessions last 30 days with a 5-minute signed cookie cache, but song routes read the `members` row
   (memoised 30 s), so removing a member or changing a role applies within 30 s.
 - After sign-in the person lands in their earliest church (`session.activeOrganizationId`).
+- Only the Better Auth endpoints in `AUTH_PATHS` (`apps/web/src/api/tenant.ts`) are reachable under `/api/auth`: everything else (password sign-in,
+  session listing, user updates, ...) is closed, and `test/worker.test.ts` lists what Better Auth has so a new plugin opens nothing by itself.
+- Native apps use `Authorization: Bearer <token>`: the same email-code sign-in answers with the signed session token in the `set-auth-token`
+  header (Better Auth `bearer` plugin, signature required). The web app keeps its cookie; both are the same session row. Native clients send no
+  `Origin`, so `sameOrigin` lets them through; CORS is not needed (no browser).
+- Limits for strangers (`apps/web/src/api/limits.ts`, counters in `rate_limits`): per address 5 codes an hour and one a minute (key = SHA-256 of the
+  email, counted for members and strangers alike), 300 sign-in emails a day, join link lookups 30 a minute and starts 10 an hour per IP (20 an hour per
+  link); Better Auth limits its own paths by IP (loose: a church shares one address). Limited sign-in requests are answered like any other, the email is
+  just not sent. `/api/join` answers 429 with `Retry-After`.
 - Secrets (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`) live in Worker secrets; locally
   `.dev.vars` (development branch) and `.prod.vars` (production), both gitignored. Two database logins:
   `DATABASE_URL` is the app role `worship_hub_worker` (data only, no DDL; the Worker, locally and deployed) and
