@@ -25,7 +25,7 @@ import { describeRoute } from 'hono-openapi'
 import * as z from 'zod'
 import { isId } from '../shared/ids.ts'
 import { NAME_MAX, PEOPLE_MAX } from '../shared/assignments.ts'
-import { churchErrors, json, problem, serviceFull, serviceSummary } from './contract.ts'
+import { churchDoc, churchErrors, json, notFound, okBody, problem, serviceFull, serviceSummary } from './contract.ts'
 import * as data from './data.ts'
 import { church, fail, need, sameOrigin, type AppEnv } from './tenant.ts'
 import { body, only, query } from './validate.ts'
@@ -110,7 +110,7 @@ export const servicesApp = new Hono<AppEnv>({ strict: false })
     need({ service: ['read'] }),
     async (c) => c.json({ services: await data.listServices(c.get('deps').db, c.get('tenant').orgId) }),
   )
-  .post('/', need({ service: ['plan'] }), body(newService), async (c) => {
+  .post('/', churchDoc('services', 'Add a service', { 201: json(z.object({ service: serviceFull }), 'Added'), 409: problem(taken) }), need({ service: ['plan'] }), body(newService), async (c) => {
     const tenant = c.get('tenant')
     const made = await data.createService(c.get('deps').db, tenant.orgId, tenant.user.id, c.req.valid('json'))
     if (made === 'taken') return fail(c, 409, taken)
@@ -130,7 +130,7 @@ export const servicesApp = new Hono<AppEnv>({ strict: false })
     async (c) => c.json({ service: await data.nextService(c.get('deps').db, c.get('tenant').orgId, c.req.valid('query').from) }),
   )
   .use('/people', only('GET'))
-  .get('/people', need({ service: ['plan'] }), async (c) => c.json({ people: await data.listPeople(c.get('deps').db, c.get('tenant').orgId) }))
+  .get('/people', churchDoc('services', "The church's people by name (no email), to pick who serves", { 200: json(z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) })) }), need({ service: ['plan'] }), async (c) => c.json({ people: await data.listPeople(c.get('deps').db, c.get('tenant').orgId) }))
   .use(SERVICE, only('GET', 'PATCH', 'DELETE'))
   .get(
     SERVICE,
@@ -146,20 +146,20 @@ export const servicesApp = new Hono<AppEnv>({ strict: false })
       return service ? c.json({ service }) : fail(c, 404, 'not found')
     },
   )
-  .patch(SERVICE, need({ service: ['plan'] }), body(servicePatch), async (c) => {
+  .patch(SERVICE, churchDoc('services', 'Change the date, time, title or notes of a service', { 200: json(z.object({ service: serviceFull })), 404: notFound, 409: problem(taken) }), need({ service: ['plan'] }), body(servicePatch), async (c) => {
     const id = c.req.param('serviceId')
     if (!isId('service', id)) return fail(c, 404, 'not found')
     const done = await data.updateService(c.get('deps').db, c.get('tenant').orgId, id, c.req.valid('json'))
     if (done === 'taken') return fail(c, 409, taken)
     return done ? c.json({ service: done }) : fail(c, 404, 'not found')
   })
-  .delete(SERVICE, need({ service: ['plan'] }), async (c) => {
+  .delete(SERVICE, churchDoc('services', 'Delete a service', { 200: json(okBody), 404: notFound }), need({ service: ['plan'] }), async (c) => {
     const id = c.req.param('serviceId')
     if (!isId('service', id) || !(await data.deleteService(c.get('deps').db, c.get('tenant').orgId, id))) return fail(c, 404, 'not found')
     return c.json({ ok: true as const })
   })
   .use(`${SERVICE}/clone`, only('POST'))
-  .post(`${SERVICE}/clone`, need({ service: ['plan'] }), body(cloneInput), async (c) => {
+  .post(`${SERVICE}/clone`, churchDoc('services', 'A copy of a service with the same title, notes and setlist, on another date', { 201: json(z.object({ service: serviceFull }), 'Copied'), 404: notFound, 409: problem(taken) }), need({ service: ['plan'] }), body(cloneInput), async (c) => {
     const tenant = c.get('tenant')
     const id = c.req.param('serviceId')
     if (!isId('service', id)) return fail(c, 404, 'not found')
@@ -168,7 +168,7 @@ export const servicesApp = new Hono<AppEnv>({ strict: false })
     return made ? c.json({ service: made }, 201) : fail(c, 404, 'not found')
   })
   .use(`${SERVICE}/items`, only('PUT'))
-  .put(`${SERVICE}/items`, need({ service: ['plan'] }), body(setlist), async (c) => {
+  .put(`${SERVICE}/items`, churchDoc('services', 'Replace the whole setlist, in order', { 200: json(z.object({ service: serviceFull })), 404: notFound, 409: problem('A new song has the name of one that exists or is archived') }), need({ service: ['plan'] }), body(setlist), async (c) => {
     const tenant = c.get('tenant')
     const { db } = c.get('deps')
     const id = c.req.param('serviceId')

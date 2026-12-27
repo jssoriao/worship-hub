@@ -14,6 +14,7 @@ import { Hono } from 'hono'
 import * as z from 'zod'
 import { isRole, type Role } from '../shared/permissions.ts'
 import * as data from './data.ts'
+import { churchDoc, json, member, notFound, okBody, problem, role } from './contract.ts'
 import { church, fail, need, sameOrigin, type AppEnv } from './tenant.ts'
 import { body, only } from './validate.ts'
 /** Roles this person may grant, change or remove. */
@@ -42,11 +43,11 @@ const memberChange = z
 export const members = new Hono<AppEnv>({ strict: false })
   .use(church, sameOrigin)
   .use('/', only('GET', 'POST'))
-  .get('/', need({ member: ['create'] }), async (c) => {
+  .get('/', churchDoc('members', "The church's people", { 200: json(z.object({ members: z.array(member), manageable: z.array(role), me: z.string() })) }), need({ member: ['create'] }), async (c) => {
     const tenant = c.get('tenant')
     return c.json({ members: await data.listMembers(c.get('deps').db, tenant.orgId), manageable: manageableRoles(tenant.role), me: tenant.user.id })
   })
-  .post('/', need({ member: ['create'] }), body(newMember), async (c) => {
+  .post('/', churchDoc('members', 'Add a person: they then sign in with an emailed code', { 201: json(member, 'Added'), 403: problem('You cannot give that role'), 409: problem('That person is already in this church') }), need({ member: ['create'] }), body(newMember), async (c) => {
     const tenant = c.get('tenant')
     const { email, name, role = 'member' } = c.req.valid('json')
     if (!isRole(role) || !manageableRoles(tenant.role).includes(role)) return fail(c, 403, 'You cannot give that role')
@@ -55,7 +56,7 @@ export const members = new Hono<AppEnv>({ strict: false })
     return c.json(added, 201)
   })
   .use(MEMBER, only('PATCH', 'DELETE'))
-  .patch(MEMBER, need({ member: ['update'] }), body(memberChange), async (c) => {
+  .patch(MEMBER, churchDoc('members', "Change a person's role and / or name", { 200: json(member), 403: problem('You cannot change this person or give that role'), 404: notFound }), need({ member: ['update'] }), body(memberChange), async (c) => {
     const tenant = c.get('tenant')
     const { db, memo } = c.get('deps')
     const { role, name } = c.req.valid('json')
@@ -75,7 +76,7 @@ export const members = new Hono<AppEnv>({ strict: false })
     if (updated && role !== undefined) updated = await data.setMemberRole(db, tenant.orgId, memberId, role as Role, memo)
     return updated ? c.json(updated) : fail(c, 404, 'not found')
   })
-  .delete(MEMBER, need({ member: ['delete'] }), async (c) => {
+  .delete(MEMBER, churchDoc('members', 'Remove a person: their sessions in this church end', { 200: json(okBody), 403: problem('You cannot remove yourself or this person'), 404: notFound }), need({ member: ['delete'] }), async (c) => {
     const tenant = c.get('tenant')
     const { db, memo } = c.get('deps')
     const memberId = c.req.param('memberId')

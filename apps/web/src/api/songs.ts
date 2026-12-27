@@ -25,10 +25,10 @@
  */
 import { Hono, type Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { describeRoute } from 'hono-openapi'
+import { resolver } from 'hono-openapi'
 import * as z from 'zod'
 import { isId } from '../shared/ids.ts'
-import { churchErrors, json, song as songSchema } from './contract.ts'
+import { analysis, analysisVersion, arrangement, arrangementInfo, bytes, churchDoc, fileDoc, json, notFound, okBody, problem, song as songSchema, songAdmin, stemManifest } from './contract.ts'
 import * as data from './data.ts'
 import { serveFile } from './files.ts'
 import { parseSongPath, songFileKey, songKey } from './keys.ts'
@@ -108,15 +108,22 @@ function timeFromFile(file: string): string | undefined {
   const m = /^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3}Z)\.json$/.exec(file)
   return m ? `${m[1]}:${m[2]}:${m[3]}.${m[4]}` : undefined
 }
+/** GET (and HEAD) of a file of the song: its key comes from the validated ids (keys.ts), the church from the session. */
+const serveSongFile = async (c: Context<AppEnv>) => {
+  const path = parseSongPath(new URL(c.req.url).pathname)
+  const key = path?.kind === 'song' ? songFileKey(c.get('tenant').orgId, path.songId, c.get('song').audioId, path.rest) : null
+  if (!key) return fail(c, 404, 'not found')
+  return await serveFile(c.req.raw, c.env, key, executionCtx(c))
+}
 export const songs = new Hono<AppEnv>({ strict: false })
   .use(church, sameOrigin)
   .use('/index.json', only('GET'))
-  .get('/index.json', describeRoute({ tags: ['songs'], summary: "The church's songs that are not archived", responses: { 200: json(z.array(songSchema)), ...churchErrors } }), need({ song: ['read'] }), async (c) => {
+  .get('/index.json', churchDoc('songs', "The church's songs that are not archived", { 200: json(z.array(songSchema)) }), need({ song: ['read'] }), async (c) => {
     c.header('Cache-Control', 'private, no-cache')
     return c.json(await data.listSongs(c.get('deps').db, c.get('tenant').orgId))
   })
   .use('/admin.json', only('GET'))
-  .get('/admin.json', need({ song: ['archive'] }), async (c) => {
+  .get('/admin.json', churchDoc('songs', 'Every song with what it has, archived ones too', { 200: json(z.array(songAdmin)) }), need({ song: ['archive'] }), async (c) => {
     const { orgId } = c.get('tenant')
     const rows = await data.listSongsAdmin(c.get('deps').db, orgId)
     // what each song has: one cheap look at two files (the stems are the database's has_stems)
@@ -128,7 +135,7 @@ export const songs = new Hono<AppEnv>({ strict: false })
     return c.json(out)
   })
   .use('/new', only('POST'))
-  .post('/new', need({ song: ['create'] }), body(newSong), async (c) => {
+  .post('/new', churchDoc('songs', 'Add a song with no stems yet, so it can have a chart', { 201: json(songSchema, 'Added'), 409: problem('A song with this name exists, or is in the archive') }), need({ song: ['create'] }), body(newSong), async (c) => {
     const { user, orgId } = c.get('tenant')
     const { db } = c.get('deps')
     const title = c.req.valid('json').title
@@ -138,14 +145,14 @@ export const songs = new Hono<AppEnv>({ strict: false })
   })
   // archive and restore are before songOwned, which treats an archived song as not found
   .use('/:songId/archive', only('POST'))
-  .post('/:songId/archive', need({ song: ['archive'] }), async (c) => {
+  .post('/:songId/archive', churchDoc('songs', 'Hide the song everywhere; its files stay', { 200: json(okBody), 404: notFound }), need({ song: ['archive'] }), async (c) => {
     const { user, orgId } = c.get('tenant')
     const songId = c.req.param('songId')
     if (!isId('song', songId) || !(await data.archiveSong(c.get('deps').db, orgId, songId, user.id, c.get('deps').memo))) return fail(c, 404, 'not found')
     return c.json({ ok: true as const })
   })
   .use('/:songId/restore', only('POST'))
-  .post('/:songId/restore', need({ song: ['archive'] }), async (c) => {
+  .post('/:songId/restore', churchDoc('songs', 'Bring an archived song back', { 200: json(okBody), 404: notFound }), need({ song: ['archive'] }), async (c) => {
     const { orgId } = c.get('tenant')
     const songId = c.req.param('songId')
     if (!isId('song', songId) || !(await data.restoreSong(c.get('deps').db, orgId, songId, c.get('deps').memo))) return fail(c, 404, 'not found')
@@ -153,7 +160,7 @@ export const songs = new Hono<AppEnv>({ strict: false })
   })
   .use(`${SONG}/*`, songOwned)
   .use(SONG, only('PATCH'))
-  .patch(SONG, need({ content: ['edit'] }), body(songPatch), async (c) => {
+  .patch(SONG, churchDoc('songs', "Change a song's title, artist, key, tempo or meter", { 200: json(songSchema), 404: notFound, 409: problem('A song with this name exists, or is in the archive') }), need({ content: ['edit'] }), body(songPatch), async (c) => {
     const { db } = c.get('deps')
     const { orgId } = c.get('tenant')
     const patch = c.req.valid('json')
@@ -162,14 +169,14 @@ export const songs = new Hono<AppEnv>({ strict: false })
     if (!song) return fail(c, 404, 'not found')
     return c.json(song)
   })
-  .get(`${SONG}/arrangements`, async (c) => c.json(await data.listArrangements(c.get('deps').db, c.get('tenant').orgId, c.req.param('songId'))))
-  .get(ARRANGEMENT, async (c) => {
+  .get(`${SONG}/arrangements`, churchDoc('arrangements', "A song's arrangements, newest first", { 200: json(z.array(arrangementInfo)), 404: notFound }), async (c) => c.json(await data.listArrangements(c.get('deps').db, c.get('tenant').orgId, c.req.param('songId'))))
+  .get(ARRANGEMENT, churchDoc('arrangements', 'One arrangement', { 200: json(arrangement), 404: notFound }), async (c) => {
     const songId = c.req.param('songId')
     const id = arrangementId(c)
     const row = id ? await data.getArrangement(c.get('deps').db, c.get('tenant').orgId, songId, id) : null
     return row ? c.json(stored(row, songId)) : fail(c, 404, 'not found')
   })
-  .put(ARRANGEMENT, arrangementWrite, maxBody(ARRANGEMENT_MAX_BYTES, 'Arrangement too large'), body(arrangementBody), async (c) => {
+  .put(ARRANGEMENT, churchDoc('arrangements', 'Make an arrangement (any member), or change one (its owner, or someone who manages arrangements)', { 200: json(arrangement), 403: problem('Only its owner or an editor can change this arrangement'), 404: notFound, 413: problem('Arrangement too large') }), arrangementWrite, maxBody(ARRANGEMENT_MAX_BYTES, 'Arrangement too large'), body(arrangementBody), async (c) => {
     const songId = c.req.param('songId')
     const { id: _id, song: _song, owner: _owner, updated: _updated, name, ...rest } = c.req.valid('json')
     const title = (name?.trim() || 'Arrangement').slice(0, 80)
@@ -177,41 +184,59 @@ export const songs = new Hono<AppEnv>({ strict: false })
     const row = await data.saveArrangement(c.get('deps').db, orgId, songId, arrangementId(c)!, user.id, title, rest)
     return row ? c.json(stored(row, songId)) : fail(c, 404, 'not found')
   })
-  .delete(ARRANGEMENT, arrangementWrite, async (c) => {
+  .delete(ARRANGEMENT, churchDoc('arrangements', 'Delete an arrangement (its owner, or someone who manages arrangements)', { 200: json(okBody), 403: problem('Only its owner or an editor can change this arrangement'), 404: notFound }), arrangementWrite, async (c) => {
     await data.deleteArrangement(c.get('deps').db, c.get('tenant').orgId, c.req.param('songId'), arrangementId(c)!)
     return c.json({ ok: true as const })
   })
   .all(`${SONG}/arrangements/*`, (c) => fail(c, 404, 'not found'))
-  .put(`${SONG}/chart.pro`, need({ content: ['edit'] }), maxBody(CHART_MAX_BYTES, 'Chart too large'), async (c) => {
-    const key = songKey(c.get('tenant').orgId, c.req.param('songId'), ['chart.pro'])
-    if (!key) return fail(c, 404, 'not found')
-    await c.env.FILES.put(key, await c.req.text(), { httpMetadata: { contentType: 'text/plain; charset=utf-8' } })
-    return c.body(null, 204)
-  })
-  .put(`${SONG}/analysis.json`, need({ content: ['edit'] }), maxBody(ANALYSIS_MAX_BYTES, 'Too large'), body(analysisBody), async (c) => {
-    const tenant = c.get('tenant')
-    const songId = c.req.param('songId')
-    const key = songKey(tenant.orgId, songId, ['analysis.json'])
-    if (!key) return fail(c, 404, 'not found')
-    const current = await c.env.FILES.get(key)
-    if (!current) return fail(c, 404, 'not found') // only songs that have been analysed
-    const now = new Date().toISOString()
-    const previous = current.customMetadata ?? {}
-    const historyKey = songKey(tenant.orgId, songId, ['analysis', 'history', `${now.replace(/[:.]/g, '-')}.json`])
-    if (!historyKey) return fail(c, 404, 'not found')
-    await c.env.FILES.put(historyKey, await current.text(), {
-      httpMetadata: { contentType: 'application/json' },
-      customMetadata: { savedAt: previous.updatedAt ?? current.uploaded.toISOString(), savedBy: previous.updatedBy ?? 'analysis' },
-    })
-    const editor = (tenant.user.name || tenant.user.email || tenant.user.id).slice(0, 120)
-    await c.env.FILES.put(key, JSON.stringify(c.req.valid('json')), {
-      httpMetadata: { contentType: 'application/json' },
-      customMetadata: { updatedAt: now, updatedBy: editor },
-    })
-    return c.json({ ok: true as const, updatedAt: now })
-  })
+  .put(
+    `${SONG}/chart.pro`,
+    churchDoc('files', "Replace the song's chart (ChordPro text)", { 204: { description: 'Saved' }, 404: notFound, 413: problem('Chart too large') }, { requestBody: { required: true, content: { 'text/plain': { schema: { type: 'string' } } } } }),
+    need({ content: ['edit'] }),
+    maxBody(CHART_MAX_BYTES, 'Chart too large'),
+    async (c) => {
+      const key = songKey(c.get('tenant').orgId, c.req.param('songId'), ['chart.pro'])
+      if (!key) return fail(c, 404, 'not found')
+      await c.env.FILES.put(key, await c.req.text(), { httpMetadata: { contentType: 'text/plain; charset=utf-8' } })
+      return c.body(null, 204)
+    },
+  )
+  .put(
+    `${SONG}/analysis.json`,
+    churchDoc(
+      'files',
+      "Replace the song's analysis; the replaced copy is kept in its history",
+      { 200: json(z.object({ ok: z.literal(true), updatedAt: z.string() })), 404: problem('Not found, or the song has not been analysed'), 413: problem('Too large') },
+      { requestBody: { required: true, content: { 'application/json': { schema: resolver(analysis) } } } },
+    ),
+    need({ content: ['edit'] }),
+    maxBody(ANALYSIS_MAX_BYTES, 'Too large'),
+    body(analysisBody),
+    async (c) => {
+      const tenant = c.get('tenant')
+      const songId = c.req.param('songId')
+      const key = songKey(tenant.orgId, songId, ['analysis.json'])
+      if (!key) return fail(c, 404, 'not found')
+      const current = await c.env.FILES.get(key)
+      if (!current) return fail(c, 404, 'not found') // only songs that have been analysed
+      const now = new Date().toISOString()
+      const previous = current.customMetadata ?? {}
+      const historyKey = songKey(tenant.orgId, songId, ['analysis', 'history', `${now.replace(/[:.]/g, '-')}.json`])
+      if (!historyKey) return fail(c, 404, 'not found')
+      await c.env.FILES.put(historyKey, await current.text(), {
+        httpMetadata: { contentType: 'application/json' },
+        customMetadata: { savedAt: previous.updatedAt ?? current.uploaded.toISOString(), savedBy: previous.updatedBy ?? 'analysis' },
+      })
+      const editor = (tenant.user.name || tenant.user.email || tenant.user.id).slice(0, 120)
+      await c.env.FILES.put(key, JSON.stringify(c.req.valid('json')), {
+        httpMetadata: { contentType: 'application/json' },
+        customMetadata: { updatedAt: now, updatedBy: editor },
+      })
+      return c.json({ ok: true as const, updatedAt: now })
+    },
+  )
   .use(`${SONG}/analysis/history`, only('GET'))
-  .get(`${SONG}/analysis/history`, async (c) => {
+  .get(`${SONG}/analysis/history`, churchDoc('files', "The song's earlier analyses, newest first", { 200: json(z.array(analysisVersion)), 404: notFound }), async (c) => {
     const dir = songKey(c.get('tenant').orgId, c.req.param('songId'), ['analysis', 'history'])
     if (!dir) return fail(c, 404, 'not found')
     const prefix = `${dir}/`
@@ -229,11 +254,14 @@ export const songs = new Hono<AppEnv>({ strict: false })
     out.sort((a, b) => b.file.localeCompare(a.file))
     return c.json(out)
   })
-  // GET (and HEAD, which Hono routes here) of any other file of the song
-  .get(`${SONG}/*`, need({ song: ['read'] }), async (c) => {
-    const path = parseSongPath(new URL(c.req.url).pathname)
-    const key = path?.kind === 'song' ? songFileKey(c.get('tenant').orgId, path.songId, c.get('song').audioId, path.rest) : null
-    if (!key) return fail(c, 404, 'not found')
-    return await serveFile(c.req.raw, c.env, key, executionCtx(c))
-  })
+  // The files a client asks for by name are routes of their own, so the API description lists them; they and the catch-all
+  // below do the same thing. (HEAD goes to the GET handler.)
+  .get(`${SONG}/stems/manifest.json`, fileDoc("The song's stems, download qualities and music facts", json(stemManifest)), need({ song: ['read'] }), serveSongFile)
+  .get(`${SONG}/stems/:file`, fileDoc("A stem's audio in its original quality (`file` as the manifest names it)", bytes('audio/mpeg', 'Audio')), need({ song: ['read'] }), serveSongFile)
+  .get(`${SONG}/stems/:tier/:file`, fileDoc("A stem's audio in a quality (`tier` is one of the manifest's tiers, for example standard or saver)", bytes('audio/mpeg', 'Audio')), need({ song: ['read'] }), serveSongFile)
+  .get(`${SONG}/chart.pro`, fileDoc("The song's chart, ChordPro text", bytes('text/plain', 'ChordPro text')), need({ song: ['read'] }), serveSongFile)
+  .get(`${SONG}/analysis.json`, fileDoc("The song's analysis: chords, sections, lyrics with times", json(analysis)), need({ song: ['read'] }), serveSongFile)
+  .get(`${SONG}/analysis/history/:file`, fileDoc("An earlier analysis (`file` from the history list)", json(analysis)), need({ song: ['read'] }), serveSongFile)
+  // any other file of the song
+  .get(`${SONG}/*`, need({ song: ['read'] }), serveSongFile)
   .all(`${SONG}/*`, methodNotAllowed)
