@@ -212,7 +212,8 @@ describe('a song whose Lyrics view was laid out by hand', () => {
     const laid = applyLyricsText(a, lyricChanges(a, 'simple'), text.replace('thr[C]ee', 'three'))
     if (!laid.ok) throw new Error(laid.errors[0].message)
     expect(chartFromAnalysis(laid.analysis, { level: 'simple' })).toBe(
-      ['{key: F}', '', '{start_of_verse: Verse}', '{cue: 0:00.0}', '[F]', '[Bb]one two [C]three four', '{end_of_verse}', '', '{comment: Break}', '{cue: 0:10.0}', '[Dm]', '[C]', ''].join('\n'),
+      // the Verse is cued where it starts in the Chords view (4 s), though its heading also holds the pickup chord at 0
+      ['{key: F}', '', '{start_of_verse: Verse}', '{cue: 0:04.0}', '[F]', '[Bb]one two [C]three four', '{end_of_verse}', '', '{comment: Break}', '{cue: 0:10.0}', '[Dm]', '[C]', ''].join('\n'),
     )
   })
   it('puts a chord over the letter it sits on and reads back as the same chart', () => {
@@ -221,6 +222,17 @@ describe('a song whose Lyrics view was laid out by hand', () => {
     const chart = chartFromAnalysis(laid.analysis, { level: 'simple' })
     expect(chart).toContain('[Bb]one two thr[C]ee four')
     expect(parseChart(chart).sections.length).toBeGreaterThan(0)
+  })
+  it("cues a section at its own start in the Chords view, even when the rows under its heading are timed elsewhere", () => {
+    const laid = applyLyricsText(a, lyricChanges(a, 'simple'), text.replace('thr[C]ee', 'three'))
+    if (!laid.ok) throw new Error(laid.errors[0].message)
+    // the sung line is timed wrongly (typed lyrics, never tapped): 1 s in, while the Verse starts at 4 and the Break at 10
+    const wrong = { ...laid.analysis, lines: laid.analysis.lines.map((l) => ({ ...l, t: l.t - 3, end: l.end - 3, words: l.words.map((w) => ({ ...w, t: w.t - 3, end: w.end - 3 })) })) }
+    const chart = parseChart(chartFromAnalysis(wrong, { level: 'simple' }))
+    expect(chart.sections.map((s) => [s.label, s.t])).toEqual([
+      ['Verse', 4],
+      ['Break', 10],
+    ])
   })
   it('ignores the chord-count options, and a song with no layout is built as before', () => {
     const laid = applyLyricsText(a, lyricChanges(a, 'simple'), '{comment: Verse}\n[F]\n[A#]one two [C]three four\n{comment: Break}\n[Dm] [C]')
