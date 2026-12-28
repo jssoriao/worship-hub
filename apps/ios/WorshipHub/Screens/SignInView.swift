@@ -1,66 +1,95 @@
 import SwiftUI
 
-/// Email, then the 6-digit code it receives. Invite only: there is no sign-up.
+/// Email, then the 6-digit code it receives, in the middle of the screen. Invite only: there is no sign-up.
 struct SignInView: View {
   @Environment(AppModel.self) private var model
   @State private var email = ""
   @State private var code = ""
   @State private var codeSent = false
   @State private var busy = false
-  @FocusState private var codeFocused: Bool
+  @FocusState private var focused: Field?
 
+  private enum Field { case email, code }
   private static let codeLength = 6
 
   var body: some View {
-    NavigationStack {
-      Form {
+    ScrollView {
+      VStack(spacing: 20) {
+        VStack(spacing: 6) {
+          Text("Worship Hub").font(.largeTitle.bold())
+          Text(codeSent ? "If \(email) is on a team list, a code is on its way. It works once and expires in 10 minutes." : "Sign in with the email address your team list has for you.")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+        }
         if codeSent {
-          Section {
+          field {
             TextField("6-digit code", text: $code)
               .textContentType(.oneTimeCode)
               .keyboardType(.numberPad)
-              .focused($codeFocused)
+              .multilineTextAlignment(.center)
+              .font(.title2.monospacedDigit())
+              .focused($focused, equals: .code)
               .onChange(of: code) { _, typed in code = String(typed.filter(\.isNumber).prefix(Self.codeLength)) }
-          } header: {
-            Text("Code")
-          } footer: {
-            Text("If \(email) is on a team list, a code is on its way. It works once and expires in 10 minutes.")
           }
-          Section {
-            Button("Sign In") { Task { await signIn() } }
-              .disabled(busy || code.count != Self.codeLength)
-            Button("Send a New Code") { Task { await send() } }
-              .disabled(busy)
+          Button { Task { await signIn() } } label: { label("Sign In") }
+            .buttonStyle(.glassProminent)
+            .disabled(busy || code.count != Self.codeLength)
+          HStack {
+            Button("Send a New Code") { Task { await send() } }.disabled(busy)
+            Spacer()
             Button("Use a Different Email") {
               codeSent = false
               code = ""
               model.problem = nil
+              focused = .email
             }
           }
+          .font(.subheadline)
         } else {
-          Section {
+          field {
             TextField("Email", text: $email)
               .textContentType(.emailAddress)
               .keyboardType(.emailAddress)
               .textInputAutocapitalization(.never)
               .autocorrectionDisabled()
               .submitLabel(.send)
+              .focused($focused, equals: .email)
               .onSubmit { Task { await send() } }
-          } footer: {
-            Text("Use the address your team list has for you.")
           }
-          Section {
-            Button("Email Me a Code") { Task { await send() } }
-              .disabled(busy || email.trimmingCharacters(in: .whitespaces).isEmpty)
-          }
+          Button { Task { await send() } } label: { label("Email Me a Code") }
+            .buttonStyle(.glassProminent)
+            .disabled(busy || email.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         if let problem = model.problem {
-          Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+          Label(problem, systemImage: "exclamationmark.triangle")
+            .font(.subheadline)
+            .foregroundStyle(.red)
+            .multilineTextAlignment(.center)
         }
       }
-      .navigationTitle("Worship Hub")
-      .overlay { if busy { ProgressView() } }
+      .frame(maxWidth: 420)
+      .padding(24)
+      .frame(maxWidth: .infinity)
+      // the middle of the screen, and above the keyboard when it shows
+      .containerRelativeFrame(.vertical, alignment: .center)
     }
+    .scrollBounceBehavior(.basedOnSize)
+  }
+
+  private func field<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    content()
+      .padding(.horizontal, 16)
+      .frame(minHeight: 50)
+      .background(.background.secondary, in: .rect(cornerRadius: 14))
+  }
+
+  private func label(_ text: String) -> some View {
+    ZStack {
+      Text(text).opacity(busy ? 0 : 1)
+      if busy { ProgressView() }
+    }
+    .frame(maxWidth: .infinity, minHeight: 34)
   }
 
   private func send() async {
@@ -69,7 +98,7 @@ struct SignInView: View {
     if await model.requestCode(email: email) {
       code = ""
       codeSent = true
-      codeFocused = true
+      focused = .code
     }
   }
 
