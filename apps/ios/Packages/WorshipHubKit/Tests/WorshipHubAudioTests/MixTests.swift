@@ -61,16 +61,3 @@ private let plain = [MixState(), MixState(), MixState(), MixState()]
   }
 }
 
-@Suite struct KeyNames {
-  @Test func movesKeysBySemitones() {
-    #expect(KeyName.shift("E", by: 3) == "G")
-    #expect(KeyName.shift("E", by: -5) == "B")
-    #expect(KeyName.shift("F#m", by: -1) == "Fm")
-    #expect(KeyName.shift("Bb", by: 2) == "C")
-    #expect(KeyName.shift("Eb", by: 1) == "E")
-    #expect(KeyName.shift("F", by: 1) == "Gb")
-    #expect(KeyName.shift("G", by: 1) == "G#")
-    #expect(KeyName.shift("G", by: 0) == "G")
-    #expect(KeyName.shift("", by: 2) == "")
-  }
-}

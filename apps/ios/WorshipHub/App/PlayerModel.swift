@@ -3,6 +3,7 @@ import MediaPlayer
 import Observation
 import WorshipHubAudio
 import WorshipHubKit
+import WorshipHubMusic
 
 /// The open song: its stems on the device, the player, and the lock screen's Now Playing controls.
 @MainActor @Observable
@@ -30,6 +31,7 @@ final class PlayerModel {
   private(set) var clickOn = false
 
   private let player = StemPlayer()
+  private var startKey: Int?
   private let files: StemFiles
   private var loadTask: Task<Void, Never>?
   private var partsTask: Task<Void, Never>?
@@ -48,7 +50,8 @@ final class PlayerModel {
   /// The key it sounds in now, "E" or "G (+3)".
   var keyLabel: String? {
     guard let base = audio?.key ?? song?.key, !base.isEmpty else { return nil }
-    return key == 0 ? base : "\(KeyName.shift(base, by: key)) (\(key > 0 ? "+" : "")\(key))"
+    let moved = Key(base)?.shifted(by: key).name ?? base
+    return key == 0 ? base : "\(moved) (\(key > 0 ? "+" : "")\(key))"
   }
 
   /// The tempo it plays at now, "72 bpm" or "79 bpm (110 %)".
@@ -61,10 +64,15 @@ final class PlayerModel {
 
   // MARK: Opening a song
 
-  func open(_ song: Song) {
-    guard song.id != self.song?.id else { return }
+  /// Opens a song, in `key` (semitones from the recording) when given (a service's key), else the key saved for it.
+  func open(_ song: Song, key: Int? = nil) {
+    guard song.id != self.song?.id else {
+      if let key { setKey(key) }
+      return
+    }
     close()
     self.song = song
+    startKey = key
     phase = .loading(done: 0, of: 0)
     loadTask = Task { await load(song) }
   }
@@ -73,6 +81,7 @@ final class PlayerModel {
   func forgetEverything() async {
     close()
     await files.removeAll()
+    SongPrefs.forget()
   }
 
   func close() {
@@ -121,6 +130,8 @@ final class PlayerModel {
         beats: audio.beats.map { ClickBeat(time: $0.time, downbeat: $0.downbeat) }
       )
       player.setClick(on: clickOn)
+      player.setKey(startKey ?? SongPrefs.key(song.id))
+      player.setTempo(SongPrefs.tempo(song.id))
       duration = player.duration
       sync()
       phase = .ready
@@ -216,8 +227,12 @@ final class PlayerModel {
     sync()
   }
 
-  func stepKey(_ by: Int) {
-    player.setKey(player.key + by)
+  func stepKey(_ by: Int) { setKey(player.key + by) }
+
+  /// The key, semitones from the recording; the chart shows the same.
+  func setKey(_ semitones: Int) {
+    player.setKey(semitones)
+    if let song { SongPrefs.setKey(player.key, for: song.id) }
     sync()
   }
 
@@ -228,6 +243,7 @@ final class PlayerModel {
     let clamped = min(StemPlayer.tempoRange.upperBound, max(StemPlayer.tempoRange.lowerBound, next))
     let snapped = abs(clamped - 1) < 1e-6 || (bpm > 0 && (bpm * clamped).rounded() == bpm.rounded()) ? 1 : clamped
     player.setTempo(snapped)
+    if let song { SongPrefs.setTempo(player.tempo, for: song.id) }
     sync()
     updateNowPlaying()
   }
@@ -235,6 +251,10 @@ final class PlayerModel {
   func resetKeyAndTempo() {
     player.setKey(0)
     player.setTempo(1)
+    if let song {
+      SongPrefs.setKey(0, for: song.id)
+      SongPrefs.setTempo(1, for: song.id)
+    }
     sync()
     updateNowPlaying()
   }

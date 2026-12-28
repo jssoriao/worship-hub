@@ -157,3 +157,49 @@ private let songsJSON = """
     await #expect(throws: APIError.refused("This song has no stems yet.")) { try await api.songAudio("song_a") }
   }
 }
+
+@Suite struct Charts {
+  @Test func readsTheChartTextOrNoneWhenTheSongHasNone() async throws {
+    let (api, server, _) = hub(MemoryTokenStore("t")) { request in
+      request.path!.contains("song_a") ? (200, "{title: Example}\n[G]La", ["content-type": "text/plain; charset=utf-8"]) : (404, #"{"error":"not found"}"#, [:])
+    }
+    #expect(try await api.chart("song_a") == "{title: Example}\n[G]La")
+    #expect(server.requests.first?.path == "/api/songs/song_a/chart.pro")
+    #expect(try await api.chart("song_b") == nil)
+  }
+}
+
+@Suite struct Services {
+  private let full = """
+    {"service":{"id":"svc_a","date":"2031-03-02","time":"09:30","title":"Sunday","notes":null,"items":[
+      {"id":"itm_1","kind":"header","songId":null,"title":"Worship","key":null,"songKey":null,"archived":false,"notes":null,"links":[],"people":[]},
+      {"id":"itm_2","kind":"song","songId":"song_a","title":"Song A","key":"G","songKey":"E","archived":false,"notes":"slow start","links":[{"url":"https://example.com/a","label":"Demo"}],"people":[]},
+      {"id":"itm_3","kind":"assignment","songId":null,"title":"Lead Vocals","key":null,"songKey":null,"archived":false,"notes":null,"links":[],"people":[{"userId":"u","name":"Sam"},{"userId":null,"name":"Guest"}]}]}}
+    """
+
+  @Test func readsAServiceWithItsOrderAndAssignmentsApart() async throws {
+    let json = full
+    let (api, server, _) = hub(MemoryTokenStore("t")) { _ in (200, json, [:]) }
+    let service = try #require(try await api.nextService(from: "2031-01-01"))
+    #expect(server.requests.first?.path == "/api/church/services/next?from=2031-01-01")
+    #expect(service.order.map(\.kind) == [.header, .song])
+    #expect(service.assignments.first?.people == ["Sam", "Guest"])
+    #expect(service.items[1].key == "G" && service.items[1].songKey == "E" && service.items[1].links.first?.label == "Demo")
+  }
+
+  @Test func noServiceAhead() async throws {
+    let (api, _, _) = hub(MemoryTokenStore("t")) { _ in (200, #"{"service":null}"#, [:]) }
+    #expect(try await api.nextService(from: "2031-01-01") == nil)
+  }
+
+  @Test func listsServices() async throws {
+    let (api, _, _) = hub(MemoryTokenStore("t")) { _ in (200, #"{"services":[{"id":"svc_a","date":"2031-03-02","time":null,"title":null,"notes":null,"songs":3}]}"#, [:]) }
+    #expect(try await api.services().first?.songs == 3)
+  }
+
+  @Test func todayIsTheDevicesDate() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Asia/Manila")!
+    #expect(WorshipHub.today(Date(timeIntervalSince1970: 1_800_000_000), calendar: calendar) == "2027-01-15")
+  }
+}

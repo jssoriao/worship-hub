@@ -6,6 +6,8 @@ import WorshipHubKit
 struct PlayerView: View {
   @Environment(AppModel.self) private var app
   let song: Song
+  /// semitones a service plays it from the recording
+  var serviceShift: Int?
 
   private var player: PlayerModel { app.player }
 
@@ -39,7 +41,7 @@ struct PlayerView: View {
     }
     .navigationTitle(song.title)
     .navigationBarTitleDisplayMode(.inline)
-    .task(id: song.id) { player.open(song) }
+    .task(id: song.id) { player.open(song, key: SongPrefs.key(song.id) != 0 ? nil : serviceShift) }
   }
 
   private var loading: some View {

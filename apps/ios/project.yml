@@ -28,6 +28,8 @@ targets:
         product: WorshipHubKit
       - package: WorshipHubKit
         product: WorshipHubAudio
+      - package: WorshipHubKit
+        product: WorshipHubMusic
     info:
       path: WorshipHub/Info.plist
       properties:

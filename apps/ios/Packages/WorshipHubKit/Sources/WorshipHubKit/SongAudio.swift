@@ -1,4 +1,5 @@
 import Foundation
+import OpenAPIRuntime
 import WorshipHubAPI
 
 /// One stem of a song, as its manifest lists it, in the order a band reads a mix.
@@ -146,5 +147,23 @@ public actor StemFiles {
   /// Everything of every song, gone (sign-out).
   public func removeAll() {
     try? FileManager.default.removeItem(at: root)
+  }
+}
+
+extension WorshipHub {
+  /// The song's chart (ChordPro text), or nil when it has none.
+  public func chart(_ songId: String) async throws -> String? {
+    switch try await client.getChart(path: .init(songId: songId)) {
+    case .ok(let r):
+      guard case .plainText(let body) = r.body else { return nil }
+      let text = try await String(collecting: body, upTo: 1_000_000)
+      return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+    case .notFound: return nil
+    case .unauthorized: throw signedOut()
+    case .conflict: throw APIError.noActiveChurch
+    case .forbidden(let r): throw APIError.refused(try r.body.json.error)
+    case .partialContent, .notModified, .rangeNotSatisfiable: throw APIError.unexpected(status: 206)
+    case .undocumented(let status, _): throw APIError.unexpected(status: status)
+    }
   }
 }

@@ -82,21 +82,39 @@ struct SongRow: View {
   }
 }
 
-/// A song's facts, and Practice when it has stems.
+/// A song: its chart, with Practice (the stems) and the song's facts a tap away.
 struct SongDetailView: View {
   let song: Song
+  /// semitones a service plays it from the recording
+  var serviceShift: Int?
+  @State private var showingFacts = false
 
   var body: some View {
-    List {
-      if let artist = song.artist { LabeledContent("Artist", value: artist) }
-      if let key = song.key { LabeledContent("Key", value: key) }
-      if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
-      if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
-      LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
-      if song.hasStems {
-        NavigationLink("Practice") { PlayerView(song: song) }
+    ChartView(song: song, serviceShift: serviceShift)
+      .navigationTitle(song.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          if song.hasStems {
+            NavigationLink { PlayerView(song: song, serviceShift: serviceShift) } label: { Label("Practice", systemImage: "slider.vertical.3") }
+          }
+          Button { showingFacts = true } label: { Label("About", systemImage: "info.circle") }
+        }
       }
-    }
-    .navigationTitle(song.title)
+      .sheet(isPresented: $showingFacts) {
+        NavigationStack {
+          List {
+            if let artist = song.artist { LabeledContent("Artist", value: artist) }
+            if let key = song.key { LabeledContent("Key", value: key) }
+            if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
+            if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
+            LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
+          }
+          .navigationTitle(song.title)
+          .navigationBarTitleDisplayMode(.inline)
+          .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingFacts = false } } }
+        }
+        .presentationDetents([.medium])
+      }
   }
 }
