@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchAnalysis } from './analysis'
+import { fetchAnalysis } from './analysis-fetch'
 import { songFile } from './api'
 import { parseChart, type Chart } from './chart'
 import { chartFromAnalysis } from './chart-from-analysis'
