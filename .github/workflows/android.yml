@@ -1,0 +1,42 @@
+name: Android
+# The Android app (apps/android): its API client is generated from contracts/openapi.json and its chord, chart and sheet rules
+# are checked against contracts/golden/chords.json, so an API or rule change the Kotlin side cannot follow fails here.
+on:
+  pull_request:
+    paths:
+      - apps/android/**
+      - contracts/**
+      # the web API the app talks to
+      - apps/web/src/api/**
+      - apps/web/src/shared/**
+      - apps/web/src/db/**
+      - .github/workflows/android.yml
+      # docs alone need no build
+      - '!**/*.md'
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  app:
+    name: Build and unit tests
+    # GitHub's Ubuntu image has the Android SDK; Gradle fetches the platform and build tools it is missing
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Unit tests (golden rules, API calls against a fake server, app)
+        run: ./gradlew --no-daemon test
+      - name: Build the debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the window before Compose draws; Compose's MaterialTheme does the rest -->
+    <style name="Theme.WorshipHub" parent="android:Theme.Material.NoActionBar" />
+</resources>

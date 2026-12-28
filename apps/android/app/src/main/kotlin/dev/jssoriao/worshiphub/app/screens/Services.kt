@@ -1,0 +1,194 @@
+package dev.jssoriao.worshiphub.app.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.jssoriao.worshiphub.app.AppModel
+import dev.jssoriao.worshiphub.app.ServiceText
+import dev.jssoriao.worshiphub.kit.Service
+import dev.jssoriao.worshiphub.kit.ServiceItem
+import dev.jssoriao.worshiphub.kit.ServiceSummary
+import dev.jssoriao.worshiphub.kit.Song
+import dev.jssoriao.worshiphub.kit.WorshipHub
+import dev.jssoriao.worshiphub.kit.shownMessage
+import dev.jssoriao.worshiphub.music.Chords
+import kotlinx.coroutines.launch
+
+/** The church's services: what is coming, then what has been. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
+    var services by remember { mutableStateOf<List<ServiceSummary>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    suspend fun load() {
+        loading = true
+        try {
+            services = model.api.services()
+            problem = null
+        } catch (e: Exception) {
+            problem = e.shownMessage
+        }
+        loading = false
+    }
+    LaunchedEffect(model.account?.activeChurchId) { load() }
+    val today = WorshipHub.today()
+    val upcoming = services.filter { it.date >= today }.sortedWith(compareBy({ it.date }, { it.time ?: "" }))
+    val past = services.filter { it.date < today }
+
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = { TopAppBar(title = { Text("Services") }) }) { padding ->
+        PullToRefreshBox(
+            isRefreshing = loading && services.isNotEmpty(),
+            onRefresh = { scope.launch { load() } },
+            modifier = Modifier.padding(padding).fillMaxSize(),
+        ) {
+            LazyColumn(Modifier.fillMaxSize()) {
+                group("Coming Up", upcoming, open)
+                group("Earlier", past, open)
+            }
+            if (services.isEmpty()) {
+                when {
+                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    problem != null -> CantLoad("Services", problem!!) { scope.launch { load() } }
+                    else -> Empty("No Services Yet", icon = Icons.Outlined.CalendarMonth)
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.group(title: String, services: List<ServiceSummary>, open: (String) -> Unit) {
+    if (services.isEmpty()) return
+    item(key = "h-$title") { SectionTitle(title) }
+    items(services, key = { it.id }) { s ->
+        ListItem(
+            onClick = { open(s.id) },
+            supportingContent = { Text("${ServiceText.whenText(s.date, s.time)} · ${ServiceText.songs(s.songs)}") },
+        ) { Text(ServiceText.name(s.title, s.date)) }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** One service: its order (songs in the key it plays them), and who serves. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong: (Song, Int?) -> Unit) {
+    var service by remember { mutableStateOf<Service?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    suspend fun load() {
+        loading = true
+        try {
+            service = model.api.service(serviceId)
+            problem = if (service == null) "This service was deleted." else null
+        } catch (e: Exception) {
+            problem = e.shownMessage
+        }
+        loading = false
+    }
+    LaunchedEffect(serviceId) { load() }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            TopAppBar(
+                title = { Text(service?.let { ServiceText.name(it.title, it.date) } ?: "Service", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            )
+        },
+    ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = loading && service != null,
+            onRefresh = { scope.launch { load() } },
+            modifier = Modifier.padding(padding).fillMaxSize(),
+        ) {
+            val s = service
+            if (s == null) {
+                if (problem != null) CantLoad("the Service", problem!!) { scope.launch { load() } }
+                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                return@PullToRefreshBox
+            }
+            LazyColumn(Modifier.fillMaxSize()) {
+                item { ListItem(supportingContent = s.notes?.takeIf { it.isNotEmpty() }?.let { { Text(it) } }) { Text(ServiceText.whenText(s.date, s.time)) } }
+                item { SectionTitle("Order") }
+                items(s.order, key = { it.id }) { item -> OrderLine(model, item, openSong) }
+                if (s.assignments.isNotEmpty()) {
+                    item { SectionTitle("Who Serves") }
+                    items(s.assignments, key = { it.id }) { item ->
+                        ListItem(
+                            trailingContent = { Text(if (item.people.isEmpty()) "Nobody yet" else item.people.joinToString(", "), style = MaterialTheme.typography.bodyMedium) },
+                        ) { Text(item.title) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderLine(model: AppModel, item: ServiceItem, openSong: (Song, Int?) -> Unit) {
+    val notes: (@Composable () -> Unit)? = item.notes?.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
+    when (item.kind) {
+        ServiceItem.Kind.Header -> Text(
+            item.title.uppercase(),
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ServiceItem.Kind.Song -> {
+            val song = model.songs.firstOrNull { it.id == item.songId }.takeIf { !item.archived }
+            val key = item.key ?: item.songKey
+            val trailing: (@Composable () -> Unit)? = key?.let { { Text(it, fontFamily = FontFamily.Monospace) } }
+            if (song != null) {
+                ListItem(onClick = { openSong(song, Chords.serviceShift(item.songKey, item.key)) }, supportingContent = notes, trailingContent = trailing) {
+                    Text(item.title)
+                }
+            } else {
+                ListItem(supportingContent = notes, trailingContent = trailing) { Text(item.title, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+        ServiceItem.Kind.Item, ServiceItem.Kind.Assignment -> ListItem(supportingContent = notes) { Text(item.title) }
+    }
+}

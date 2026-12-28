@@ -20,7 +20,9 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   `contracts/golden/chords.json` (`pnpm golden` in `apps/web` writes it from the web's code). Each app's tests read that
   file and must answer the same for every case. Port the web's rules (`apps/web/src/web/lib/chords.ts`, `chart.ts`,
   `chart-view.ts`, `analysis.ts`, `lyric-rows.ts`, `lyric-layout.ts`, `mix.ts`); the iOS ports are in
-  `apps/ios/Packages/WorshipHubKit/Sources` (`WorshipHubMusic`, `WorshipHubAudio/Mix.swift`).
+  `apps/ios/Packages/WorshipHubKit/Sources` (`WorshipHubMusic`, `WorshipHubAudio/Mix.swift`), the Android ones in
+  `apps/android/music`.
+- Supported systems: iOS and iPadOS 26 and up; Android 10 (API 29) and up.
 - The release build talks to `https://worshiphub.jssoriao.dev`. A debug build can be pointed at the local Worker and
   start signed in (see "Testing").
 
@@ -29,7 +31,8 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - Invite only, no passwords. The person types their email, the app asks for a code with
   `POST /api/auth/app/request-code` (no captcha: the Worker limits it per address and per IP), then signs in with
   `POST /api/auth/sign-in/email-otp`. The answer's `set-auth-token` header is the session token: keep it in the
-  platform's secure store (Keychain, Android Keystore-backed storage) and send `Authorization: Bearer <token>`.
+  platform's secure store (Keychain; on Android encrypted with a key in the Android Keystore, in app storage that is not
+  backed up) and send `Authorization: Bearer <token>`.
 - After sign-in: the person's churches (`GET /api/auth/organization/list`); if the session has no active church, a church
   picker. Switching church (`POST /api/auth/organization/set-active`) answers with a renewed token in `set-auth-token`:
   keep it. A church switch closes the open song.
@@ -68,6 +71,12 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 
 - All stems start on the same sample and stay in step after seeks, key and tempo changes, and when a part arrives late
   (iOS measured 0.0 ms apart on a device). Start every player prepared, then all at one host time a little ahead.
+- One clock for all stems: every stem is decoded and mixed into one output (iOS: player nodes on one engine; Android: one
+  mixer and one AudioTrack), never one independent player per stem, since separate players drift apart over minutes.
+  Mute and solo only change a stem's volume: never pause, stop or seek one stem on its own. A stem is positioned on its
+  own only when its file arrives late, at the song's position.
+- Seeking is exact in VBR MP3s (the stems' standard and saver qualities): decode from the exact frame through a frame
+  index (as the web's `Mp3Indexer`), not the system's estimated MP3 seek, which lands a different amount off per stem.
 - Mix rules are the web's `mix.ts`: any solo silences the stems that are not soloed, mute always wins, and a group's
   combined stem plays until the mix needs one of its parts (then the parts play instead; never both).
 - Key: ±6 semitones (pitch shift, same tempo). Tempo: 0.7 to 1.3 with the pitch kept; a step is one BPM when the song's
@@ -156,8 +165,8 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - Against the local Worker: `pnpm dev:api --var DEV_LOGIN:on` in `apps/web` (after `pnpm build` once), then
   `POST /api/auth/dev/sign-in {churchId, role}` gives a token in `set-auth-token` (church ids: `GET /api/dev/people`).
   Debug builds read the API address and a starting token (iOS: `WORSHIPHUB_API_URL`, `WORSHIPHUB_TOKEN` and a few more in
-  `apps/ios/README.md`); Android should offer the same through its debug build. From an Android emulator the Mac's
-  `127.0.0.1` is `10.0.2.2`.
+  `apps/ios/README.md`; Android: the `apiUrl`, `token` and `tab` extras of `adb shell am start`, see `apps/android/README.md`).
+  From an Android emulator the Mac's `127.0.0.1` is `10.0.2.2`.
 - Then a real device. Offline: airplane mode, close the app, open it again.
 - CI: each app's workflow runs only when that app or what it builds on changed: its own folder, `contracts/`, and the
   web API (`apps/web/src/api`, `src/shared`, `src/db`), never for docs alone (`.github/workflows/ios.yml`; Android's
