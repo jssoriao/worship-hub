@@ -47,15 +47,27 @@ export function settingsProblems(settings: Settings): string[] {
  * plan's maximum the provider's worst-case cost times the plan's credits is within the allowed share of its net revenue
  * times the credits charged. (Cross-multiplied, so no division and no rounding.)
  */
-export function validatePricing(args: {
+export async function validatePricing(args: {
   plans: readonly Plan[]
   list: PriceList
   routes: Routes
-  providers: Readonly<Record<string, Pick<Provider, 'worstCaseMills' | 'pieces'>>>
+  providers: Readonly<Record<string, Pick<Provider, 'capabilities' | 'worstCaseCurve'>>>
   settings: Settings
-}): Violation[] {
+}): Promise<Violation[]> {
   const { plans, list, routes, providers, settings } = args
   const out: Violation[] = []
+  // each provider is asked once per piece and length, however many plans there are
+  const abilities = new Map<string, Promise<Set<PieceId>>>()
+  const capabilitiesOf = (id: string, provider: Pick<Provider, 'capabilities'>) => {
+    if (!abilities.has(id)) abilities.set(id, provider.capabilities().then((c) => new Set(c.pieces)))
+    return abilities.get(id)!
+  }
+  const curves = new Map<string, Promise<number[]>>()
+  const curveOf = (id: string, provider: Pick<Provider, 'worstCaseCurve'>, piece: PieceId, max: number) => {
+    const k = `${id}|${piece}|${max}`
+    if (!curves.has(k)) curves.set(k, provider.worstCaseCurve(piece, max))
+    return curves.get(k)!
+  }
   for (const problem of settingsProblems(settings)) out.push({ plan: '*', piece: '*', provider: '*', seconds: 0, reason: problem })
   if (out.length > 0) return out
   for (const plan of plans) {
@@ -76,7 +88,8 @@ export function validatePricing(args: {
           out.push({ plan: plan.id, piece, provider: id, seconds: 0, reason: 'routed to an unknown provider' })
           continue
         }
-        if (!provider.pieces.has(piece)) {
+        const can = await capabilitiesOf(id, provider)
+        if (!can.has(piece)) {
           out.push({ plan: plan.id, piece, provider: id, seconds: 0, reason: 'provider cannot produce this piece' })
           continue
         }
@@ -84,9 +97,10 @@ export function validatePricing(args: {
           out.push({ plan: plan.id, piece, provider: id, seconds: 0, reason: 'piece is routed but has no price' })
           continue
         }
+        const curve = await curveOf(id, provider, piece, plan.maxSecondsPerRequest)
         for (let seconds = 1; seconds <= plan.maxSecondsPerRequest; seconds++) {
           const credits = creditsFor(list, piece, seconds)!
-          const cost = provider.worstCaseMills(piece, seconds)
+          const cost = curve[seconds - 1]
           // cost / credits <= share * net / grant   <=>   cost * grant * BPS <= shareBps * net * credits
           if (cost * plan.grantCredits * BPS > settings.maxCostShareBps * net * credits) {
             out.push({ plan: plan.id, piece, provider: id, seconds, reason: `costs up to ${cost} mills for ${credits} credits, more than ${settings.maxCostShareBps} bps of what a credit nets` })

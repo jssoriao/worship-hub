@@ -116,26 +116,15 @@ never fall below its provider cost times the margin the price list guarantees.
 
 ## Providers
 
-```ts
-interface Provider {
-  id: string
-  /** what it can produce, with the options each piece accepts */
-  pieces: ReadonlySet<PieceId>
-  /** how it bills: per use, or a fixed monthly fee */
-  billing: { kind: 'metered' } | { kind: 'bundle'; monthlyMills: number }
-  /** upper bound of what this request can cost, in mills (never an average) */
-  worstCaseMills(piece: PieceId, seconds: number): number
-  submit(args: { jobId: string; piece: PieceId; input: InputRef; seconds: number; maxMills: number }): Promise<{ providerJobId: string }>
-  status(providerJobId: string): Promise<ProviderStatus>   // running | succeeded (files, actualMills) | failed (reason)
-  /** the prepaid balance in mills, when the provider has one */
-  balanceMills?(): Promise<number>
-}
-```
+A provider is anything that can produce pieces and bill for them. The module sees it only through the `Provider`
+interface (`packages/credits/src/provider.ts`): `capabilities()`, `worstCaseMills`, `worstCaseCurve`, `submit`,
+`status` and, for providers with a prepaid balance, `balanceMills`. Every call is async because a provider can be
+in another Worker. The calls, their guarantees and the shared-bucket layout are in `docs/providers.md`.
 
-Adapters live in `packages/credits/src/providers/`, one file each, with a fake provider for tests. A provider's rate
-card is code in its adapter (it is what that provider charges, not our price). Which provider serves a piece is a
-setting (`routes: piece -> ordered list of provider ids`); the first enabled provider that can serve the request is
-used, and a provider that is paused or out of balance is skipped.
+A provider's rate card belongs to the provider's own code, not to this module and not to the public app: it is what
+that provider charges, not our price. Which provider serves a piece is a setting (`routes: piece -> ordered list of
+provider ids`); the first enabled provider that can serve the request is used, and a provider that is paused or out of
+balance is skipped. The module ships a fake provider for tests.
 
 ## Limits
 

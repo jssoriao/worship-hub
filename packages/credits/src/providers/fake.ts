@@ -1,6 +1,6 @@
 /** A provider for tests: a rate card (mills per started second, with a minimum), jobs that finish when told to. */
 import type { PieceId } from '../types.ts'
-import type { Billing, Provider, ProviderStatus, SubmitArgs } from '../provider.ts'
+import type { Billing, Capabilities, Provider, ProviderStatus, SubmitArgs } from '../provider.ts'
 import { startedSeconds } from '../units.ts'
 
 export interface FakeRate {
@@ -10,7 +10,6 @@ export interface FakeRate {
 
 export class FakeProvider implements Provider {
   readonly id: string
-  readonly pieces: ReadonlySet<PieceId>
   readonly billing: Billing
   /** every distinct submit, in order (a repeated jobId is not added again) */
   readonly submitted: SubmitArgs[] = []
@@ -21,21 +20,33 @@ export class FakeProvider implements Provider {
   constructor(args: { id: string; rates: Readonly<Record<PieceId, FakeRate>>; billing?: Billing; balanceMills?: number | null }) {
     this.id = args.id
     this.rates = args.rates
-    this.pieces = new Set(Object.keys(args.rates))
     this.billing = args.billing ?? { kind: 'metered' }
     this.balance = args.balanceMills ?? null
   }
 
-  worstCaseMills(piece: PieceId, seconds: number): number {
+  async capabilities(): Promise<Capabilities> {
+    return { pieces: Object.keys(this.rates), billing: this.billing }
+  }
+
+  /** the same arithmetic, without the promise (for tests that compute expected values) */
+  costOf(piece: PieceId, seconds: number): number {
     const rate = this.rates[piece]
     if (!rate) throw new Error(`${this.id} cannot produce ${piece}`)
     return Math.max(rate.minimumMills, rate.millsPerSecond * startedSeconds(seconds))
   }
 
+  async worstCaseMills(piece: PieceId, seconds: number): Promise<number> {
+    return this.costOf(piece, seconds)
+  }
+
+  async worstCaseCurve(piece: PieceId, maxSeconds: number): Promise<number[]> {
+    return Array.from({ length: maxSeconds }, (_, i) => this.costOf(piece, i + 1))
+  }
+
   async submit(args: SubmitArgs): Promise<{ providerJobId: string }> {
     const known = this.jobs.get(args.jobId)
     if (known) return { providerJobId: known.providerJobId }
-    if (this.worstCaseMills(args.piece, args.seconds) > args.maxMills) throw new Error('cost cap is below what this request can cost')
+    if (this.costOf(args.piece, args.seconds) > args.maxMills) throw new Error('cost cap is below what this request can cost')
     const providerJobId = `fake_${this.jobs.size + 1}`
     this.jobs.set(args.jobId, { providerJobId, status: { state: 'running' } })
     this.submitted.push(args)
@@ -53,7 +64,7 @@ export class FakeProvider implements Provider {
   }
 
   /** Test helpers: finish or fail a job, change the balance. */
-  succeed(jobId: string, actualMills: number, files: { name: string; url: string }[] = []): void {
+  succeed(jobId: string, actualMills: number, files: { name: string; key: string }[] = []): void {
     this.mustFind(jobId).status = { state: 'succeeded', files, actualMills }
     if (this.balance !== null) this.balance -= actualMills
   }
