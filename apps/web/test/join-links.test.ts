@@ -5,7 +5,7 @@ import { hasJoinRequest, Memo } from '../src/api/data.ts'
 import { linkRoles } from '../src/api/links.ts'
 import type { Db } from '../src/db/client.ts'
 import { testApp } from './app.ts'
-import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
+import { as, freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
 
 const A = 'org_aaaaaaaaaaaaaaaaaaaaaaaa'
 const B = 'org_bbbbbbbbbbbbbbbbbbbbbbbb'
@@ -14,7 +14,6 @@ let db: Db
 let pg: Awaited<ReturnType<typeof freshDb>>['pg']
 let cache: Memo
 
-const as = (user: string, church = A) => `user=${user}; church=${church}`
 const app = testApp(() => ({ db, memo: cache }))
 const json = (body: unknown) => ({ body: JSON.stringify(body) })
 const links = (who: string | null, method: string, path = '', body?: unknown) => app.call(`/api/church/links${path}`, who, { method, ...(body === undefined ? {} : json(body)) })

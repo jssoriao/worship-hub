@@ -2,14 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Memo } from '../src/api/data.ts'
 import type { Db } from '../src/db/client.ts'
 import { testApp } from './app.ts'
-import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
+import { as, freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
 const A = 'org_aaaaaaaaaaaaaaaaaaaaaaaa'
 const B = 'org_bbbbbbbbbbbbbbbbbbbbbbbb'
 const SONG_A = 'song_aaaaaaaaaaaaaaaaaaaaaaaa'
 const SONG_B = 'song_bbbbbbbbbbbbbbbbbbbbbbbb'
 let db: Db
 let pg: Awaited<ReturnType<typeof freshDb>>['pg']
-const as = (user: string, church = A) => `user=${user}; church=${church}`
 const app = testApp(() => ({ db, memo: new Memo() }))
 const call = (who: string | null, method: string, path = '', body?: unknown) =>
   app.call(`/api/church/services${path}`, who, { method, body: body === undefined ? undefined : JSON.stringify(body) })

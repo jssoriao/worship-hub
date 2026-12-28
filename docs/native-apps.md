@@ -157,6 +157,10 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   `apps/ios/README.md`); Android should offer the same through its debug build. From an Android emulator the Mac's
   `127.0.0.1` is `10.0.2.2`.
 - Then a real device. Offline: airplane mode, close the app, open it again.
+- CI: each app's workflow runs only when that app or what it builds on changed: its own folder, `contracts/`, and the
+  web API (`apps/web/src/api`, `src/shared`, `src/db`), never for docs alone (`.github/workflows/ios.yml`; Android's
+  `android.yml` does the same with `apps/android/**`). The web checks ("Lint, build and test", required to merge) always
+  report, but only build and test when `apps/web/`, `contracts/` or `ci.yml` changed.
 
 ## Distribution (for now)
 

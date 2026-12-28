@@ -4,7 +4,7 @@ import { Memo } from '../src/api/data.ts'
 import type { Db } from '../src/db/client.ts'
 import { testApp } from './app.ts'
 import { FakeR2 } from './fake-r2.ts'
-import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
+import { as, freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
 const A = 'org_aaaaaaaaaaaaaaaaaaaaaaaa'
 const SONG = 'song_aaaaaaaaaaaaaaaaaaaaaaaa'
 let db: Db
@@ -12,7 +12,6 @@ let pg: Awaited<ReturnType<typeof freshDb>>['pg']
 let r2: FakeR2
 let memo: Memo
 const { call } = testApp(() => ({ db, memo, files: r2 }))
-const as = (role: string) => `user=${role}; church=${A}`
 beforeEach(async () => {
   ;({ pg, db } = await freshDb())
   r2 = new FakeR2()

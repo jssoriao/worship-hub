@@ -1,17 +1,32 @@
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
-import { migrate } from 'drizzle-orm/pglite/migrator'
+import { readFile } from 'node:fs/promises'
+import { inject } from 'vitest'
 import { schema, type Db } from '../src/db/client.ts'
 
-export const MIGRATIONS = 'src/db/migrations'
+export { MIGRATIONS } from './migrations-folder.ts'
 
-/** A fresh in-memory Postgres with the app's migrations applied, as Drizzle and as raw PGlite. */
+/**
+ * The migrated database's files, made once for the whole run (test/global-setup.ts): starting Postgres and migrating it
+ * takes about half a second, starting it from this copy a tenth of that.
+ */
+let migrated: Promise<Blob> | undefined
+function migratedCopy(): Promise<Blob> {
+  migrated ??= readFile(inject('migratedDb')).then((bytes) => new Blob([bytes]))
+  return migrated
+}
+
+/** A fresh in-memory Postgres with the app's migrations applied, as Drizzle and as raw PGlite (each call its own). */
 export async function freshDb(): Promise<{ pg: PGlite; db: Db }> {
-  const pg = new PGlite()
+  const pg = new PGlite({ loadDataDir: await migratedCopy() })
   const db = drizzle({ client: pg, schema })
-  await migrate(db, { migrationsFolder: MIGRATIONS })
   return { pg, db: db as unknown as Db }
 }
+
+/** The test sign-in the test app reads (see testApp): `user` signed in with `church` active. */
+/** The first church most tests use. */
+export const CHURCH_A = 'org_aaaaaaaaaaaaaaaaaaaaaaaa'
+export const as = (user: string, church = CHURCH_A) => `user=${user}; church=${church}`
 
 export async function seedChurch(pg: PGlite, id: string, slug = id) {
   await pg.query('insert into organizations (id, name, slug) values ($1, $2, $3)', [id, slug.toUpperCase(), slug])

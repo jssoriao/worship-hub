@@ -3,7 +3,7 @@ import type { Db } from '../src/db/client.ts'
 import { Memo } from '../src/api/data.ts'
 import { manageableRoles } from '../src/api/members.ts'
 import { testApp } from './app.ts'
-import { freshDb, seedChurch, seedMember, seedSession, seedUser } from './helpers.ts'
+import { as, freshDb, seedChurch, seedMember, seedSession, seedUser } from './helpers.ts'
 
 const A = 'org_aaaaaaaaaaaaaaaaaaaaaaaa'
 const B = 'org_bbbbbbbbbbbbbbbbbbbbbbbb'
@@ -12,7 +12,6 @@ let db: Db
 let pg: Awaited<ReturnType<typeof freshDb>>['pg']
 let cache: Memo
 
-const as = (user: string, church = A) => `user=${user}; church=${church}`
 const app = testApp(() => ({ db, memo: cache }))
 const call = (who: string | null, method: string, path = '', body?: unknown, headers: Record<string, string> = {}) =>
   app.call(`/api/church/members${path}`, who, { method, body: body === undefined ? undefined : JSON.stringify(body), headers })
