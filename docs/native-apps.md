@@ -74,6 +74,9 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   tempo is known, else 5 %. Both are remembered per song on the device; the key is shared with the song's chart, so the
   chart and the player always agree.
 - Click: on the song's beats (from the manifest), off by default.
+- The end of the song is where the longest stem ends (not where the first one does): playback stops, the position goes
+  back to 0:00 and the button shows Play, as on the web. The playhead tick checks for it as well, so a missed end signal
+  cannot leave the player "playing" at the end.
 - Lock screen and headset controls (play, pause, skip ±5 s, seek). Pause on a call or when headphones are unplugged.
 - Only the parts that follow the playhead redraw while playing (the position slider and times, the sung line of a
   chart); a screen that rebuilds its content on every playhead tick stutters.

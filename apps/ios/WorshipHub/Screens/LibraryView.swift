@@ -7,6 +7,8 @@ struct LibraryView: View {
   @State private var search = ""
   @State private var choosingChurch = false
   @State private var showingStorage = false
+  /// the pages open over the list (a song's page)
+  @State private var path: [Song] = []
 
   private var shown: [Song] {
     let words = search.trimmingCharacters(in: .whitespaces)
@@ -15,7 +17,7 @@ struct LibraryView: View {
   }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       List(shown) { song in
         NavigationLink(value: song) { SongRow(song: song, playing: model.player.song?.id == song.id) }
       }
@@ -26,6 +28,11 @@ struct LibraryView: View {
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { accountMenu } }
       .navigationDestination(isPresented: $showingStorage) { StorageView() }
+      .onChange(of: model.songPageRequest, initial: true) { _, song in
+        guard let song else { return }
+        path = [song]
+        model.songPageRequest = nil
+      }
     }
     .sheet(isPresented: $choosingChurch) {
       NavigationStack { ChurchPickerView(inSheet: true) }

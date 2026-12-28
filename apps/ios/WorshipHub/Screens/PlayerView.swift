@@ -2,22 +2,12 @@ import SwiftUI
 import WorshipHubAudio
 import WorshipHubKit
 
-/// The full player, over every screen: the open song's transport, and its stems or its chart, with key, tempo and click
-/// within reach of the thumb. The docked bar (NowPlayingBar) opens it.
+/// The full player, over every screen: the open song's transport and its stems, with key, tempo and click within reach of
+/// the thumb. The docked bar (NowPlayingBar) opens it. The chart is on the song's page: the Chart button goes there.
 struct PlayerView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
-  #if DEBUG
-    // testing in the simulator: WORSHIPHUB_PAGE=chart opens on the chart
-    @State private var page = ProcessInfo.processInfo.environment["WORSHIPHUB_PAGE"] == "chart" ? Page.chart : Page.stems
-  #else
-    @State private var page = Page.stems
-  #endif
-  /// where the position slider is while a finger moves it: the song seeks once, when it is let go
-  @State private var dragging: Double?
   @State private var note: String?
-
-  private enum Page: String, CaseIterable { case stems = "Stems", chart = "Chart" }
   private var player: PlayerModel { app.player }
 
   var body: some View {
@@ -52,23 +42,13 @@ struct PlayerView: View {
             }
           case .ready:
             VStack(spacing: 0) {
-              transport.padding(.horizontal).padding(.top, 8)
-              Picker("View", selection: $page) {
-                ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-              }
-              .pickerStyle(.segmented)
-              .padding()
-              switch page {
-              case .stems:
-                List {
-                  ForEach(Array(player.stems.enumerated()), id: \.element.id) { i, stem in
-                    StemControl(index: i, stem: stem)
-                  }
+              transport.padding(.horizontal).padding(.top, 8).padding(.bottom, 12)
+              List {
+                ForEach(Array(player.stems.enumerated()), id: \.element.id) { i, stem in
+                  StemControl(index: i, stem: stem)
                 }
-                .listStyle(.plain)
-              case .chart:
-                ChartView(song: song, showsKeyBar: false)
               }
+              .listStyle(.plain)
             }
             .safeAreaInset(edge: .bottom) { settings }
           }
@@ -83,6 +63,12 @@ struct PlayerView: View {
         }
         ToolbarItem(placement: .cancellationAction) {
           Button { dismiss() } label: { Label("Close", systemImage: "chevron.down") }
+        }
+        if let song = player.song {
+          ToolbarItem(placement: .primaryAction) {
+            // the chart is on the song's page: close the player and go there
+            Button { app.openSongPage(song) } label: { Label("Chart", systemImage: "music.note.list") }
+          }
         }
         ToolbarItem(placement: .primaryAction) {
           Menu {
@@ -116,23 +102,7 @@ struct PlayerView: View {
 
   private var transport: some View {
     VStack(spacing: 12) {
-      Slider(
-        value: Binding(get: { dragging ?? player.position }, set: { dragging = $0 }),
-        in: 0...max(player.duration, 1)
-      ) { editing in
-        if !editing, let to = dragging {
-          player.seek(to: to)
-          dragging = nil
-        }
-      }
-      .accessibilityLabel("Position")
-      HStack {
-        Text(clock(dragging ?? player.position))
-        Spacer()
-        Text("-" + clock(max(0, player.duration - (dragging ?? player.position))))
-      }
-      .font(.caption.monospacedDigit())
-      .foregroundStyle(.secondary)
+      PositionBar(player: player)
       HStack(spacing: 32) {
         Button { player.skip(-5) } label: { Image(systemName: "gobackward.5") }
           .accessibilityLabel("Back 5 seconds")
@@ -180,10 +150,6 @@ struct PlayerView: View {
     .padding(.bottom, 8)
   }
 
-  private func clock(_ seconds: Double) -> String {
-    let s = Int(seconds.rounded(.down))
-    return String(format: "%d:%02d", s / 60, s % 60)
-  }
 }
 
 /// One stem: its name, mute and solo, and its volume. A part of a combined stem is set in under it.
@@ -251,5 +217,40 @@ private struct StepControl: View {
         .accessibilityLabel("\(name) up")
     }
     .buttonStyle(.plain)
+  }
+}
+
+/// The position slider and the times: the only part of the player that follows the playhead, so the rest (the chart above
+/// all) is not drawn again ten times a second.
+private struct PositionBar: View {
+  let player: PlayerModel
+  /// where the slider is while a finger moves it: the song seeks once, when it is let go
+  @State private var dragging: Double?
+
+  var body: some View {
+    VStack(spacing: 12) {
+      Slider(
+        value: Binding(get: { dragging ?? player.position }, set: { dragging = $0 }),
+        in: 0...max(player.duration, 1)
+      ) { editing in
+        if !editing, let to = dragging {
+          player.seek(to: to)
+          dragging = nil
+        }
+      }
+      .accessibilityLabel("Position")
+      HStack {
+        Text(Self.clock(dragging ?? player.position))
+        Spacer()
+        Text("-" + Self.clock(max(0, player.duration - (dragging ?? player.position))))
+      }
+      .font(.caption.monospacedDigit())
+      .foregroundStyle(.secondary)
+    }
+  }
+
+  static func clock(_ seconds: Double) -> String {
+    let s = Int(max(0, seconds))
+    return String(format: "%d:%02d", s / 60, s % 60)
   }
 }

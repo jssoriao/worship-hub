@@ -35,6 +35,7 @@ struct MainTabs: View {
     .tabBarMinimizeBehavior(.onScrollDown)
     .modifier(Docked(enabled: model.player.song != nil))
     .sheet(isPresented: $model.showingPlayer) { PlayerView() }
+    .onChange(of: model.songPageRequest) { _, song in if song != nil { page = .songs } }
     #if DEBUG
       // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> (or "first") opens that song in the player
       .task(id: model.songs.count) {
@@ -42,7 +43,12 @@ struct MainTabs: View {
           let song = model.songs.first(where: { $0.id == id || (id == "first" && $0.hasStems) })
         else { return }
         if model.player.song?.id != song.id { model.player.open(song) }
-        model.showingPlayer = ProcessInfo.processInfo.environment["WORSHIPHUB_SHEET"] != "0"
+        // WORSHIPHUB_PAGE=chart opens the song's page (its chart) instead of the player
+        if ProcessInfo.processInfo.environment["WORSHIPHUB_PAGE"] == "chart" {
+          model.openSongPage(song)
+        } else {
+          model.showingPlayer = ProcessInfo.processInfo.environment["WORSHIPHUB_SHEET"] != "0"
+        }
       }
     #endif
   }

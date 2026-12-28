@@ -175,6 +175,16 @@ public final class StemPlayer {
     halt()
   }
 
+  /// Ends the song when the playhead has reached its end (the longest stem's): everything stops and the next play starts
+  /// from the beginning, as on the web. Called when the clock's stem has played out, and by the screen's playhead tick, so
+  /// a stem that ends early or a callback that never comes cannot leave it "playing" at the end.
+  public func checkEnd() {
+    guard isPlaying, duration > 0, position >= duration - 0.05 else { return }
+    halt()
+    startTime = 0
+    onEnd?()
+  }
+
   /// Back to the start, stopped.
   public func stop() {
     halt()
@@ -232,10 +242,8 @@ public final class StemPlayer {
     players[index].scheduleSegment(file, startingFrame: first, frameCount: count, at: nil, completionCallbackType: .dataPlayedBack) { [weak self] _ in
       guard isClock else { return }
       Task { @MainActor in
-        guard let self, self.generation == generation, self.isPlaying else { return }
-        self.isPlaying = false
-        self.startTime = self.duration
-        self.onEnd?()
+        guard let self, self.generation == generation else { return }
+        self.checkEnd()
       }
     }
   }
