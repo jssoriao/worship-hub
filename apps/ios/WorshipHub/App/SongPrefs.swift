@@ -25,18 +25,18 @@ enum SongPrefs {
     set { store.set(newValue, forKey: "chart.numbers") }
   }
 
-  /// How a chart follows the song while it plays: not at all, by section, or by the line and word being sung.
-  enum Follow: String, CaseIterable {
-    case off, sections, words
-  }
-
-  /// by section unless changed (the old on/off switch is read once)
-  static var follow: Follow {
+  /// Charts follow the song while it plays (on unless turned off): each section to the top of the screen, and the sung
+  /// line when a section is taller than the screen.
+  static var follow: Bool {
     get {
-      if let mode = store.string(forKey: "chart.followMode").flatMap(Follow.init) { return mode }
-      return (store.object(forKey: "chart.follow") as? Bool ?? true) ? .sections : .off
+      // a choice from the build that had "by section" and "by word" counts as on
+      if let mode = store.string(forKey: "chart.followMode") { return mode != "off" }
+      return store.object(forKey: "chart.follow") as? Bool ?? true
     }
-    set { store.set(newValue.rawValue, forKey: "chart.followMode") }
+    set {
+      store.removeObject(forKey: "chart.followMode")
+      store.set(newValue, forKey: "chart.follow")
+    }
   }
 
   /// Charts as pages to swipe (iPad unless changed) or one long scroll (iPhone unless changed).

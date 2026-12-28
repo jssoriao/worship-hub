@@ -3,9 +3,9 @@ import WorshipHubKit
 import WorshipHubMusic
 
 /// A song's chart, in the key the song is played in (shared with Practice), as letters or Nashville numbers. Drawn from the
-/// song's analysis when an editor marked it ready for charts (it can then follow the song by section or by the word being
-/// sung), else from its ChordPro chart (by section, from its cues). One long scroll or pages to swipe; the sections down the
-/// side go straight to one.
+/// song's analysis when an editor marked it ready for charts (the sung line and word light up), else from its ChordPro
+/// chart. While the song plays it follows: each section to the top, the sung line when a section is taller than the screen.
+/// One long scroll or pages to swipe; the sections down the side go straight to one.
 struct ChartView: View {
   @Environment(AppModel.self) private var app
   let song: Song
@@ -32,10 +32,14 @@ struct ChartView: View {
   // pages
   @State private var scroller = ScrollPosition(edge: .leading)
   @State private var page = 0
+  /// the page the scroll is on (it becomes `page` once the swipe ends)
+  @State private var settled = 0
   @State private var pageWidth: CGFloat = 1
   @State private var unitPages: [UnitID: Int] = [:]
   // one long scroll
   @State private var request: ScrollRequest?
+  /// where rows are and what the screen shows: read when the sung line changes, never drawn (no redraw while scrolling)
+  @State private var sight = Sight()
 
   private struct ScrollRequest: Equatable {
     let id: AnyHashable
@@ -72,21 +76,24 @@ struct ChartView: View {
     return chart?.key.isEmpty == false ? chart!.key : (song.key ?? "")
   }
 
-  private var blocks: [SheetBlock] {
+  /// The sheet, built once and again only when what it is drawn from changes (the files, the key, letters or numbers):
+  /// building it reads the whole analysis, too slow for every redraw.
+  @State private var blocks: [SheetBlock] = []
+  /// the analysis as the sheet shows it (moved to the key, numbers), kept with the sheet
+  @State private var shown: Analysis?
+  /// goes up when a file arrives
+  @State private var version = 0
+  private var sheetKey: String { "\(version) \(shownKey) \(numbers)" }
+
+  private func buildBlocks() -> [SheetBlock] {
     switch source {
-    case .chart(let chart): SheetSource.blocks(chart)
-    case .analysis: SheetSource.blocks(shownAnalysis?.rows(.simple) ?? [])
-    case nil: []
+    case .chart(let chart): return SheetSource.blocks(chart)
+    case .analysis: return SheetSource.blocks(shown?.rows(.simple) ?? [])
+    case nil: return []
     }
   }
 
-  /// Words follow needs timed lyrics; otherwise a chart follows by section.
-  private var canFollowWords: Bool {
-    if case .analysis(let a) = source { return a.hasLyrics }
-    return false
-  }
   private var canFollow: Bool { blocks.contains { $0.t != nil } }
-  private var mode: SongPrefs.Follow { follow == .words && !canFollowWords ? .sections : follow }
 
   var body: some View {
     Group {
@@ -117,14 +124,17 @@ struct ChartView: View {
     .safeAreaInset(edge: .bottom) { bottomBar }
     .modifier(NoteOverlay(note: $note))
     .task(id: "\(song.id) \(app.chartRevision[song.id] ?? 0)") { await load() }
+    .onChange(of: sheetKey, initial: true) { _, _ in
+      shown = shownAnalysis
+      blocks = buildBlocks()
+    }
     .onAppear { key = savedKey }
   }
 
   // MARK: The sheet
 
   private var sheet: some View {
-    let blocks = self.blocks
-    return ZStack(alignment: .trailing) {
+    ZStack(alignment: .trailing) {
       Group {
         if pages { paged(blocks) } else { scrolling(blocks) }
       }
@@ -144,10 +154,10 @@ struct ChartView: View {
       Tracker(active: isOpen, blocks: blocks, block: $nowBlock, line: $nowLine)
     )
     .onChange(of: nowBlock) { _, now in
-      if mode == .sections, let now { go(block: now, in: blocks) }
+      if follow, let now { go(block: now, in: blocks) }
     }
     .onChange(of: nowLine) { _, now in
-      if mode == .words, let now { go(now, anchor: .center) }
+      if follow, let now { keepInSight(now) }
     }
     .onChange(of: follow) { _, _ in catchUp(blocks) }
     .onAppear { catchUp(blocks) }
@@ -155,16 +165,30 @@ struct ChartView: View {
 
   /// Following again (or back on the chart while the song plays): straight to where it is.
   private func catchUp(_ blocks: [SheetBlock]) {
-    switch mode {
-    case .sections: if let nowBlock { go(block: nowBlock, in: blocks) }
-    case .words: if let nowLine { go(nowLine, anchor: .center) }
-    case .off: break
+    guard follow, let nowBlock else { return }
+    go(block: nowBlock, in: blocks)
+    if let nowLine, nowLine.block == nowBlock { keepInSight(nowLine, sectionAtTop: true) }
+  }
+
+  /// The sung line stays in sight: a section goes to the top of the screen when it starts, and when it is taller than the
+  /// screen the line it would hide comes up near the top. Pages turn when the line is on the next one.
+  private func keepInSight(_ line: UnitID, sectionAtTop: Bool = false) {
+    if pages {
+      go(line, anchor: .top)
+      return
     }
+    guard let frame = sight.frames[line] else { return }
+    let visible = sight.visible
+    // when its section has just started (and gone to the top), judge from there: where the screen is now is still moving
+    let top = sectionAtTop || line.block != sight.lastBlock ? (sight.frames[UnitID(block: line.block, row: -1)]?.minY ?? visible.minY) : visible.minY
+    sight.lastBlock = line.block
+    let bottom = top + visible.height - sight.bottomInset - 12
+    if frame.maxY > bottom || frame.minY < top { scroll(to: line, anchor: UnitPoint(x: 0.5, y: 0.12)) }
   }
 
   /// A section picked at the side: while the song plays along, the song goes there (and the chart with it); else the chart.
   private func choose(_ block: SheetBlock) {
-    if isOpen, mode != .off, let t = block.t {
+    if isOpen, follow, let t = block.t {
       app.player.seek(to: t)
     } else {
       go(block: block.id, in: blocks)
@@ -199,17 +223,22 @@ struct ChartView: View {
             VStack(alignment: .leading, spacing: 6 * shownScale) {
               heading(block)
               ForEach(Array(block.rows.enumerated()), id: \.offset) { r, item in
-                row(item, unit: UnitID(block: block.id, row: r)).id(UnitID(block: block.id, row: r))
+                let unit = UnitID(block: block.id, row: r)
+                row(item, unit: unit).id(unit).modifier(Measured(unit: unit, sight: sight))
               }
             }
             .modifier(SectionMark(current: nowBlock == block.id && isOpen))
+            .modifier(Measured(unit: UnitID(block: block.id, row: -1), sight: sight))
             .id(block.id)
           }
         }
         .padding()
         .padding(.trailing, railRoom)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .coordinateSpace(.named("scrollsheet"))
       }
+      .onScrollGeometryChange(for: CGRect.self) { $0.visibleRect } action: { _, now in sight.visible = now }
+      .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { _, now in sight.bottomInset = now }
       .onChange(of: request) { _, now in
         guard let now else { return }
         withAnimation { proxy.scrollTo(now.id, anchor: now.anchor) }
@@ -236,7 +265,7 @@ struct ChartView: View {
               .onGeometryChange(for: Int.self) { proxy in
                 Int((proxy.frame(in: .named("sheet")).minX / max(1, geo.size.width)).rounded(.down))
               } action: { p in
-                unitPages[unit] = p
+                if unitPages[unit] != p { unitPages[unit] = p }
               }
             }
           }
@@ -246,10 +275,14 @@ struct ChartView: View {
       .scrollTargetBehavior(.paging)
       .scrollIndicators(.hidden)
       .scrollPosition($scroller)
+      // the page is counted when a swipe ends: changing it mid-swipe would redraw the chart under the finger
       .onScrollGeometryChange(for: Int.self) { g in
         Int((g.contentOffset.x / max(1, g.containerSize.width)).rounded())
       } action: { _, now in
-        page = now
+        settled = now
+      }
+      .onScrollPhaseChange { _, phase in
+        if phase == .idle, page != settled { page = settled }
       }
       .onAppear { pageWidth = geo.size.width }
       .onChange(of: geo.size.width) { _, now in pageWidth = now }
@@ -271,11 +304,11 @@ struct ChartView: View {
     case .chartLine(let line):
       LineView(line: line, display: display, scale: shownScale)
     case .row(.chords(let t, let names, let starts)):
-      ChordRowView(names: names, starts: starts, analysis: shownAnalysis ?? Analysis(), scale: shownScale)
+      ChordRowView(names: names, starts: starts, analysis: shown ?? Analysis(), scale: shownScale)
         .contentShape(.rect)
         .onTapGesture { if isOpen { app.player.seek(to: t) } }
     case .row(.line(_, let t, _, let tokens)):
-      SungLineView(tokens: tokens, analysis: shownAnalysis ?? Analysis(), scale: shownScale, current: isOpen && nowLine == unit)
+      SungLineView(tokens: tokens, analysis: shown ?? Analysis(), scale: shownScale, current: isOpen && nowLine == unit)
         .contentShape(.rect)
         .onTapGesture { if isOpen { app.player.seek(to: t) } }
     case .row(.section):
@@ -317,16 +350,13 @@ struct ChartView: View {
   }
 
   private var followMenu: some View {
-    Menu {
-      Picker("Follow", selection: Binding(get: { mode }, set: { follow = $0; SongPrefs.follow = $0 })) {
-        Label("Don't Follow", systemImage: "location.slash").tag(SongPrefs.Follow.off)
-        Label("By Section", systemImage: "text.justify.leading").tag(SongPrefs.Follow.sections)
-        if canFollowWords { Label("By Word", systemImage: "text.word.spacing").tag(SongPrefs.Follow.words) }
-      }
+    Button {
+      follow.toggle()
+      SongPrefs.follow = follow
     } label: {
-      Label("Follow", systemImage: mode == .off ? "location.slash" : "location.fill")
+      Label(follow ? "Following the Song" : "Not Following", systemImage: follow ? "location.fill" : "location.slash")
     }
-    .accessibilityValue(mode == .off ? "Off" : mode == .sections ? "By section" : "By word")
+    .accessibilityValue(follow ? "On" : "Off")
   }
 
   private var settings: some View {
@@ -394,6 +424,7 @@ struct ChartView: View {
     problem = nil
     if let data = await app.saved.file(song.id, "analysis.json") { analysis = Analysis.parse(data) }
     if let data = await app.saved.file(song.id, "chart.pro") { chart = Self.parse(data) }
+    version += 1
     loading = source == nil
     defer { loading = false }
     var failure: Error?
@@ -407,12 +438,33 @@ struct ChartView: View {
     } catch {
       failure = error
     }
+    version += 1
     if let failure, !(failure.isOffline && source != nil) { problem = failure.message }
   }
 
   private static func parse(_ data: Data) -> Chart? {
     let text = String(decoding: data, as: UTF8.self)
     return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : Chart.parse(text)
+  }
+}
+
+/// Where the rows of a scrolling chart are, and what part of it is on screen. A plain object, so measuring and scrolling
+/// change nothing that is drawn.
+final class Sight {
+  var frames: [UnitID: CGRect] = [:]
+  var visible: CGRect = .zero
+  var bottomInset: CGFloat = 0
+  /// the section of the last line followed
+  var lastBlock: Int?
+}
+
+/// Notes where a row (or a whole section, row -1) is in the chart.
+private struct Measured: ViewModifier {
+  let unit: UnitID
+  let sight: Sight
+
+  func body(content: Content) -> some View {
+    content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named("scrollsheet")) } action: { sight.frames[unit] = $0 }
   }
 }
 

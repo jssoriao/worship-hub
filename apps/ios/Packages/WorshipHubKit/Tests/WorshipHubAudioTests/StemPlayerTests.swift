@@ -198,4 +198,23 @@ private func peak(_ samples: [Float]) -> (time: Double, height: Float) {
     #expect(abs(p.height - 0.8 * pan) < 0.01)
     #expect(abs(p.time - 0.5) < 0.1)
   }
+
+  @Test func theEndStopsAndGoesBackToTheStart() throws {
+    let player = try offlinePlayer()
+    // the first stem (the clock) is shorter than the song
+    try player.load([PlayerStem(name: "A", file: try stemFile("end-a", seconds: 1, clicks: [0.2])), PlayerStem(name: "B", file: try stemFile("end-b", seconds: 1.5, clicks: [0.3]))])
+    var ended = 0
+    player.onEnd = { ended += 1 }
+    try player.play()
+    _ = try render(player, seconds: 1.2)
+    player.checkEnd()
+    // the shorter stem has played out, the song has not: still playing
+    #expect(player.isPlaying && ended == 0)
+    _ = try render(player, seconds: 0.5)
+    player.checkEnd()
+    #expect(!player.isPlaying && ended == 1)
+    #expect(player.position == 0)
+    try player.play()
+    #expect(player.isPlaying && player.position < 0.1)
+  }
 }

@@ -22,6 +22,14 @@ final class AppModel {
   var problem: String?
   /// the full player is open over the screens (the docked bar opens it)
   var showingPlayer = false
+  /// a song whose page should open (in the Songs tab), asked for by the player's Chart button
+  var songPageRequest: Song?
+
+  /// Closes the player and opens the song's page, with its chart.
+  func openSongPage(_ song: Song) {
+    showingPlayer = false
+    songPageRequest = song
+  }
   /// the next service (its songs are kept on the device)
   private(set) var nextService: Service?
 

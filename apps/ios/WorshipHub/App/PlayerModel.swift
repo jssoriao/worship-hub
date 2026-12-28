@@ -410,6 +410,8 @@ final class PlayerModel {
     ticker?.cancel()
     ticker = Task {
       while !Task.isCancelled {
+        // the end is noticed here too, so the button and the position are right even if the player's own signal is missed
+        player.checkEnd()
         position = player.position
         isPlaying = player.isPlaying
         try? await Task.sleep(for: .milliseconds(100))
