@@ -1,7 +1,7 @@
 # Worship Hub for iPhone and iPad
 
 SwiftUI, iOS and iPadOS 26 or later, one app for both. It talks to the same API as the web app (`apps/web`), through a
-client generated from `contracts/openapi.json`.
+client generated from `contracts/openapi.json`. What it must do the same way as the Android app: `docs/native-apps.md`.
 
 - `project.yml`: the Xcode project, made with [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
   The `.xcodeproj` is not committed.
