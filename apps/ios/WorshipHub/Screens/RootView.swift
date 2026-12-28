@@ -9,7 +9,17 @@ struct RootView: View {
     case .starting: ProgressView()
     case .signedOut: SignInView()
     case .choosingChurch: NavigationStack { ChurchPickerView() }
-    case .ready: LibraryView()
+    case .ready:
+      #if DEBUG
+        // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> opens straight into Practice
+        if let id = ProcessInfo.processInfo.environment["WORSHIPHUB_PRACTICE"], let song = model.songs.first(where: { $0.id == id }) {
+          NavigationStack { PlayerView(song: song) }
+        } else {
+          LibraryView()
+        }
+      #else
+        LibraryView()
+      #endif
     }
   }
 }

@@ -7,7 +7,8 @@ let package = Package(
   name: "WorshipHubKit",
   platforms: [.iOS(.v26), .macOS(.v26)],
   products: [
-    .library(name: "WorshipHubKit", targets: ["WorshipHubKit"])
+    .library(name: "WorshipHubKit", targets: ["WorshipHubKit"]),
+    .library(name: "WorshipHubAudio", targets: ["WorshipHubAudio"]),
   ],
   dependencies: [
     .package(url: "https://github.com/apple/swift-openapi-generator", exact: "1.14.4"),
@@ -30,6 +31,9 @@ let package = Package(
         .product(name: "HTTPTypes", package: "swift-http-types"),
       ]
     ),
+    // the stem player: AVAudioEngine only, nothing of the API
+    .target(name: "WorshipHubAudio"),
+    .testTarget(name: "WorshipHubAudioTests", dependencies: ["WorshipHubAudio"]),
     .testTarget(
       name: "WorshipHubKitTests",
       dependencies: [

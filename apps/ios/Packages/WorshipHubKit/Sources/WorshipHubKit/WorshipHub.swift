@@ -9,11 +9,14 @@ public struct WorshipHub: Sendable {
   /// The live site.
   public static let production = URL(string: "https://worshiphub.jssoriao.dev")!
 
-  private let client: Client
-  private let tokens: any TokenStore
+  let client: Client
+  let tokens: any TokenStore
+  /// where the API is (song files are fetched from it directly)
+  public let baseURL: URL
 
   public init(baseURL: URL = WorshipHub.production, tokens: any TokenStore, transport: any ClientTransport = URLSessionTransport()) {
     self.tokens = tokens
+    self.baseURL = baseURL
     client = Client(
       serverURL: baseURL,
       // Better Auth's times have milliseconds ("2026-12-27T16:58:10.289Z")
@@ -120,7 +123,7 @@ public struct WorshipHub: Sendable {
   }
 
   /// The session ended on the server: forget it here too.
-  private func signedOut() -> APIError {
+  func signedOut() -> APIError {
     tokens.save(nil)
     return .signedOut
   }

@@ -22,9 +22,12 @@ final class AppModel {
   var problem: String?
 
   let api: WorshipHub
+  /// the open song, playing on every screen
+  let player: PlayerModel
 
   init(api: WorshipHub) {
     self.api = api
+    player = PlayerModel(api: api)
   }
 
   var activeChurch: Church? { churches.first { $0.id == account?.activeChurchId } }
@@ -77,6 +80,7 @@ final class AppModel {
   }
 
   func signOut() async {
+    await player.forgetEverything()
     await api.signOut()
     account = nil
     churches = []
@@ -90,6 +94,8 @@ final class AppModel {
     problem = nil
     do {
       try await api.setActiveChurch(church.id)
+      // songs belong to a church: the open one closes
+      player.close()
       account = try await api.account()
       songs = []
       phase = .ready

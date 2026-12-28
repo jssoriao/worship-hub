@@ -147,15 +147,16 @@ export const aiEstimate = z
 export const joinInfo = z.object({ church: z.string(), role, singleUse: z.boolean() }).meta({ id: 'JoinInfo' })
 
 /**
- * `stems/manifest.json` of a song: its stems, the download qualities and the music facts. `file` is relative to the
+ * `stems/manifest.json` of a song: its stems, the download qualities and the music facts. A file written by `songs:publish`,
+ * so it may carry more than this (what it was made from, `src`): clients keep what they know and ignore the rest. `file` is relative to the
  * manifest (URL-encoded). A tier's files are at `<tier>/<file>` next to the manifest, except "original", which sits
  * beside it; `?v=<hash>` on a file's address fingerprints it (long caching is safe).
  */
 export const stemManifest = z
-  .object({
+  .looseObject({
     title: z.string().optional(),
     stems: z.array(
-      z.object({
+      z.looseObject({
         file: z.string(),
         name: z.string().optional(),
         group: z.string().optional(),
@@ -167,9 +168,9 @@ export const stemManifest = z
         v: z.record(z.string(), z.string()).optional(),
       }),
     ),
-    tiers: z.array(z.object({ id: z.string(), bytes: z.number().optional() })).optional(),
+    tiers: z.array(z.looseObject({ id: z.string(), bytes: z.number().optional() })).optional(),
     music: z
-      .object({
+      .looseObject({
         key: z.string().optional(),
         bpm: z.number().optional(),
         meter: z.number().optional(),
@@ -189,7 +190,7 @@ const ms = z.number().describe('milliseconds')
  * milliseconds. Rows are arrays to keep the file small; the comments say what each place holds.
  */
 export const analysis = z
-  .object({
+  .looseObject({
     v: z.literal(1),
     key: z.string().optional(),
     bpm: z.number().optional(),

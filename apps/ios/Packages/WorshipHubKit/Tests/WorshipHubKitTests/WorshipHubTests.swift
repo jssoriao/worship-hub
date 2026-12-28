@@ -116,3 +116,44 @@ private let songsJSON = """
     #expect(try await api.churches().map(\.slug) == ["a", "b", "c"])
   }
 }
+
+@Suite struct Stems {
+  private let manifest = """
+    {"title":"Example","stems":[
+      {"file":"bass.mp3","name":"Bass","group":"","v":{"standard":"ab12cd34ef"},"src":{"standard":"made-from"}},
+      {"file":"drums/kick%20in.mp3","group":"drums"},
+      {"file":"drums/drums.mp3","name":"Drums","group":"drums","mix":true,"v":{"standard":"0011223344"}},
+      {"file":"lead_vocals.mp3"}],
+     "tiers":[{"id":"standard","bytes":1000},{"id":"original"}],
+     "music":{"key":"G","bpm":72,"meter":4,"beats":[0,833,1666],"downbeats":[0]}}
+    """
+
+  @Test func readsTheManifestIntoStemsInBandOrderWithTheirAddresses() async throws {
+    let json = manifest
+    let (api, server, _) = hub(MemoryTokenStore("t")) { _ in (200, json, [:]) }
+    let audio = try await api.songAudio("song_a")
+    #expect(server.requests.first?.path == "/api/songs/song_a/stems/manifest.json")
+    #expect(audio.tier == "standard")
+    #expect(audio.stems.map(\.name) == ["lead vocals", "Drums", "kick in", "Bass"])
+    #expect(audio.stems[0].url.absoluteString == "https://x.test/api/songs/song_a/stems/standard/lead_vocals.mp3")
+    #expect(audio.stems[1].url.absoluteString == "https://x.test/api/songs/song_a/stems/standard/drums/drums.mp3?v=0011223344")
+    #expect(audio.stems[2].url.absoluteString == "https://x.test/api/songs/song_a/stems/standard/drums/kick%20in.mp3")
+    #expect(audio.stems[1].mix && !audio.stems[2].mix && audio.stems[2].group == "drums")
+    #expect(audio.key == "G" && audio.bpm == 72 && audio.meter == 4)
+    #expect(audio.beats.map(\.time) == [0, 0.833, 1.666])
+    #expect(audio.beats.map(\.downbeat) == [true, false, false])
+  }
+
+  @Test func theOriginalSitsBesideTheManifest() async throws {
+    let json = manifest
+    let (api, _, _) = hub(MemoryTokenStore("t")) { _ in (200, json, [:]) }
+    let audio = try await api.songAudio("song_a", quality: "original")
+    #expect(audio.tier == "original")
+    #expect(audio.stems.last?.url.absoluteString == "https://x.test/api/songs/song_a/stems/bass.mp3")
+  }
+
+  @Test func aSongWithoutStems() async throws {
+    let (api, _, _) = hub(MemoryTokenStore("t")) { _ in (404, #"{"error":"not found"}"#, [:]) }
+    await #expect(throws: APIError.refused("This song has no stems yet.")) { try await api.songAudio("song_a") }
+  }
+}

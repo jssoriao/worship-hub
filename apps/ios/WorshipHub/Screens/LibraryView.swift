@@ -82,7 +82,7 @@ struct SongRow: View {
   }
 }
 
-/// What the app knows of a song for now; the player comes next.
+/// A song's facts, and Practice when it has stems.
 struct SongDetailView: View {
   let song: Song
 
@@ -93,6 +93,9 @@ struct SongDetailView: View {
       if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
       if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
       LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
+      if song.hasStems {
+        NavigationLink("Practice") { PlayerView(song: song) }
+      }
     }
     .navigationTitle(song.title)
   }

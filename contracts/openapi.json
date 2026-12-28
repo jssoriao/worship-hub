@@ -558,7 +558,7 @@
           "sections",
           "lines"
         ],
-        "additionalProperties": false
+        "additionalProperties": {}
       },
       "AnalysisVersion": {
         "type": "object",
@@ -1143,7 +1143,7 @@
               "required": [
                 "file"
               ],
-              "additionalProperties": false
+              "additionalProperties": {}
             }
           },
           "tiers": {
@@ -1161,7 +1161,7 @@
               "required": [
                 "id"
               ],
-              "additionalProperties": false
+              "additionalProperties": {}
             }
           },
           "music": {
@@ -1208,13 +1208,13 @@
                 }
               }
             },
-            "additionalProperties": false
+            "additionalProperties": {}
           }
         },
         "required": [
           "stems"
         ],
-        "additionalProperties": false
+        "additionalProperties": {}
       },
       "User": {
         "type": "object",
