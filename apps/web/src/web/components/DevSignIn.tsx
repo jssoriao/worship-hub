@@ -6,7 +6,7 @@ const loadPeople = () => call(devApi.people.$get())
 const label = (role: string) => role[0].toUpperCase() + role.slice(1)
 /**
  * Local development only (the sign-in screen shows it in `pnpm dev`): one button per church and role that signs in
- * as that role with no emailed code. Shows nothing when the Worker does not allow it (DEV_LOGIN, dev-login.ts).
+ * as that role with no emailed code. Shows nothing when the Worker does not allow it (DEV_LOGIN, dev-auth.ts).
  */
 export function DevSignIn() {
   const [people, setPeople] = useState<People | null>(null)
@@ -20,7 +20,9 @@ export function DevSignIn() {
     setBusy(true)
     setError('')
     try {
-      await call(devApi['sign-in'].$post({ json: { churchId, role } }))
+      // Better Auth's own endpoint (src/api/dev-auth.ts): it sets the session cookie
+      const res = await fetch('/api/auth/dev/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ churchId, role }) })
+      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? `Could not sign in (HTTP ${res.status}).`)
       // the whole app starts again as that person
       location.reload()
     } catch (e) {

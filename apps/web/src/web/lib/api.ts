@@ -25,7 +25,7 @@ export const aiApi = client.api.church.ai
 export const platformApi = client.api.platform
 /** /api/join/<token>: joining a church through a link. */
 export const joinApi = client.api.join
-/** /api/dev: local development only, sign in as a role (a 404 anywhere else). */
+/** /api/dev: local development only, who "Sign in as" signs in as (a 404 anywhere else). */
 export const devApi = client.api.dev
 /** An answer that was not ok. `message` is the server's `{ error }` (written for people) unless replaced. */
 export class ApiError extends Error {

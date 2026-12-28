@@ -115,7 +115,9 @@ export const AUTH_PATHS = [
   '/organization/get-active-member-role',
   '/organization/has-permission',
 ] as const
-const AUTH_ALLOWED: ReadonlySet<string> = new Set(AUTH_PATHS.map((p) => `/api/auth${p}`))
+/** Open too, but they exist only where their plugin is loaded: local development (dev-auth.ts). Elsewhere Better Auth answers 404. */
+export const DEV_AUTH_PATHS = ['/dev/sign-in'] as const
+const AUTH_ALLOWED: ReadonlySet<string> = new Set([...AUTH_PATHS, ...DEV_AUTH_PATHS].map((p) => `/api/auth${p}`))
 /** True only for the endpoints in AUTH_PATHS. Anything else (other casing, doubled or encoded slashes included) is closed. */
 export function authPathAllowed(pathname: string): boolean {
   const path = pathname.toLowerCase().replace(/\/{2,}/g, '/').replace(/\/+$/, '')

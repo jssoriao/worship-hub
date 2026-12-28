@@ -4,7 +4,7 @@ import { Memo } from '../src/api/data.ts'
 import { audioKey, songFileKey, songKey, songPrefix, parseSongPath } from '../src/api/keys.ts'
 import { betterAuth } from 'better-auth'
 import { authOptions } from '../src/api/auth-options.ts'
-import { AUTH_PATHS, authPathAllowed } from '../src/api/tenant.ts'
+import { AUTH_PATHS, DEV_AUTH_PATHS, authPathAllowed } from '../src/api/tenant.ts'
 import { testApp } from './app.ts'
 import { FakeR2 } from './fake-r2.ts'
 import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
@@ -92,6 +92,11 @@ describe('auth guard', () => {
     const paths = Object.values(auth.api as Record<string, { path?: string }>).flatMap((endpoint) => (endpoint.path ? [endpoint.path] : []))
     expect(paths.length).toBeGreaterThan(40)
     expect(paths.filter((path) => authPathAllowed(`/api/auth${path}`)).sort()).toEqual([...AUTH_PATHS].sort())
+  })
+  it('with the local development plugin, opens its sign-in too and nothing else', () => {
+    const auth = betterAuth(authOptions({ baseURL: 'http://x.test', secret: 'x'.repeat(32), db, sendCode: () => {}, background: () => {}, devSignIn: true }))
+    const paths = Object.values(auth.api as Record<string, { path?: string }>).flatMap((endpoint) => (endpoint.path ? [endpoint.path] : []))
+    expect(paths.filter((path) => authPathAllowed(`/api/auth${path}`)).sort()).toEqual([...AUTH_PATHS, ...DEV_AUTH_PATHS].sort())
   })
 })
 

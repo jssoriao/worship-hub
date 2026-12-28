@@ -37,7 +37,7 @@ A Debug build reads two environment variables (Xcode: Product > Scheme > Edit Sc
 - `WORSHIPHUB_API_URL=http://127.0.0.1:8787`: the local Worker (`pnpm dev:api` in `apps/web`).
 - `WORSHIPHUB_TOKEN=<token>`: start signed in, without an emailed code. Run the Worker with `pnpm dev:api --var DEV_LOGIN:on`,
   then take the `set-auth-token` header of
-  `curl -i -X POST -H 'content-type: application/json' -d '{"churchId":"<id>","role":"owner"}' http://127.0.0.1:8787/api/dev/sign-in`
+  `curl -i -X POST -H 'content-type: application/json' -d '{"churchId":"<id>","role":"owner"}' http://127.0.0.1:8787/api/auth/dev/sign-in`
   (church ids: `GET /api/dev/people`).
 
 ## How sign-in works

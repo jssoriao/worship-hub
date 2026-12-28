@@ -10,7 +10,7 @@
  *   /api/church/ai/*       the church's Music.AI credits (ai.ts)
  *   /api/platform/*        the platform admin's Health page: errors and storage (platform.ts; 404 for everyone else)
  *   /api/join/*            joining a church through a link, signed out or in (join.ts)
- *   /api/dev/*             local development only: sign in as a role without a code (dev-login.ts; 404 elsewhere)
+ *   /api/dev/*             local development only: who "Sign in as" signs in as (dev-login.ts; signing in: dev-auth.ts; 404 elsewhere)
  *   /api/songs/*           the active church's songs (songs.ts) and their files in R2 (files.ts)
  *
  * `provide` gives each request its database, session source and Better Auth handler: the Worker
