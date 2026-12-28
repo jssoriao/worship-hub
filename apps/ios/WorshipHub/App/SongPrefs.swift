@@ -25,6 +25,12 @@ enum SongPrefs {
     set { store.set(newValue, forKey: "chart.numbers") }
   }
 
+  /// charts scroll to the section being played (on unless turned off)
+  static var follow: Bool {
+    get { store.object(forKey: "chart.follow") as? Bool ?? true }
+    set { store.set(newValue, forKey: "chart.follow") }
+  }
+
   /// text size of charts, 1 = normal
   static var scale: Double {
     get { store.object(forKey: "chart.scale") as? Double ?? 1 }

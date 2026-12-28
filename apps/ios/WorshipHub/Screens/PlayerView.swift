@@ -7,7 +7,12 @@ import WorshipHubKit
 struct PlayerView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
-  @State private var page = Page.stems
+  #if DEBUG
+    // testing in the simulator: WORSHIPHUB_PAGE=chart opens on the chart
+    @State private var page = ProcessInfo.processInfo.environment["WORSHIPHUB_PAGE"] == "chart" ? Page.chart : Page.stems
+  #else
+    @State private var page = Page.stems
+  #endif
   /// where the position slider is while a finger moves it: the song seeks once, when it is let go
   @State private var dragging: Double?
 
@@ -59,6 +64,9 @@ struct PlayerView: View {
       .navigationTitle(player.song?.title ?? "")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
+        ToolbarItem(placement: .principal) {
+          Text(player.song?.title ?? "").font(.headline).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+        }
         ToolbarItem(placement: .cancellationAction) {
           Button { dismiss() } label: { Label("Close", systemImage: "chevron.down") }
         }

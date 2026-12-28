@@ -152,7 +152,9 @@ final class PlayerModel {
       fetchParts()
       #if DEBUG
         // testing in the simulator: WORSHIPHUB_AUTOPLAY=1 starts playing once the song is ready
-        if ProcessInfo.processInfo.environment["WORSHIPHUB_AUTOPLAY"] == "1" { play() }
+        let env = ProcessInfo.processInfo.environment
+        if let at = env["WORSHIPHUB_SEEK"].flatMap(Double.init) { seek(to: at) }
+        if env["WORSHIPHUB_AUTOPLAY"] == "1" { play() }
       #endif
     } catch is CancellationError {
     } catch {

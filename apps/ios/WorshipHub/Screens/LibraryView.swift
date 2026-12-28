@@ -93,6 +93,10 @@ struct SongDetailView: View {
       .navigationTitle(song.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
+        // the whole name, on two lines when it is long
+        ToolbarItem(placement: .principal) {
+          Text(song.title).font(.headline).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+        }
         ToolbarItemGroup(placement: .topBarTrailing) {
           if song.hasStems {
             Button {
@@ -106,13 +110,14 @@ struct SongDetailView: View {
       .sheet(isPresented: $showingFacts) {
         NavigationStack {
           List {
+            Section { Text(song.title).font(.title3.weight(.semibold)) }
             if let artist = song.artist { LabeledContent("Artist", value: artist) }
             if let key = song.key { LabeledContent("Key", value: key) }
             if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
             if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
             LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
           }
-          .navigationTitle(song.title)
+          .navigationTitle("About")
           .navigationBarTitleDisplayMode(.inline)
           .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingFacts = false } } }
         }

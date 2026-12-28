@@ -18,16 +18,23 @@ struct ChartView: View {
   @State private var key = 0
   @State private var numbers = SongPrefs.numbers
   @State private var scale = SongPrefs.scale
+  /// the size while two fingers pinch; kept when they let go
+  @GestureState private var pinch = 1.0
+  @State private var follow = SongPrefs.follow
 
-  private static let scales = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2]
+  static let scaleRange = 0.6...2.5
+  private var shownScale: Double { min(Self.scaleRange.upperBound, max(Self.scaleRange.lowerBound, scale * pinch)) }
+  /// this song is the one open in the player
+  private var isOpen: Bool { app.player.song?.id == song.id && app.player.phase == .ready }
+  private var hasCues: Bool { chart?.sections.contains { $0.t != nil } ?? false }
 
   /// the key it is shown in: the player's while this song is open in it, so the two always agree
   private var shownKey: Int { app.player.song?.id == song.id ? app.player.key : key }
   private var display: ChordDisplay { ChordDisplay(chartKey: chartKey, transpose: shownKey, numbers: numbers) }
   private var chartKey: String { chart?.key.isEmpty == false ? chart!.key : (song.key ?? "") }
-  /// the section being played, while this song plays in Practice
+  /// the section being played, while this song is open in the player
   private var playing: Int? {
-    guard app.player.song?.id == song.id, app.player.phase == .ready else { return nil }
+    guard isOpen else { return nil }
     return chart?.activeSection(at: app.player.position)
   }
 
@@ -36,15 +43,36 @@ struct ChartView: View {
       if let chart {
         ScrollViewReader { proxy in
           ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18 * scale) {
+            // not lazy: a chart is short, and scrolling to a section needs every section's real height
+            VStack(alignment: .leading, spacing: 18 * shownScale) {
               ForEach(Array(chart.sections.enumerated()), id: \.offset) { i, section in
-                SectionView(section: section, display: display, scale: scale, current: playing == i).id(i)
+                SectionView(section: section, display: display, scale: shownScale, current: playing == i) {
+                  // a tap on a section's name plays from there
+                  if isOpen, let t = section.t { app.player.seek(to: t) }
+                }
+                .id(i)
               }
             }
             .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
           }
+          .simultaneousGesture(
+            MagnifyGesture()
+              .updating($pinch) { value, state, _ in state = value.magnification }
+              .onEnded { value in
+                scale = min(Self.scaleRange.upperBound, max(Self.scaleRange.lowerBound, scale * value.magnification))
+                SongPrefs.scale = scale
+              }
+          )
           .onChange(of: playing) { _, now in
-            if let now { withAnimation { proxy.scrollTo(now, anchor: .top) } }
+            if follow, let now { withAnimation { proxy.scrollTo(now, anchor: .top) } }
+          }
+          .onChange(of: follow) { _, on in
+            if on, let now = playing { withAnimation { proxy.scrollTo(now, anchor: .top) } }
+          }
+          .onAppear {
+            // back on the chart while the song plays: straight to where it is
+            if follow, let now = playing { proxy.scrollTo(now, anchor: .top) }
           }
         }
       } else if loading {
@@ -61,7 +89,22 @@ struct ChartView: View {
         ContentUnavailableView("No Chart Yet", systemImage: "music.note.list")
       }
     }
-    .toolbar { if chart != nil { ToolbarItem(placement: .topBarTrailing) { settings } } }
+    .toolbar {
+      if chart != nil {
+        if isOpen && hasCues {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button {
+              follow.toggle()
+              SongPrefs.follow = follow
+            } label: {
+              Label(follow ? "Following the Song" : "Not Following", systemImage: follow ? "location.fill" : "location.slash")
+            }
+            .accessibilityValue(follow ? "On" : "Off")
+          }
+        }
+        ToolbarItem(placement: .topBarTrailing) { settings }
+      }
+    }
     .safeAreaInset(edge: .bottom) { if chart != nil && showsKeyBar { keyBar } }
     .task(id: song.id) { await load() }
     .onAppear { key = savedKey }
@@ -90,18 +133,21 @@ struct ChartView: View {
         Text("Numbers").tag(true)
       }
       .disabled(!display.canNumber)
-      Section("Text Size") {
-        Button("Larger", systemImage: "textformat.size.larger") { step(1) }.disabled(scale >= Self.scales.last!)
-        Button("Smaller", systemImage: "textformat.size.smaller") { step(-1) }.disabled(scale <= Self.scales.first!)
+      Section("Text Size (or pinch the chart)") {
+        Button("Larger", systemImage: "textformat.size.larger") { resize(1.2) }.disabled(scale >= Self.scaleRange.upperBound)
+        Button("Smaller", systemImage: "textformat.size.smaller") { resize(1 / 1.2) }.disabled(scale <= Self.scaleRange.lowerBound)
+        Button("Normal Size", systemImage: "textformat.size") { scale = 1; SongPrefs.scale = 1 }.disabled(scale == 1)
+      }
+      if hasCues {
+        Toggle("Follow the Song", systemImage: "location", isOn: Binding(get: { follow }, set: { follow = $0; SongPrefs.follow = $0 }))
       }
     } label: {
       Label("View", systemImage: "textformat.size")
     }
   }
 
-  private func step(_ dir: Int) {
-    let i = Self.scales.firstIndex(of: scale) ?? Self.scales.firstIndex(of: 1)!
-    scale = Self.scales[min(Self.scales.count - 1, max(0, i + dir))]
+  private func resize(_ by: Double) {
+    scale = min(Self.scaleRange.upperBound, max(Self.scaleRange.lowerBound, scale * by))
     SongPrefs.scale = scale
   }
 
@@ -138,14 +184,21 @@ private struct SectionView: View {
   let display: ChordDisplay
   let scale: Double
   let current: Bool
+  let jump: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6 * scale) {
       if !section.label.isEmpty {
-        Text(section.label)
-          .font(.system(size: 13 * scale, weight: .semibold))
-          .textCase(.uppercase)
-          .foregroundStyle(current ? Color.accentColor : .secondary)
+        Button(action: jump) {
+          Text(section.label)
+            .font(.system(size: 13 * scale, weight: .semibold))
+            .textCase(.uppercase)
+            .foregroundStyle(current ? Color.accentColor : .secondary)
+            .frame(minHeight: 28, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .disabled(section.t == nil)
+        .accessibilityHint(section.t == nil ? "" : "Plays from here")
       }
       ForEach(Array(section.lines.enumerated()), id: \.offset) { _, line in
         LineView(line: line, display: display, scale: scale)
