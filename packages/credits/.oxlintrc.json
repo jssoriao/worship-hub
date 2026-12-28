@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc"],
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          { "group": ["**/apps/**", "apps/**"], "message": "The credits module imports nothing from apps/*: the app depends on it, never the other way round (docs/credits.md)." }
+        ]
+      }
+    ]
+  }
+}

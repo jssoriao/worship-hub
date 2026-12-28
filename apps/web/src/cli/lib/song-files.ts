@@ -171,8 +171,8 @@ export function peaksFor(file: string): number[] | null {
 }
 
 /**
- * Key, tempo and beats of a song, from the analysis files next to its stems (Loop Mastering's
- * key_analysis.json and beat_grid.json), with song.json able to correct them:
+ * Key, tempo and beats of a song, from the analysis files next to its stems (key_analysis.json
+ * and beat_grid.json), with song.json able to correct them:
  *   { "key": "Ab", "bpm": 63, "meter": 4 }
  * A corrected meter re-places the accents: every `meter` beats from the first detected downbeat.
  * Beat times are whole milliseconds; `downbeats` are indexes into `beats`. Nothing is returned when
