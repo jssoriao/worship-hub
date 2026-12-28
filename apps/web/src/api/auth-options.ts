@@ -15,6 +15,7 @@ import type { Db } from '../db/client.ts'
 import * as schema from '../db/schema/index.ts'
 import { ac, roles } from '../shared/permissions.ts'
 import { hasJoinRequest, recordSignIn } from './data.ts'
+import { devSignIn } from './dev-auth.ts'
 import { ID_PREFIX, newId, type IdKind } from '../shared/ids.ts'
 
 /** The id kind of a Better Auth model; a model without one (a new plugin table) needs a prefix in ID_PREFIX first. */
@@ -38,6 +39,8 @@ export type AuthDeps = {
   sendCode: (email: string, code: string) => void
   /** Keeps work running after the response is sent (ctx.waitUntil in the Worker). */
   background: (task: Promise<unknown>) => void
+  /** Local development only: sign in as a role without a code (dev-auth.ts). Only when devLoginEnabled (dev-login.ts) holds. */
+  devSignIn?: boolean
   /**
    * Cloudflare Turnstile secret: asking for a sign-in code then needs a token from the widget on the
    * sign-in page (header x-captcha-response), so scripts cannot make the site send mail. An empty
@@ -97,7 +100,9 @@ export function authOptions(deps: AuthDeps) {
               sortBy: { field: 'createdAt', direction: 'asc' },
               limit: 1,
             })
-            return { data: { ...session, activeOrganizationId: first[0]?.organizationId ?? null } }
+            // a session made for a given church keeps it (dev-auth.ts); a sign-in gets the earliest one
+            const given = (session as { activeOrganizationId?: string | null }).activeOrganizationId
+            return { data: { ...session, activeOrganizationId: given ?? first[0]?.organizationId ?? null } }
           },
           // the last sign-in, for the Members page
           after: async (session: { userId: string; createdAt?: Date }) => {
@@ -160,6 +165,7 @@ export function authOptions(deps: AuthDeps) {
       // `Authorization: Bearer <token>` then stands for the session, the same one the cookie names (the web app keeps its cookie).
       // The signature is required, so the bare token stored in the database is not a credential.
       bearer({ requireSignature: true }),
+      ...(deps.devSignIn ? [devSignIn(deps.db)] : []),
       organization({
         ac,
         roles,

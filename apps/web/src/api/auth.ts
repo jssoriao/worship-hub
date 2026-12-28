@@ -8,6 +8,7 @@ import { hasJoinRequest } from './data.ts'
 import { mayEmailToday, mayRequestCode } from './limits.ts'
 import { routeLocalDb } from '../shared/local-neon.ts'
 import { authOptions } from './auth-options.ts'
+import { devLoginEnabled } from './dev-login.ts'
 import type { Bindings } from './env.ts'
 import { describeError, recordError } from './errors.ts'
 import { sendLoginEmail } from './mail.ts'
@@ -62,6 +63,7 @@ function createAuth(env: Bindings) {
       secret: env.BETTER_AUTH_SECRET,
       db: requestDb,
       background,
+      devSignIn: devLoginEnabled(env),
       // missing in an environment = '' = no code can be requested there (fails closed)
       turnstileSecret: env.TURNSTILE_SECRET_KEY ?? '',
       sendCode: (email, code) => {
