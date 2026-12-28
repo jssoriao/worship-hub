@@ -14,6 +14,7 @@ struct NowPlayingBar: View {
     case .loading(let done, let total) where total > 0: "Downloading stems \(done) of \(total)"
     case .idle, .loading: "Opening…"
     case .failed: "Can't open the song"
+    case .askingMobileData: "Download on mobile data?"
     case .ready: [player.keyLabel, player.tempoLabel].compactMap { $0 }.joined(separator: " · ")
     }
   }

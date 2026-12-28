@@ -116,14 +116,22 @@ struct ChartView: View {
   }
 
   private func load() async {
-    loading = true
     problem = nil
+    // the saved copy at once, then the server's answer (nothing new: 304, nothing downloaded)
+    if let data = await app.saved.file(song.id, "chart.pro") { chart = Self.parse(data) }
+    loading = chart == nil
     defer { loading = false }
     do {
-      chart = try await app.api.chart(song.id).map(Chart.parse)
+      let data = try await app.saved.refreshFile(app.api, song.id, "chart.pro")
+      chart = data.flatMap(Self.parse)
     } catch {
-      problem = error.localizedDescription
+      if !(error.isOffline && chart != nil) { problem = error.message }
     }
+  }
+
+  private static func parse(_ data: Data) -> Chart? {
+    let text = String(decoding: data, as: UTF8.self)
+    return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : Chart.parse(text)
   }
 
   private var settings: some View {

@@ -24,12 +24,27 @@ final class FakeServer: ClientTransport {
     for (name, value) in answer.headers { fields[HTTPField.Name(name)!] = value }
     return (HTTPResponse(status: .init(code: answer.status), headerFields: fields), HTTPBody(answer.json))
   }
+
+  /// The same answers for plain file requests (charts, manifests).
+  func fetch(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    let url = request.url!
+    var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+    parts.scheme = nil; parts.host = nil
+    var fields = HTTPFields()
+    for (name, value) in request.allHTTPHeaderFields ?? [:] { fields[HTTPField.Name(name)!] = value }
+    let http = HTTPRequest(method: .get, scheme: url.scheme, authority: url.host, path: parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""), headerFields: fields)
+    seen.withLock { $0.append(http) }
+    let answer = respond(http)
+    var headers = ["Content-Type": "application/json"]
+    for (name, value) in answer.headers { headers[name] = value }
+    return (Data(answer.json.utf8), HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: headers)!)
+  }
 }
 
 private let base = URL(string: "https://x.test")!
 private func hub(_ tokens: TokenStore = MemoryTokenStore(), _ respond: @escaping @Sendable (HTTPRequest) -> FakeServer.Answer) -> (WorshipHub, FakeServer, TokenStore) {
   let server = FakeServer(respond)
-  return (WorshipHub(baseURL: base, tokens: tokens, transport: server), server, tokens)
+  return (WorshipHub(baseURL: base, tokens: tokens, transport: server, fetchFile: { try await server.fetch($0) }), server, tokens)
 }
 
 private let songsJSON = """

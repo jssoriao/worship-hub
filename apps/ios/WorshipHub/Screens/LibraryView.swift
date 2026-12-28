@@ -6,6 +6,7 @@ struct LibraryView: View {
   @Environment(AppModel.self) private var model
   @State private var search = ""
   @State private var choosingChurch = false
+  @State private var showingStorage = false
 
   private var shown: [Song] {
     let words = search.trimmingCharacters(in: .whitespaces)
@@ -24,6 +25,7 @@ struct LibraryView: View {
       .navigationTitle(model.activeChurch?.name ?? "Songs")
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { accountMenu } }
+      .navigationDestination(isPresented: $showingStorage) { StorageView() }
     }
     .sheet(isPresented: $choosingChurch) {
       NavigationStack { ChurchPickerView(inSheet: true) }
@@ -56,6 +58,7 @@ struct LibraryView: View {
       if model.churches.count > 1 {
         Button("Switch Church", systemImage: "building.2") { choosingChurch = true }
       }
+      Button("Storage", systemImage: "internaldrive") { showingStorage = true }
       Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { Task { await model.signOut() } }
     } label: {
       Label("Account", systemImage: "person.crop.circle")

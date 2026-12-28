@@ -26,6 +26,18 @@ struct PlayerView: View {
           switch player.phase {
           case .idle, .loading:
             loading
+          case .askingMobileData(let bytes):
+            ContentUnavailableView {
+              Label("Download on Mobile Data?", systemImage: "antenna.radiowaves.left.and.right")
+            } description: {
+              if let bytes { Text("About \(bytes.sizeText)") }
+            } actions: {
+              VStack(spacing: 12) {
+                Button("Download") { player.answerMobileData(true) }.buttonStyle(.borderedProminent)
+                Button("Always Download") { player.answerMobileData(true, always: true) }
+                Button("Not Now", role: .cancel) { player.answerMobileData(false) }
+              }
+            }
           case .failed(let message):
             ContentUnavailableView {
               Label("Can't Open the Song", systemImage: "exclamationmark.triangle")

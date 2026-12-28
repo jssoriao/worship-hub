@@ -35,6 +35,16 @@ struct MainTabs: View {
     .tabBarMinimizeBehavior(.onScrollDown)
     .modifier(Docked(enabled: model.player.song != nil))
     .sheet(isPresented: $model.showingPlayer) { PlayerView() }
+    .alert(
+      "Download the Next Service?",
+      isPresented: Binding(get: { model.offeringService != nil }, set: { if !$0 { model.answerServiceOffer(false) } }),
+      presenting: model.offeringService
+    ) { _ in
+      Button("Download") { model.answerServiceOffer(true) }
+      Button("Not Now", role: .cancel) { model.answerServiceOffer(false) }
+    } message: { offer in
+      Text("\(offer.songs == 1 ? "1 song" : "\(offer.songs) songs") on mobile data, about \(offer.bytes.sizeText).")
+    }
     #if DEBUG
       // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> (or "first") opens that song in the player
       .task(id: model.songs.count) {

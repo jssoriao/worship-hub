@@ -3,7 +3,7 @@ import WorshipHubAPI
 
 /// A service of the active church: one gathering on a date, with an optional time. Dates and times are wall-clock values
 /// ("2027-01-03", "09:30"), no time zone.
-public struct ServiceSummary: Sendable, Hashable, Identifiable {
+public struct ServiceSummary: Sendable, Hashable, Identifiable, Codable {
   public let id: String
   public let date: String
   public let time: String?
@@ -15,8 +15,12 @@ public struct ServiceSummary: Sendable, Hashable, Identifiable {
 
 /// A line of a service: a song (in the key the service plays it), a plain item (prayer, offering), a header that groups the
 /// lines under it, or an assignment (who serves where). Assignments are not part of the order.
-public struct ServiceItem: Sendable, Hashable, Identifiable {
-  public enum Kind: String, Sendable { case song, item, header, assignment }
+public struct ServiceItem: Sendable, Hashable, Identifiable, Codable {
+  public enum Kind: String, Sendable, Codable { case song, item, header, assignment }
+  public struct Link: Sendable, Hashable, Codable {
+    public let url: URL
+    public let label: String
+  }
   public let id: String
   public let kind: Kind
   public let songId: String?
@@ -27,15 +31,12 @@ public struct ServiceItem: Sendable, Hashable, Identifiable {
   /// the song is archived: the line keeps its name, but nothing of the song can be opened
   public let archived: Bool
   public let notes: String?
-  public let links: [(url: URL, label: String)]
+  public let links: [Link]
   /// who serves (an assignment), by name
   public let people: [String]
-
-  public static func == (a: ServiceItem, b: ServiceItem) -> Bool { a.id == b.id && a.title == b.title && a.key == b.key && a.people == b.people }
-  public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-public struct Service: Sendable, Hashable, Identifiable {
+public struct Service: Sendable, Hashable, Identifiable, Codable {
   public let id: String
   public let date: String
   public let time: String?
@@ -98,7 +99,7 @@ extension WorshipHub {
         ServiceItem(
           id: i.id, kind: ServiceItem.Kind(rawValue: i.kind.rawValue) ?? .item, songId: i.songId, title: i.title, key: i.key, songKey: i.songKey,
           archived: i.archived, notes: i.notes,
-          links: i.links.compactMap { link in URL(string: link.url).map { ($0, link.label) } },
+          links: i.links.compactMap { link in URL(string: link.url).map { ServiceItem.Link(url: $0, label: link.label) } },
           people: i.people.map(\.name)
         )
       }

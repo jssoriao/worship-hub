@@ -61,11 +61,13 @@ struct ServicesView: View {
   private func load() async {
     loading = true
     defer { loading = false }
+    if services.isEmpty, let kept = await model.savedValue([ServiceSummary].self, "services") { services = kept }
     do {
-      services = try await model.api.services()
+      services = try await model.fresh("services") { try await model.api.services() }
       problem = nil
     } catch {
-      problem = error.localizedDescription
+      // offline with a saved list: show it, quietly
+      problem = error.isOffline && !services.isEmpty ? nil : error.message
     }
   }
 }
@@ -148,11 +150,19 @@ struct ServiceView: View {
   }
 
   private func load() async {
+    let name = "service/\(serviceId)"
+    if service == nil { service = await model.savedValue(Service.self, name) }
     do {
-      service = try await model.api.service(serviceId)
-      problem = service == nil ? "This service was deleted." : nil
+      if let found = try await model.api.service(serviceId) {
+        service = try await model.fresh(name) { found }
+        problem = nil
+      } else {
+        service = nil
+        await model.saved.remove(model.savedKey(name))
+        problem = "This service was deleted."
+      }
     } catch {
-      problem = error.localizedDescription
+      problem = error.isOffline && service != nil ? nil : error.message
     }
   }
 }

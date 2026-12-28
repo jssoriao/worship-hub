@@ -1,7 +1,7 @@
 import Foundation
 
 /// The signed-in person, and the church their session is in now.
-public struct Account: Sendable, Hashable {
+public struct Account: Sendable, Hashable, Codable {
   public let id: String
   public let name: String
   public let email: String
@@ -10,14 +10,14 @@ public struct Account: Sendable, Hashable {
 }
 
 /// A church the person belongs to.
-public struct Church: Sendable, Hashable, Identifiable {
+public struct Church: Sendable, Hashable, Identifiable, Codable {
   public let id: String
   public let name: String
   public let slug: String
 }
 
 /// A song of the active church.
-public struct Song: Sendable, Hashable, Identifiable {
+public struct Song: Sendable, Hashable, Identifiable, Codable {
   public let id: String
   public let title: String
   public let artist: String?

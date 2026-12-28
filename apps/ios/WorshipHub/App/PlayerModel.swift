@@ -14,6 +14,8 @@ final class PlayerModel {
     case loading(done: Int, of: Int)
     case ready
     case failed(String)
+    /// on mobile data, the stems wait for a yes (about this many bytes)
+    case askingMobileData(Int64?)
   }
 
   private(set) var phase: Phase = .idle
@@ -32,13 +34,17 @@ final class PlayerModel {
 
   private let player = StemPlayer()
   private var startKey: Int?
-  private let files: StemFiles
+  let files: StemFiles
+  private let saved: SavedStore
+  /// songs whose stems may come over mobile data this time
+  private var allowedOnMobileData: Set<String> = []
   private var loadTask: Task<Void, Never>?
   private var partsTask: Task<Void, Never>?
   private var ticker: Task<Void, Never>?
 
-  init(api: WorshipHub) {
-    files = StemFiles(api: api)
+  init(api: WorshipHub, saved: SavedStore, files: StemFiles) {
+    self.files = files
+    self.saved = saved
     self.api = api
     player.onEnd = { [weak self] in self?.ended() }
     setUpSession()
@@ -81,8 +87,58 @@ final class PlayerModel {
   /// Signed out: nothing of the songs stays on the device.
   func forgetEverything() async {
     dismiss()
+    allowedOnMobileData = []
     await files.removeAll()
     SongPrefs.forget()
+  }
+
+  /// The answer to "Download on mobile data?": yes (this song, or always), or not now.
+  func answerMobileData(_ yes: Bool, always: Bool = false) {
+    guard let song, case .askingMobileData = phase else { return }
+    guard yes else {
+      phase = .failed("Waiting for Wi-Fi.")
+      return
+    }
+    if always { OfflinePrefs.stemsOnMobileData = true }
+    allowedOnMobileData.insert(song.id)
+    phase = .loading(done: 0, of: 0)
+    loadTask = Task { await load(song) }
+  }
+
+  /// Stems may download now: not on mobile data, or it was allowed.
+  private func mayDownload(_ songId: String) -> Bool {
+    !Connection.shared.metered || OfflinePrefs.stemsOnMobileData || allowedOnMobileData.contains(songId)
+  }
+
+  /// The quality to play a song in: the one chosen in Storage; on Auto, a quality already on the device, else data saver on
+  /// mobile data and standard on Wi-Fi.
+  static func audio(_ manifest: Data, songId: String, api: WorshipHub, files: StemFiles) async throws -> SongAudio {
+    let read = { (quality: String) in try SongAudio.read(manifest: manifest, songId: songId, baseURL: api.baseURL, quality: quality) }
+    let chosen = OfflinePrefs.quality
+    if chosen != .auto { return try read(chosen.rawValue) }
+    let ids = try read("standard").tiers.map(\.id)
+    for quality in ["standard", "saver"] where ids.contains(quality) {
+      let audio = try read(quality)
+      if await files.has(firstStems(audio), in: audio) { return audio }
+    }
+    return try read(Connection.shared.metered ? "saver" : "standard")
+  }
+
+  /// The stems the first play needs (combined stems, not their parts).
+  static func firstStems(_ audio: SongAudio) -> [SongStem] {
+    let lazy = Mix.lazyFlags(audio.stems.map { StemLayout(group: $0.group, mix: $0.mix) })
+    return audio.stems.indices.filter { !lazy[$0] }.map { audio.stems[$0] }
+  }
+
+  /// The stems manifest: the saved copy at once (checked with the server meanwhile, used next time), else downloaded.
+  private func manifest(_ songId: String) async throws -> Data {
+    let path = "stems/manifest.json"
+    if let data = await saved.file(songId, path) {
+      Task { [saved, api] in _ = try? await saved.refreshFile(api, songId, path) }
+      return data
+    }
+    guard let data = try await saved.refreshFile(api, songId, path) else { throw APIError.refused("This song has no stems yet.") }
+    return data
   }
 
   /// The song open last, so it is back in the dock after the app starts again.
@@ -113,8 +169,13 @@ final class PlayerModel {
 
   private func load(_ song: Song) async {
     do {
-      let audio = try await api.songAudio(song.id)
+      let audio = try await Self.audio(try await manifest(song.id), songId: song.id, api: api, files: files)
       guard !Task.isCancelled else { return }
+      if !mayDownload(song.id), !(await files.has(Self.firstStems(audio), in: audio)) {
+        phase = .askingMobileData(audio.bytes)
+        return
+      }
+      await files.touch(song.id)
       self.audio = audio
       stems = audio.stems
       let lazy = Mix.lazyFlags(audio.stems.map { StemLayout(group: $0.group, mix: $0.mix) })
@@ -158,7 +219,7 @@ final class PlayerModel {
       #endif
     } catch is CancellationError {
     } catch {
-      if !Task.isCancelled { phase = .failed(error.localizedDescription) }
+      if !Task.isCancelled { phase = .failed(error.message) }
     }
   }
 
@@ -169,8 +230,12 @@ final class PlayerModel {
     partsTask = Task {
       while !Task.isCancelled {
         let missing = audio.stems.indices.filter { !player.stems[$0].hasFile }
-        guard let i = player.needed.first(where: missing.contains) ?? player.warm.first(where: missing.contains) ?? missing.first else { return }
-        guard let url = try? await files.file(for: audio.stems[i], in: audio), !Task.isCancelled else { return }
+        let needed = player.needed.first(where: missing.contains)
+        // on mobile data without a yes, only a part the mix needs now
+        let next = needed ?? (mayDownload(audio.songId) ? player.warm.first(where: missing.contains) ?? missing.first : nil)
+        guard let i = next else { return }
+        // what the mix needs now goes first; the rest waits behind other traffic
+        guard let url = try? await files.file(for: audio.stems[i], in: audio, urgent: needed != nil), !Task.isCancelled else { return }
         try? player.setFile(url, for: i)
         note("part \(audio.stems[i].name) arrived")
         #if DEBUG
@@ -193,7 +258,7 @@ final class PlayerModel {
     do {
       try player.play()
     } catch {
-      phase = .failed(error.localizedDescription)
+      phase = .failed(error.message)
       return
     }
     note("play")
