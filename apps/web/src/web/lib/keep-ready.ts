@@ -4,7 +4,7 @@
  * The stems are not part of this (they are large, and live mode plays nothing); Practice's "Save offline" keeps those.
  */
 import { useEffect, useState } from 'react'
-import { fetchAnalysis } from './analysis'
+import { fetchAnalysis } from './analysis-fetch'
 import { fetchChartText } from './use-chart'
 import { isOffline, readSaved, savedKey } from './saved'
 import type { ServiceFull } from './services-api'

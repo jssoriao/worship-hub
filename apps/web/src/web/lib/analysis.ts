@@ -2,8 +2,6 @@
  * The song analysis for the player (see dev/analysis.ts for where it comes from): chords on the
  * beat grid, sections, and lyrics with a time per word. Times here are seconds.
  */
-import { songFile } from './api'
-import { isOffline, readSaved, savedKey, timeoutSignal, writeSaved } from './saved'
 import { chordNumber, keyName, parseKey, prefersFlats, shiftKey, transposeChord } from './chords'
 
 export type ChordLevel = 'basic' | 'simple' | 'complex'
@@ -82,12 +80,14 @@ export interface SongAnalysis {
   layout?: LayoutRow[]
   /** where the song changes key (a modulation), by time; before the first one the chords count from `key` */
   keys?: KeyMarker[]
+  /** an editor marked it finished: the apps draw the song's chart from it instead of chart.pro */
+  chartReady?: boolean
 }
 /** The choices for `barsPerLine`. */
 export const BARS_PER_LINE = [1, 2, 4] as const
 export type BarsPerLine = (typeof BARS_PER_LINE)[number]
 
-type Raw = {
+export type Raw = {
   key?: unknown
   bpm?: unknown
   beats?: unknown
@@ -97,39 +97,12 @@ type Raw = {
   barsPerLine?: unknown
   layout?: unknown
   keys?: unknown
+  chartReady?: unknown
 }
 const arr = (v: unknown): unknown[][] => (Array.isArray(v) ? v.filter((x): x is unknown[] => Array.isArray(x)) : [])
 const sec = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v / 1000 : 0)
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
-
-/** The song's analysis, or null when it has none (or it cannot be read). */
-export async function fetchAnalysis(id: string): Promise<SongAnalysis | null> {
-  return getAnalysis(songFile(id, 'analysis.json'), savedKey.analysis(id))
-}
-
-/** An earlier version of the song's analysis (see listVersions in analysis-edit.ts). */
-export async function fetchAnalysisVersion(id: string, file: string): Promise<SongAnalysis | null> {
-  return getAnalysis(songFile(id, 'analysis', 'history', file))
-}
-
-/** `saved`: where to keep what loads, and to read it from with no network (a song's current analysis only). */
-async function getAnalysis(url: string, saved?: string): Promise<SongAnalysis | null> {
-  let res: Response
-  const wait = timeoutSignal(8000) // a router with no internet can leave a request hanging
-  try {
-    res = await fetch(url, { cache: 'no-store', signal: saved ? wait.signal : undefined })
-  } catch (e) {
-    const copy = saved && (wait.timedOut() || isOffline(e)) ? await readSaved<Raw>(saved) : undefined
-    return copy ? parseAnalysis(copy.value) : null
-  } finally {
-    wait.done()
-  }
-  if (!res.ok) return null
-  const raw = (await res.json().catch(() => null)) as Raw | null
-  if (raw && saved) void writeSaved(saved, raw)
-  return raw ? parseAnalysis(raw) : null
-}
 
 /** The analysis from its stored form (see toStored in analysis-edit.ts). */
 export function parseAnalysis(raw: Raw): SongAnalysis {
@@ -148,6 +121,7 @@ export function parseAnalysis(raw: Raw): SongAnalysis {
     ...(BARS_PER_LINE.includes(raw.barsPerLine as BarsPerLine) ? { barsPerLine: raw.barsPerLine as BarsPerLine } : {}),
     ...layoutOf(raw.layout),
     ...keysOf(raw.keys),
+    ...(raw.chartReady === true ? { chartReady: true } : {}),
   }
 }
 const MAX_KEYS = 100

@@ -4,7 +4,10 @@
  * chart shows the same chords on the web, iPhone and Android. test/golden.test.ts fails when the file is out of date.
  * Charts here are made up (the repo is public: no real song's lyrics).
  */
+import { numberAnalysis, parseAnalysis, transposeAnalysis } from './analysis'
 import { parseChart } from './chart'
+import { resolveRows } from './lyric-layout'
+import { segmentsOf } from './lyric-rows'
 import { chordDisplay } from './chart-view'
 import { chordNumber, keyName, numberChord, parseKey, respellChord, semitonesBetween, transposeChord } from './chords'
 
@@ -44,6 +47,52 @@ const CHARTS: Record<string, string> = {
   numbersTyped: ['{key: D}', '[1]One [4]four [5/7]five', '[6m7] [b7] [5-G]'].join('\n'),
   noKey: ['[Am]No key [F]given', '{key: C}', '[C]then a key'].join('\n'),
 }
+
+/** Made-up analyses as stored (times in ms): 4/4 at 120 bpm, so a beat is 500 ms and a bar 2 s. */
+const beats = Array.from({ length: 48 }, (_, i) => [i * 500, (i % 4) + 1])
+const chord = (t: number, end: number, name: string, bass = '') => [t, end, name, name, name, bass]
+const word = (w: string, t: number) => [w, t, t + 400]
+const BASE = {
+  v: 1,
+  key: 'G',
+  bpm: 120,
+  beats,
+  chords: [chord(0, 2000, 'G'), chord(2000, 4000, 'C'), chord(4000, 6000, 'G'), chord(6000, 8000, 'D', 'F#'), chord(8000, 10000, 'Em'), chord(10000, 12000, 'C'), chord(12000, 14000, 'G'), chord(14000, 16000, 'D'), chord(16000, 18000, 'A'), chord(18000, 20000, 'E'), chord(20000, 24000, 'N')],
+  sections: [[0, 4000, 'Intro'], [4000, 12000, 'Verse 1'], [12000, 16000, 'Chorus'], [16000, 24000, 'Chorus']],
+  lines: [
+    [4000, 7800, [word('Light', 4000), word('comes', 4600), word('over', 5200), word('the', 6000), word('hill', 6500)]],
+    [8000, 11800, [word('and', 8000), word('stays', 8600), ['a', 10000, 10300, 30], word('while', 10400)], [[10000, 3, 0]]],
+    [12000, 15800, [word('Sing', 12000), word('it', 12500), word('now', 14000)]],
+    [16000, 19800, [word('Sing', 16000), word('it', 16500), word('higher', 18000)]],
+  ],
+  keys: [[16000, 'A']],
+}
+const ANALYSES: Record<string, object> = {
+  timing: BASE,
+  timingOneBar: { ...BASE, barsPerLine: 1 },
+  layout: {
+    ...BASE,
+    // a chord added in the Chords view after the layout was saved (at 15 s), and a section ("Chorus" at 16 s) it does not have
+    chords: [...BASE.chords.slice(0, 7), chord(14000, 15000, 'D'), chord(15000, 16000, 'Bm'), ...BASE.chords.slice(8)],
+    chartReady: true,
+    layout: [
+      ['h', 'Intro', 0],
+      ['c', [0, 2000]],
+      ['h', 'Verse 1', 4000],
+      ['l', 0, [[4000, 0, 0], [6000, 4, 2]]],
+      ['h', 'softly', false],
+      ['l', 1, [[8000, 1, 0], [10000, 2, 0]]],
+      ['h', 'Chorus', 12000],
+      ['l', 2, [[12000, 0, 0], [14000, 2, 0]]],
+    ],
+  },
+  oldLayout: {
+    ...BASE,
+    // headings saved before they were tied to sections: matched by name in time order
+    layout: [['h', 'Verse 1'], ['l', 0, []], ['l', 1, []], ['h', 'chorus'], ['l', 2, []], ['h', 'Gone'], ['l', 3, []]],
+  },
+}
+const sheet = (rows: ReturnType<typeof resolveRows>) => rows.map((r) => (r.kind === 'line' ? { ...r, tokens: r.tokens.map((tk) => ({ ...tk, segments: segmentsOf(tk) })) } : r))
 
 export function golden() {
   const keys = KEYS.map((raw) => {
@@ -89,5 +138,14 @@ export function golden() {
     ['G', 'nope'],
   ].map(([songKey, serviceKey]) => ({ songKey, serviceKey, shift: serviceKeyShift(songKey, serviceKey) }))
   const charts = Object.entries(CHARTS).map(([name, source]) => ({ name, source, chart: parseChart(source) }))
-  return { keys, transpose, respell, numbers, fromNumbers, display, serviceShift, charts }
+  const sheets = Object.entries(ANALYSES).flatMap(([name, stored]) => {
+    const a = parseAnalysis(stored as Parameters<typeof parseAnalysis>[0])
+    return [
+      { name, stored, view: 'simple', rows: sheet(resolveRows(a, 'simple')) },
+      { name, stored, view: 'basic', rows: sheet(resolveRows(a, 'basic')) },
+      { name, stored, view: 'up2', rows: sheet(resolveRows(transposeAnalysis(a, 2), 'simple')) },
+      { name, stored, view: 'numbers', rows: sheet(resolveRows(numberAnalysis(a), 'simple')) },
+    ]
+  })
+  return { keys, transpose, respell, numbers, fromNumbers, display, serviceShift, charts, sheets }
 }

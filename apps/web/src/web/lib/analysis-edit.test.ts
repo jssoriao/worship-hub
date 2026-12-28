@@ -440,3 +440,15 @@ describe('chords placed by hand in a lyric line (older saves)', () => {
     ])
   })
 })
+
+describe('chartReady', () => {
+  it('is kept when saved and read back, and left out when not set', () => {
+    const raw = { v: 1, key: 'G', bpm: 72, beats: [], chords: [], sections: [], lines: [] }
+    const a = parseAnalysis(raw)
+    expect(a.chartReady).toBeUndefined()
+    expect('chartReady' in toStored(a)).toBe(false)
+    const ready = parseAnalysis(JSON.parse(JSON.stringify(toStored({ ...a, chartReady: true }))))
+    expect(ready.chartReady).toBe(true)
+    expect(parseAnalysis({ ...raw, chartReady: 'yes' }).chartReady).toBeUndefined()
+  })
+})

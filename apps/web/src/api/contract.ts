@@ -215,6 +215,8 @@ export const analysis = z
     layout: z
       .array(z.union([z.tuple([z.literal('h'), z.string(), z.union([ms, z.literal(false)]).optional()]), z.tuple([z.literal('c'), z.array(ms)]), z.tuple([z.literal('l'), z.number(), z.array(z.tuple([ms, z.number(), z.number()]))])]))
       .optional(),
+    /** an editor marked it finished: the apps draw the song's chart from it instead of chart.pro */
+    chartReady: z.boolean().optional(),
   })
   .meta({ id: 'Analysis' })
 

@@ -31,7 +31,8 @@ import { LyricTools } from '../components/player/LyricTools'
 import { ShapesView } from '../components/player/ShapesView'
 import { StemTimeline, type TimelineStem } from '../components/player/StemTimeline'
 import type { Instrument } from '../components/player/ChordShape'
-import { fetchAnalysis, fetchAnalysisVersion, indexAt, keyAt, numberAnalysis, transposeAnalysis, type ChordLevel, type SongAnalysis } from '../lib/analysis'
+import { fetchAnalysis, fetchAnalysisVersion } from '../lib/analysis-fetch'
+import { indexAt, keyAt, numberAnalysis, transposeAnalysis, type ChordLevel, type SongAnalysis } from '../lib/analysis'
 import { approveLine, copyBars, retimeLines, copySectionChords, copySectionLyrics, listVersions, removeChordAt, removeSectionAt, retimeWords, saveAnalysis, setChordAt, setKeyAt, setKeyToChord, setSectionAt, type AnalysisVersion } from '../lib/analysis-edit'
 import { resolveRows } from '../lib/lyric-layout'
 import { lyricChanges } from '../lib/lyric-rows'
@@ -1017,6 +1018,8 @@ export default function PracticePage() {
         onSave={() => void saveDraft().then((saved) => saved && exitEdit())}
         onDiscard={exitEdit}
         onVersions={showVersions}
+        chartReady={!!shown.chartReady}
+        onChartReady={(ready) => change((a) => ({ ...a, chartReady: ready || undefined }))}
       >
         {prefs.view === 'chords' ? (
           barClip ? <BarPaste clip={barClip} onDone={endPaste} /> : null

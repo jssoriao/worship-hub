@@ -549,6 +549,9 @@
                 }
               ]
             }
+          },
+          "chartReady": {
+            "type": "boolean"
           }
         },
         "required": [

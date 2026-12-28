@@ -1,0 +1,312 @@
+import SwiftUI
+import WorshipHubKit
+import WorshipHubMusic
+
+/// What a chart screen draws, whichever file it comes from: sections ("blocks"), each with its rows. A song whose analysis is
+/// marked ready for charts is drawn from `analysis.json` (followed by section or by word); else from `chart.pro` (by section,
+/// from its cues).
+struct SheetBlock: Identifiable {
+  let id: Int
+  let label: String
+  /// where the section starts in the song (nil: not known, a chart section with no cue)
+  let t: Double?
+  /// its first words, to tell repeated sections apart
+  let preview: String
+  let rows: [SheetItem]
+}
+
+enum SheetItem: Hashable {
+  case chartLine(ChartLine)
+  /// a row of chords or a sung line of the analysis
+  case row(SheetRow)
+}
+
+/// One row of one block: what pages are made of (a heading travels with its block's first row).
+struct UnitID: Hashable {
+  let block: Int
+  let row: Int
+}
+
+enum SheetSource {
+  case chart(Chart)
+  case analysis(Analysis)
+
+  /// The blocks of a `chart.pro` chart.
+  static func blocks(_ chart: Chart) -> [SheetBlock] {
+    chart.sections.enumerated().map { i, s in
+      let words = s.lines.lazy.map { $0.map(\.text).joined() }.first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+      return SheetBlock(id: i, label: s.label, t: s.t, preview: words.trimmingCharacters(in: .whitespaces), rows: s.lines.map(SheetItem.chartLine))
+    }
+  }
+
+  /// The blocks of an analysis sheet: each heading opens one; rows before the first heading make a block with no name.
+  static func blocks(_ rows: [SheetRow]) -> [SheetBlock] {
+    var out: [SheetBlock] = []
+    var label = ""
+    var t: Double?
+    var items: [SheetItem] = []
+    var started = false
+    func close() {
+      guard started || !items.isEmpty else { return }
+      let preview = items.lazy.compactMap { item -> String? in
+        if case .row(.line(_, _, _, let tokens)) = item { return tokens.map(\.w).joined(separator: " ") }
+        return nil
+      }.first ?? ""
+      out.append(SheetBlock(id: out.count, label: label, t: t, preview: preview, rows: items))
+    }
+    for row in rows {
+      if case .section(let name, let at, let section) = row {
+        close()
+        label = name
+        t = section ?? at
+        items = []
+        started = true
+      } else {
+        items.append(.row(row))
+      }
+    }
+    close()
+    return out
+  }
+}
+
+// MARK: Rows
+
+/// A row of chords with no words: tap to play from there (while the song is open).
+struct ChordRowView: View {
+  let names: [String]
+  let starts: [Double]
+  let analysis: Analysis
+  let scale: Double
+
+  var body: some View {
+    FlowLayout(spacing: 14 * scale, lineSpacing: 4 * scale) {
+      ForEach(Array(names.enumerated()), id: \.offset) { k, name in
+        HStack(spacing: 4) {
+          if let marker = analysis.keyMarker(at: starts[k]) { KeyTagView(key: marker.key, scale: scale) }
+          Text(name).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(.tint)
+        }
+      }
+    }
+  }
+}
+
+/// A sung line: chords over the letters they sit on. The line being sung is marked, and its words light up as they are
+/// sung (this view alone follows the playhead, so the rest of the chart does not redraw).
+struct SungLineView: View {
+  @Environment(AppModel.self) private var app
+  let tokens: [Token]
+  let analysis: Analysis
+  let scale: Double
+  /// it is the line being sung (Words follow): its words light up
+  let current: Bool
+
+  var body: some View {
+    let position = current ? app.player.position : -1
+    FlowLayout(spacing: 6 * scale, lineSpacing: 4 * scale) {
+      ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
+        let sung = current && position >= token.t
+        HStack(alignment: .bottom, spacing: 0) {
+          ForEach(token.segments, id: \.from) { segment in
+            VStack(alignment: .leading, spacing: 0) {
+              HStack(spacing: 3) {
+                ForEach(segment.chords, id: \.t) { chord in
+                  if let marker = analysis.keyMarker(at: chord.t) { KeyTagView(key: marker.key, scale: scale) }
+                  Text(chord.name).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(.tint)
+                }
+                Text(" ").font(.system(size: 15 * scale, weight: .bold))
+              }
+              Text(segment.text.isEmpty ? " " : segment.text)
+                .font(.system(size: 17 * scale))
+                .foregroundStyle(sung ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            }
+          }
+        }
+      }
+    }
+    .padding(.vertical, 2)
+    .padding(.horizontal, 6)
+    .background(current ? Color.accentColor.opacity(0.12) : .clear, in: .rect(cornerRadius: 8))
+    .padding(.horizontal, -6)
+  }
+}
+
+/// "Key A" in front of the chord a new key starts at.
+struct KeyTagView: View {
+  let key: String
+  let scale: Double
+
+  var body: some View {
+    Text("Key \(key)").font(.system(size: 11 * scale, weight: .semibold)).padding(.horizontal, 4).background(.tint.opacity(0.15), in: .capsule)
+  }
+}
+
+/// A block's name: a button that plays from there while the song is open.
+struct BlockHeading: View {
+  let label: String
+  let scale: Double
+  let current: Bool
+  let canPlay: Bool
+  let play: () -> Void
+
+  var body: some View {
+    Button(action: play) {
+      Text(label)
+        .font(.system(size: 13 * scale, weight: .semibold))
+        .textCase(.uppercase)
+        .foregroundStyle(current ? Color.accentColor : .secondary)
+        .frame(minHeight: 28, alignment: .leading)
+    }
+    .buttonStyle(.plain)
+    .disabled(!canPlay)
+    .accessibilityHint(canPlay ? "Plays from here" : "")
+  }
+}
+
+// MARK: Pages
+
+/// Lays rows out top to bottom in columns as tall as the screen, `perPage` columns to a page, pages side by side: a
+/// horizontal scroll that pages through them shows one page at a time.
+struct PagedColumns: Layout {
+  var pageWidth: CGFloat
+  var height: CGFloat
+  var perPage: Int
+  var padding: CGFloat = 16
+  var gap: CGFloat = 28
+  var spacing: CGFloat = 6
+
+  var columnWidth: CGFloat { max(80, (pageWidth - 2 * padding - gap * CGFloat(perPage - 1)) / CGFloat(perPage)) }
+
+  private func arrange(_ subviews: Subviews) -> (points: [CGPoint], pages: Int) {
+    var points: [CGPoint] = []
+    var column = 0
+    var y = padding
+    var inColumn = 0
+    let bottom = height - padding
+    for view in subviews {
+      let h = view.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
+      if inColumn > 0, y + h > bottom {
+        column += 1
+        y = padding
+        inColumn = 0
+      }
+      let page = column / perPage
+      let x = CGFloat(page) * pageWidth + padding + CGFloat(column % perPage) * (columnWidth + gap)
+      points.append(CGPoint(x: x, y: y))
+      y += h + spacing
+      inColumn += 1
+    }
+    return (points, column / perPage + 1)
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    CGSize(width: CGFloat(arrange(subviews).pages) * pageWidth, height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let (points, _) = arrange(subviews)
+    for (view, point) in zip(subviews, points) {
+      view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: ProposedViewSize(width: columnWidth, height: nil))
+    }
+  }
+}
+
+// MARK: Sections at the side
+
+/// The song's sections down the side of the chart, short ("V1", "C"): a touch opens the full list (with each one's first
+/// words, as a song has several of the same name), and a drag along them goes straight there.
+struct SectionRail: View {
+  let blocks: [SheetBlock]
+  let go: (SheetBlock) -> Void
+  @State private var open = false
+
+  private var named: [SheetBlock] { blocks.filter { !$0.label.isEmpty } }
+
+  var body: some View {
+    if named.count >= 2 {
+      if open { list } else { rail }
+    }
+  }
+
+  private var rail: some View {
+    GeometryReader { geo in
+      let step = min(24, max(12, (geo.size.height - 12) / CGFloat(max(1, named.count))))
+      VStack(spacing: 0) {
+        ForEach(named) { block in
+          Text(Self.short(block.label))
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: step, maxHeight: step)
+        }
+      }
+      .padding(.vertical, 6)
+      .frame(width: 34)
+      .glassEffect(.regular, in: .capsule)
+      .frame(maxHeight: .infinity)
+      .contentShape(.rect)
+      .gesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged { value in
+            // a drag scrubs through the sections; a touch that does not move opens the list
+            guard abs(value.translation.height) > 8 else { return }
+            let top = (geo.size.height - CGFloat(named.count) * step) / 2
+            let i = Int(((value.location.y - top) / step).rounded(.down))
+            if named.indices.contains(i) { go(named[i]) }
+          }
+          .onEnded { value in
+            if abs(value.translation.height) <= 8 { withAnimation(.snappy) { open = true } }
+          }
+      )
+    }
+    .frame(width: 34)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Sections")
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction { open = true }
+  }
+
+  private var list: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Text("Sections").font(.headline)
+        Spacer()
+        Button { withAnimation(.snappy) { open = false } } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+          .accessibilityLabel("Close")
+      }
+      .padding(.leading, 14)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(named) { block in
+            Button {
+              go(block)
+              withAnimation(.snappy) { open = false }
+            } label: {
+              VStack(alignment: .leading, spacing: 1) {
+                Text(block.label).font(.subheadline.weight(.semibold))
+                if !block.preview.isEmpty { Text(block.preview).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+              }
+              .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+              .padding(.horizontal, 14)
+              .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+      .scrollBounceBehavior(.basedOnSize)
+    }
+    .frame(width: 240)
+    .frame(maxHeight: 420)
+    .glassEffect(.regular, in: .rect(cornerRadius: 22))
+    .transition(.scale(scale: 0.9, anchor: .trailing).combined(with: .opacity))
+  }
+
+  /// "Verse 1" -> "V1", "Pre-Chorus" -> "PC", "Chorus" -> "C", "Bridge 2" -> "B2"
+  static func short(_ label: String) -> String {
+    let parts = label.split(whereSeparator: { $0 == " " || $0 == "-" })
+    let text = parts.map { part in part.allSatisfy(\.isNumber) ? String(part) : String(part.prefix(1)).uppercased() }.joined()
+    return String(text.prefix(3))
+  }
+}
