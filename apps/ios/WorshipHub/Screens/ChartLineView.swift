@@ -58,8 +58,12 @@ struct FlowLayout: Layout {
   var lineSpacing: CGFloat = 4
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let rows = arrange(subviews, width: proposal.width ?? .infinity)
-    return CGSize(width: rows.map(\.width).max() ?? 0, height: rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, rows.count - 1)))
+    let width = proposal.width ?? .infinity
+    let rows = arrange(subviews, width: width)
+    let widest = rows.map(\.width).max() ?? 0
+    // the width offered (when there is one), not the widest row: placed in a frame a hair narrower than a row (sizes are
+    // rounded to pixels, often after a pinch), that row's last word would wrap onto a row no height was kept for
+    return CGSize(width: width.isFinite ? max(widest, width) : widest, height: rows.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, rows.count - 1)))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -81,7 +85,8 @@ struct FlowLayout: Layout {
     var rows: [Row] = [Row()]
     for i in subviews.indices {
       let size = subviews[i].sizeThatFits(.unspecified)
-      if !rows[rows.count - 1].items.isEmpty && rows[rows.count - 1].width + spacing + size.width > width { rows.append(Row()) }
+      // half a point of slack: the same pieces must wrap the same way when measured and when placed
+    if !rows[rows.count - 1].items.isEmpty && rows[rows.count - 1].width + spacing + size.width > width + 0.5 { rows.append(Row()) }
       var row = rows[rows.count - 1]
       row.width += (row.items.isEmpty ? 0 : spacing) + size.width
       row.height = max(row.height, size.height)

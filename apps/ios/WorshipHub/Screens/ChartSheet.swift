@@ -303,10 +303,12 @@ struct SectionRail: View {
     .transition(.scale(scale: 0.9, anchor: .trailing).combined(with: .opacity))
   }
 
-  /// "Verse 1" -> "V1", "Pre-Chorus" -> "PC", "Chorus" -> "C", "Bridge 2" -> "B2"
+  /// "Verse 1" -> "V1", "Pre-Chorus" -> "PC", "Chorus" -> "C", "Bridge 2" -> "B2"; what is in brackets ("Bridge (2x)") and
+  /// marks are left out
   static func short(_ label: String) -> String {
-    let parts = label.split(whereSeparator: { $0 == " " || $0 == "-" })
+    let plain = label.replacingOccurrences(of: #"\([^)]*\)?|\[[^\]]*\]?"#, with: " ", options: .regularExpression)
+    let parts = plain.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
     let text = parts.map { part in part.allSatisfy(\.isNumber) ? String(part) : String(part.prefix(1)).uppercased() }.joined()
-    return String(text.prefix(3))
+    return text.isEmpty ? String(label.prefix(1)) : String(text.prefix(3))
   }
 }
