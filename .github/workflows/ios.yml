@@ -6,6 +6,10 @@ on:
     paths:
       - apps/ios/**
       - contracts/**
+      # the API the app talks to (its description is contracts/openapi.json, but a change there is checked here too)
+      - apps/web/src/api/**
+      - apps/web/src/shared/**
+      - apps/web/src/db/**
       - .github/workflows/ios.yml
       # docs alone need no Mac (macOS runners are scarce and slow to start)
       - '!**/*.md'

@@ -12,44 +12,77 @@ permissions:
   contents: read
 
 jobs:
+  # What the pull request changes: each part of the repo is checked only when it (or what it builds on) changed.
+  # Native apps have their own workflows (ios.yml, android.yml) with path filters.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.paths.outputs.web }}
+      credits: ${{ steps.paths.outputs.credits }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # the pull request's merge commit and its first parent (the base): their difference is the pull request
+          fetch-depth: 2
+      - id: paths
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          printf '%s\n' "$files"
+          has() { printf '%s\n' "$files" | grep -qE "$1" && echo true || echo false; }
+          echo "web=$(has '^(apps/web/|contracts/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+          echo "credits=$(has '^(packages/credits/|\.github/workflows/ci\.yml$)')" >> "$GITHUB_OUTPUT"
+  # Required for merging, so it always runs: with no web changes it passes at once.
   checks:
     name: Lint, build and test
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/web
+    env:
+      WEB: ${{ needs.changes.outputs.web }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.WEB != 'true'
+        working-directory: .
+        run: echo "No changes to the web app, its API or the contracts, so nothing to check here."
+      - if: env.WEB == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.WEB == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.4.2
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - if: env.WEB == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Lint
+      - if: env.WEB == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: env.WEB == 'true'
+        name: Lint
         run: pnpm lint
-
-      - name: Build (types and bundle)
+      - if: env.WEB == 'true'
+        name: Build (types and bundle)
         run: pnpm build
-
       # Bundles the Worker the way the deploy does (no upload, no Cloudflare login), so a bundling error
       # fails the pull request instead of the deploy on main.
-      - name: Bundle the Worker
+      - if: env.WEB == 'true'
+        name: Bundle the Worker
         run: pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
-      - name: Test
+      - if: env.WEB == 'true'
+        name: Test
         run: pnpm test
   credits:
     name: Credits module
+    needs: changes
+    if: needs.changes.outputs.credits == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
