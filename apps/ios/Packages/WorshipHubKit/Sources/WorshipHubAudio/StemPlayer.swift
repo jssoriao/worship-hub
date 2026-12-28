@@ -123,12 +123,10 @@ public final class StemPlayer {
     }
     files[index] = file
     measure()
-    if isPlaying {
-      // the others keep going: start this one where they are now, on their clock
-      // a moment ahead, so it is scheduled by the time the others get there
-      let joinAt = position + (engine.isInManualRenderingMode ? 0 : 0.15)
-      schedule(index, from: joinAt)
-      player.play(at: clockTime(forSong: joinAt))
+    if isPlaying, let join = joinPoint() {
+      // the others keep going: this one starts on their timeline, a moment ahead, at the song time they will be at then
+      schedule(index, from: join.song)
+      player.play(at: join.at)
     }
     applyMix()
   }
@@ -147,8 +145,21 @@ public final class StemPlayer {
 
   /// Where the song is, in song seconds.
   public var position: Double {
-    guard isPlaying, let clock, let nodeTime = clock.lastRenderTime, let playerTime = clock.playerTime(forNodeTime: nodeTime) else { return startTime }
+    guard isPlaying, let clock, let nodeTime = clock.lastRenderTime, nodeTime.isSampleTimeValid || nodeTime.isHostTimeValid,
+      let playerTime = clock.playerTime(forNodeTime: nodeTime)
+    else { return startTime }
     return min(duration, startTime + max(0, Double(playerTime.sampleTime) / clockRate))
+  }
+
+  /// Where each stem's player is in the song right now (seconds), nil for one not playing. While they play in step these are
+  /// the same: a check for testing on a device.
+  public var stemPositions: [Double?] {
+    players.enumerated().map { i, player in
+      guard isPlaying, let file = files[i], let now = player.lastRenderTime, now.isSampleTimeValid || now.isHostTimeValid,
+        let t = player.playerTime(forNodeTime: now), t.sampleTime >= 0
+      else { return nil }
+      return startTime + Double(t.sampleTime) / file.processingFormat.sampleRate
+    }
   }
 
   public func play() throws {
@@ -192,19 +203,22 @@ public final class StemPlayer {
     startTime = seconds
     for i in players.indices { schedule(i, from: seconds) }
     scheduleClicks(from: seconds)
-    // one moment for all, a little ahead so every player is ready by then
-    let when: AVAudioTime? = engine.isInManualRenderingMode ? nil : AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.08))
+    // One start moment for all, far enough ahead that every player is ready by then: each has read its first audio
+    // (prepare) before the moment is chosen, so starting them one by one is quick. A moment already past would leave a
+    // player behind the others for the whole song.
+    for (i, player) in players.enumerated() where files[i] != nil { player.prepare(withFrameCount: 8192) }
+    let when: AVAudioTime? = engine.isInManualRenderingMode ? nil : AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.25))
     for (i, player) in players.enumerated() where files[i] != nil { player.play(at: when) }
     clickPlayer.play(at: when)
     isPlaying = true
   }
 
-  /// The time on the players' clock at which the song reaches `seconds`, while playing.
-  private func clockTime(forSong seconds: Double) -> AVAudioTime? {
-    guard !engine.isInManualRenderingMode, let clock, let nodeTime = clock.lastRenderTime, let playerTime = clock.playerTime(forNodeTime: nodeTime) else { return nil }
-    let ahead = (seconds - startTime) - Double(playerTime.sampleTime) / clockRate
-    guard nodeTime.isHostTimeValid else { return nil }
-    return AVAudioTime(hostTime: nodeTime.hostTime + AVAudioTime.hostTime(forSeconds: max(0, ahead / tempo)))
+  /// A moment ahead on the players' own timeline (sample time, not the wall clock), and the song time they reach then.
+  private func joinPoint(lead seconds: Double = 0.3) -> (at: AVAudioTime, song: Double)? {
+    guard let clock, let now = clock.lastRenderTime, now.isSampleTimeValid else { return nil }
+    let at = AVAudioTime(sampleTime: now.sampleTime + AVAudioFramePosition(seconds * now.sampleRate), atRate: now.sampleRate)
+    guard let playerTime = clock.playerTime(forNodeTime: at) else { return nil }
+    return (at, startTime + Double(playerTime.sampleTime) / clockRate)
   }
 
   private func schedule(_ index: Int, from seconds: Double) {

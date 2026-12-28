@@ -1,10 +1,9 @@
 import SwiftUI
 import WorshipHubKit
 
-/// The church's songs: a sidebar on iPad, a list on iPhone.
+/// The church's songs. A tap opens the song's page (its chart, and Play).
 struct LibraryView: View {
   @Environment(AppModel.self) private var model
-  @State private var selected: Song.ID?
   @State private var search = ""
   @State private var choosingChurch = false
 
@@ -15,21 +14,16 @@ struct LibraryView: View {
   }
 
   var body: some View {
-    NavigationSplitView {
-      List(shown, selection: $selected) { song in
-        SongRow(song: song).tag(song.id)
+    NavigationStack {
+      List(shown) { song in
+        NavigationLink(value: song) { SongRow(song: song, playing: model.player.song?.id == song.id) }
       }
       .overlay { emptyState }
       .refreshable { await model.loadSongs() }
       .searchable(text: $search, prompt: "Songs")
       .navigationTitle(model.activeChurch?.name ?? "Songs")
+      .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar { ToolbarItem(placement: .topBarTrailing) { accountMenu } }
-    } detail: {
-      if let song = model.songs.first(where: { $0.id == selected }) {
-        SongDetailView(song: song)
-      } else {
-        ContentUnavailableView("Choose a Song", systemImage: "music.note.list")
-      }
     }
     .sheet(isPresented: $choosingChurch) {
       NavigationStack { ChurchPickerView(inSheet: true) }
@@ -69,21 +63,26 @@ struct LibraryView: View {
   }
 }
 
-/// One song in the list: its title, then artist and key.
+/// One song in the list: its title, then artist and key; a mark while it is the open song.
 struct SongRow: View {
   let song: Song
+  var playing = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(song.title)
+      HStack(spacing: 6) {
+        if playing { Image(systemName: "waveform").foregroundStyle(.tint).accessibilityLabel("Open in the player") }
+        Text(song.title)
+      }
       let facts = [song.artist, song.key].compactMap { $0 }.joined(separator: " · ")
       if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(.secondary) }
     }
   }
 }
 
-/// A song: its chart, with Practice (the stems) and the song's facts a tap away.
+/// A song: its chart, with Play (into the player at the bottom) and the song's facts a tap away.
 struct SongDetailView: View {
+  @Environment(AppModel.self) private var model
   let song: Song
   /// semitones a service plays it from the recording
   var serviceShift: Int?
@@ -96,7 +95,10 @@ struct SongDetailView: View {
       .toolbar {
         ToolbarItemGroup(placement: .topBarTrailing) {
           if song.hasStems {
-            NavigationLink { PlayerView(song: song, serviceShift: serviceShift) } label: { Label("Practice", systemImage: "slider.vertical.3") }
+            Button {
+              model.player.open(song, key: SongPrefs.key(song.id) != 0 ? nil : serviceShift)
+              model.showingPlayer = true
+            } label: { Label("Play", systemImage: "play.fill") }
           }
           Button { showingFacts = true } label: { Label("About", systemImage: "info.circle") }
         }

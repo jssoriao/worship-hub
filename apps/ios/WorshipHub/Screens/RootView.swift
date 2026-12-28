@@ -9,23 +9,14 @@ struct RootView: View {
     case .starting: ProgressView()
     case .signedOut: SignInView()
     case .choosingChurch: NavigationStack { ChurchPickerView() }
-    case .ready:
-      #if DEBUG
-        // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> opens straight into Practice
-        if let id = ProcessInfo.processInfo.environment["WORSHIPHUB_PRACTICE"], let song = model.songs.first(where: { $0.id == id }) {
-          NavigationStack { SongDetailView(song: song) }
-        } else {
-          MainTabs()
-        }
-      #else
-        MainTabs()
-      #endif
+    case .ready: MainTabs()
     }
   }
 }
 
-/// Songs and services: a tab bar on iPhone, a sidebar on iPad.
+/// Songs and services: a tab bar on iPhone, a sidebar on iPad. The open song is docked above the tab bar on every screen.
 struct MainTabs: View {
+  @Environment(AppModel.self) private var model
   enum Page: String { case songs, services }
   #if DEBUG
     // testing in the simulator: WORSHIPHUB_TAB=services opens on that tab
@@ -35,10 +26,39 @@ struct MainTabs: View {
   #endif
 
   var body: some View {
+    @Bindable var model = model
     TabView(selection: $page) {
       Tab("Songs", systemImage: "music.note.list", value: Page.songs) { LibraryView() }
       Tab("Services", systemImage: "calendar", value: Page.services) { ServicesView() }
     }
     .tabViewStyle(.sidebarAdaptable)
+    .tabBarMinimizeBehavior(.onScrollDown)
+    .modifier(Docked(enabled: model.player.song != nil))
+    .sheet(isPresented: $model.showingPlayer) { PlayerView() }
+    #if DEBUG
+      // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> (or "first") opens that song in the player
+      .task(id: model.songs.count) {
+        guard let id = ProcessInfo.processInfo.environment["WORSHIPHUB_PRACTICE"],
+          let song = model.songs.first(where: { $0.id == id || (id == "first" && $0.hasStems) })
+        else { return }
+        if model.player.song?.id != song.id { model.player.open(song) }
+        model.showingPlayer = ProcessInfo.processInfo.environment["WORSHIPHUB_SHEET"] != "0"
+      }
+    #endif
+  }
+}
+
+/// The docked player, shown while a song is open.
+private struct Docked: ViewModifier {
+  let enabled: Bool
+
+  func body(content: Content) -> some View {
+    if #available(iOS 26.1, *) {
+      content.tabViewBottomAccessory(isEnabled: enabled) { NowPlayingBar() }
+    } else if enabled {
+      content.tabViewBottomAccessory { NowPlayingBar() }
+    } else {
+      content
+    }
   }
 }

@@ -20,6 +20,8 @@ final class AppModel {
   private(set) var loadingSongs = false
   /// The last failure, shown where it happened; cleared by the next try.
   var problem: String?
+  /// the full player is open over the screens (the docked bar opens it)
+  var showingPlayer = false
 
   let api: WorshipHub
   /// the open song, playing on every screen
@@ -80,6 +82,7 @@ final class AppModel {
   }
 
   func signOut() async {
+    showingPlayer = false
     await player.forgetEverything()
     await api.signOut()
     account = nil
@@ -96,6 +99,7 @@ final class AppModel {
       try await api.setActiveChurch(church.id)
       // songs belong to a church: the open one closes
       player.close()
+      showingPlayer = false
       account = try await api.account()
       songs = []
       phase = .ready
@@ -113,6 +117,10 @@ final class AppModel {
     do {
       songs = try await api.songs()
       problem = nil
+      // the song that was open last time comes back to the dock, not playing
+      if player.song == nil, let last = PlayerModel.lastSongId, let song = songs.first(where: { $0.id == last }), song.hasStems {
+        player.open(song)
+      }
     } catch APIError.signedOut {
       await signOut()
     } catch APIError.noActiveChurch {

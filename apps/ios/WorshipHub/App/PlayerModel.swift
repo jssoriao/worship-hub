@@ -73,15 +73,28 @@ final class PlayerModel {
     close()
     self.song = song
     startKey = key
+    Self.lastSongId = song.id
     phase = .loading(done: 0, of: 0)
     loadTask = Task { await load(song) }
   }
 
   /// Signed out: nothing of the songs stays on the device.
   func forgetEverything() async {
-    close()
+    dismiss()
     await files.removeAll()
     SongPrefs.forget()
+  }
+
+  /// The song open last, so it is back in the dock after the app starts again.
+  static var lastSongId: String? {
+    get { UserDefaults.standard.string(forKey: "player.lastSong") }
+    set { UserDefaults.standard.set(newValue, forKey: "player.lastSong") }
+  }
+
+  /// Closes the song: the dock goes away.
+  func dismiss() {
+    close()
+    Self.lastSongId = nil
   }
 
   func close() {
@@ -157,6 +170,10 @@ final class PlayerModel {
         guard let i = player.needed.first(where: missing.contains) ?? player.warm.first(where: missing.contains) ?? missing.first else { return }
         guard let url = try? await files.file(for: audio.stems[i], in: audio), !Task.isCancelled else { return }
         try? player.setFile(url, for: i)
+        note("part \(audio.stems[i].name) arrived")
+        #if DEBUG
+          if player.isPlaying { checkStep() }
+        #endif
         sync()
       }
     }
@@ -177,13 +194,31 @@ final class PlayerModel {
       phase = .failed(error.localizedDescription)
       return
     }
+    note("play")
     sync()
     startTicking()
     updateNowPlaying()
+    #if DEBUG
+      checkStep()
+    #endif
   }
+
+  #if DEBUG
+    /// Testing on a device: a second after a start, how far each stem is from the first (milliseconds), in the console.
+    private func checkStep() {
+      Task {
+        try? await Task.sleep(for: .seconds(1))
+        let at = player.stemPositions
+        guard let first = at.compactMap({ $0 }).first else { return }
+        let gaps = zip(stems, at).map { stem, t in "\(stem.name)=\(t.map { String(format: "%.1f", ($0 - first) * 1000) } ?? "-")" }
+        print("[step] ms from \(stems.first?.name ?? ""): \(gaps.joined(separator: " "))")
+      }
+    }
+  #endif
 
   func pause() {
     player.pause()
+    note("pause")
     sync()
     stopTicking()
     updateNowPlaying()
@@ -191,8 +226,12 @@ final class PlayerModel {
 
   func seek(to seconds: Double) {
     player.seek(to: seconds)
+    note("seek")
     sync()
     updateNowPlaying()
+    #if DEBUG
+      if isPlaying { checkStep() }
+    #endif
   }
 
   func skip(_ seconds: Double) {
@@ -216,6 +255,7 @@ final class PlayerModel {
     var state = player.mix[i]
     edit(&state)
     player.setMix(state, for: i)
+    note("mix \(stems[i].name) muted \(state.muted) solo \(state.solo) volume \(String(format: "%.2f", state.volume)) -> playing \(zip(stems, player.gains).filter { $1 > 0 }.map { $0.0.name })")
     sync()
     // a part the new mix needs goes to the front of the downloads
     if !player.needed.isEmpty { fetchParts() }
@@ -232,9 +272,19 @@ final class PlayerModel {
   /// The key, semitones from the recording; the chart shows the same.
   func setKey(_ semitones: Int) {
     player.setKey(semitones)
+    note("key")
     if let song { SongPrefs.setKey(player.key, for: song.id) }
     sync()
   }
+
+  #if DEBUG
+    /// Testing on a device: what happened, in the console.
+    private func note(_ what: String) {
+      print("[player] \(what) at \(String(format: "%.2f", player.position)) key \(player.key) tempo \(String(format: "%.2f", player.tempo)) playing \(player.isPlaying)")
+    }
+  #else
+    private func note(_ what: String) {}
+  #endif
 
   /// One step faster (+1) or slower (-1): a whole BPM when the tempo is known, else 5 %, like the web.
   func stepTempo(_ dir: Int) {
@@ -243,6 +293,7 @@ final class PlayerModel {
     let clamped = min(StemPlayer.tempoRange.upperBound, max(StemPlayer.tempoRange.lowerBound, next))
     let snapped = abs(clamped - 1) < 1e-6 || (bpm > 0 && (bpm * clamped).rounded() == bpm.rounded()) ? 1 : clamped
     player.setTempo(snapped)
+    note("tempo")
     if let song { SongPrefs.setTempo(player.tempo, for: song.id) }
     sync()
     updateNowPlaying()
@@ -297,6 +348,9 @@ final class PlayerModel {
     let session = AVAudioSession.sharedInstance()
     try? session.setCategory(.playback, mode: .default, options: [])
     let center = NotificationCenter.default
+    #if DEBUG
+      center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { _ in print("[player] audio engine configuration changed (route or format)") }
+    #endif
     center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
       let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
       MainActor.assumeIsolated { if began { self?.pause() } }

@@ -163,22 +163,39 @@ private func peak(_ samples: [Float]) -> (time: Double, height: Float) {
   }
 
   @Test func aPartThatArrivesLateJoinsInStep() throws {
+    for tempo in [1.0, 1.25] {
+      let player = try offlinePlayer()
+      // a combined drums stem and one part, the part not downloaded yet
+      try player.load([
+        PlayerStem(name: "Drums", group: "drums", mix: true, file: try stemFile("drums", clicks: [1.5], height: 0.3)),
+        PlayerStem(name: "Kick", group: "drums", file: nil),
+      ])
+      player.setTempo(tempo)
+      player.setMix(MixState(solo: true), for: 1)
+      #expect(player.needed == [1])
+      #expect(player.gains == [1, 0])
+      try player.play()
+      _ = try render(player, seconds: 0.5)
+      try player.setFile(try stemFile("kick", clicks: [1.5], height: 0.5), for: 1)
+      #expect(player.gains == [0, 1])
+      // the kick joins on the players' timeline: its click at 1.5 s of the song lands where the song's 1.5 s is
+      let heard = peak(try render(player, seconds: 1.5))
+      let expected = (1.5 / tempo) - 0.5
+      #expect(abs(heard.time - expected) < (tempo == 1 ? 2 / rate : 0.08), "tempo \(tempo): \(heard.time) vs \(expected)")
+      if tempo == 1 { #expect(abs(heard.height - 0.5 * pan) < 0.01) }
+    }
+  }
+
+  @Test func seekingWhilePlayingKeepsEveryStemTogether() throws {
     let player = try offlinePlayer()
-    // a combined drums stem and one part, the part not downloaded yet
-    try player.load([
-      PlayerStem(name: "Drums", group: "drums", mix: true, file: try stemFile("drums", clicks: [1], height: 0.3)),
-      PlayerStem(name: "Kick", group: "drums", file: nil),
-    ])
-    player.setMix(MixState(solo: true), for: 1)
-    #expect(player.needed == [1])
-    #expect(player.gains == [1, 0])
+    try player.load([PlayerStem(name: "A", file: try stemFile("a", clicks: [2])), PlayerStem(name: "B", file: try stemFile("b", clicks: [2]))])
     try player.play()
-    _ = try render(player, seconds: 0.5)
-    try player.setFile(try stemFile("kick", clicks: [1], height: 0.5), for: 1)
-    #expect(player.gains == [0, 1])
-    // the kick's click at 1 s of the song comes 0.5 s later, on time
+    // whole render slices: offline, the engine renders a full slice and hands out the rest on the next call
+    _ = try render(player, seconds: 3 * 4096 / rate)
+    player.seek(to: 1.5)
     let p = peak(try render(player, seconds: 1))
-    #expect(abs(p.time - 0.5) < 2 / rate)
-    #expect(abs(p.height - 0.5 * pan) < 0.01)
+    // both stems on the same sample (one peak of both heights); offline, the output runs a slice ahead, so the time is near
+    #expect(abs(p.height - 0.8 * pan) < 0.01)
+    #expect(abs(p.time - 0.5) < 0.1)
   }
 }

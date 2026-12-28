@@ -9,6 +9,8 @@ struct ChartView: View {
   let song: Song
   /// a service plays it in its own key: semitones from the recording, used when nothing is saved for the song
   var serviceShift: Int?
+  /// the key bar at the bottom; off in the player, which has its own
+  var showsKeyBar = true
 
   @State private var chart: Chart?
   @State private var loading = true
@@ -19,7 +21,9 @@ struct ChartView: View {
 
   private static let scales = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2]
 
-  private var display: ChordDisplay { ChordDisplay(chartKey: chartKey, transpose: key, numbers: numbers) }
+  /// the key it is shown in: the player's while this song is open in it, so the two always agree
+  private var shownKey: Int { app.player.song?.id == song.id ? app.player.key : key }
+  private var display: ChordDisplay { ChordDisplay(chartKey: chartKey, transpose: shownKey, numbers: numbers) }
   private var chartKey: String { chart?.key.isEmpty == false ? chart!.key : (song.key ?? "") }
   /// the section being played, while this song plays in Practice
   private var playing: Int? {
@@ -58,7 +62,7 @@ struct ChartView: View {
       }
     }
     .toolbar { if chart != nil { ToolbarItem(placement: .topBarTrailing) { settings } } }
-    .safeAreaInset(edge: .bottom) { if chart != nil { keyBar } }
+    .safeAreaInset(edge: .bottom) { if chart != nil && showsKeyBar { keyBar } }
     .task(id: song.id) { await load() }
     .onAppear { key = savedKey }
   }
@@ -119,13 +123,12 @@ struct ChartView: View {
 
   private var keyText: String {
     let name = display.sounding?.name ?? "Key"
-    return key == 0 ? name : "\(name) (\(key > 0 ? "+" : "")\(key))"
+    return shownKey == 0 ? name : "\(name) (\(shownKey > 0 ? "+" : "")\(shownKey))"
   }
 
   private func move(_ by: Int) {
-    key = min(6, max(-6, key + by))
-    SongPrefs.setKey(key, for: song.id)
-    if app.player.song?.id == song.id { app.player.setKey(key) }
+    key = min(6, max(-6, shownKey + by))
+    if app.player.song?.id == song.id { app.player.setKey(key) } else { SongPrefs.setKey(key, for: song.id) }
   }
 }
 

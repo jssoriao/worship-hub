@@ -2,46 +2,80 @@ import SwiftUI
 import WorshipHubAudio
 import WorshipHubKit
 
-/// Practice: the song's stems, the transport, key, tempo and click.
+/// The full player, over every screen: the open song's transport, and its stems or its chart, with key, tempo and click
+/// within reach of the thumb. The docked bar (NowPlayingBar) opens it.
 struct PlayerView: View {
   @Environment(AppModel.self) private var app
-  let song: Song
-  /// semitones a service plays it from the recording
-  var serviceShift: Int?
+  @Environment(\.dismiss) private var dismiss
+  @State private var page = Page.stems
+  /// where the position slider is while a finger moves it: the song seeks once, when it is let go
+  @State private var dragging: Double?
 
+  private enum Page: String, CaseIterable { case stems = "Stems", chart = "Chart" }
   private var player: PlayerModel { app.player }
 
   var body: some View {
-    Group {
-      switch player.phase {
-      case .idle, .loading:
-        loading
-      case .failed(let message):
-        ContentUnavailableView {
-          Label("Can't Open the Song", systemImage: "exclamationmark.triangle")
-        } description: {
-          Text(message)
-        } actions: {
-          Button("Try Again") {
-            player.close()
-            player.open(song)
-          }
-        }
-      case .ready:
-        List {
-          Section { transport }
-          Section("Stems") {
-            ForEach(Array(player.stems.enumerated()), id: \.element.id) { i, stem in
-              StemControl(index: i, stem: stem)
+    NavigationStack {
+      Group {
+        if let song = player.song {
+          switch player.phase {
+          case .idle, .loading:
+            loading
+          case .failed(let message):
+            ContentUnavailableView {
+              Label("Can't Open the Song", systemImage: "exclamationmark.triangle")
+            } description: {
+              Text(message)
+            } actions: {
+              Button("Try Again") {
+                player.close()
+                player.open(song)
+              }
             }
+          case .ready:
+            VStack(spacing: 0) {
+              transport.padding(.horizontal).padding(.top, 8)
+              Picker("View", selection: $page) {
+                ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+              }
+              .pickerStyle(.segmented)
+              .padding()
+              switch page {
+              case .stems:
+                List {
+                  ForEach(Array(player.stems.enumerated()), id: \.element.id) { i, stem in
+                    StemControl(index: i, stem: stem)
+                  }
+                }
+                .listStyle(.plain)
+              case .chart:
+                ChartView(song: song, showsKeyBar: false)
+              }
+            }
+            .safeAreaInset(edge: .bottom) { settings }
           }
         }
-        .safeAreaInset(edge: .bottom) { settings }
+      }
+      .navigationTitle(player.song?.title ?? "")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button { dismiss() } label: { Label("Close", systemImage: "chevron.down") }
+        }
+        ToolbarItem(placement: .primaryAction) {
+          Menu {
+            Button("Back to the Original Key and Tempo", systemImage: "arrow.uturn.backward") { player.resetKeyAndTempo() }
+            Button("Reset the Mix", systemImage: "slider.horizontal.3") { player.resetMix() }
+            Button("Close the Song", systemImage: "xmark", role: .destructive) {
+              dismiss()
+              player.dismiss()
+            }
+          } label: {
+            Label("More", systemImage: "ellipsis")
+          }
+        }
       }
     }
-    .navigationTitle(song.title)
-    .navigationBarTitleDisplayMode(.inline)
-    .task(id: song.id) { player.open(song, key: SongPrefs.key(song.id) != 0 ? nil : serviceShift) }
   }
 
   private var loading: some View {
@@ -60,14 +94,19 @@ struct PlayerView: View {
   private var transport: some View {
     VStack(spacing: 12) {
       Slider(
-        value: Binding(get: { player.position }, set: { player.seek(to: $0) }),
+        value: Binding(get: { dragging ?? player.position }, set: { dragging = $0 }),
         in: 0...max(player.duration, 1)
-      )
+      ) { editing in
+        if !editing, let to = dragging {
+          player.seek(to: to)
+          dragging = nil
+        }
+      }
       .accessibilityLabel("Position")
       HStack {
-        Text(clock(player.position))
+        Text(clock(dragging ?? player.position))
         Spacer()
-        Text("-" + clock(max(0, player.duration - player.position)))
+        Text("-" + clock(max(0, player.duration - (dragging ?? player.position))))
       }
       .font(.caption.monospacedDigit())
       .foregroundStyle(.secondary)
@@ -137,17 +176,19 @@ private struct StemControl: View {
   private var isPart: Bool { !stem.mix && !stem.group.isEmpty && player.stems.contains { $0.mix && $0.group == stem.group } }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack {
+    // one row per stem: name, volume, mute, solo
+    HStack(spacing: 8) {
+      HStack(spacing: 4) {
         Text(stem.name)
+          .lineLimit(1)
           .foregroundStyle(heard ? .primary : .secondary)
         if waiting { ProgressView().controlSize(.mini) }
-        Spacer()
-        toggle("M", on: state.muted, tint: .orange, label: "Mute \(stem.name)") { player.toggleMute(index) }
-        toggle("S", on: state.solo, tint: .yellow, label: "Solo \(stem.name)") { player.toggleSolo(index) }
       }
+      .frame(width: isPart ? 96 : 112, alignment: .leading)
       Slider(value: Binding(get: { Double(state.volume) }, set: { player.setVolume(index, Float($0)) }), in: 0...1)
         .accessibilityLabel("\(stem.name) volume")
+      toggle("M", on: state.muted, tint: .orange, label: "Mute \(stem.name)") { player.toggleMute(index) }
+      toggle("S", on: state.solo, tint: .yellow, label: "Solo \(stem.name)") { player.toggleSolo(index) }
     }
     .padding(.leading, isPart ? 16 : 0)
   }
@@ -156,7 +197,7 @@ private struct StemControl: View {
     Button(action: action) {
       Text(letter)
         .font(.subheadline.bold())
-        .frame(width: 44, height: 36)
+        .frame(width: 44, height: 44)
         .background(on ? tint : Color.secondary.opacity(0.15), in: .rect(cornerRadius: 8))
         .foregroundStyle(on ? .black : .primary)
     }
