@@ -1017,6 +1017,8 @@ export default function PracticePage() {
         onSave={() => void saveDraft().then((saved) => saved && exitEdit())}
         onDiscard={exitEdit}
         onVersions={showVersions}
+        chartReady={!!shown.chartReady}
+        onChartReady={(ready) => change((a) => ({ ...a, chartReady: ready || undefined }))}
       >
         {prefs.view === 'chords' ? (
           barClip ? <BarPaste clip={barClip} onDone={endPaste} /> : null

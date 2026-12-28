@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { Hint } from '../Hint'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { AnalysisVersion } from '../../lib/analysis-edit'
 
@@ -8,7 +9,7 @@ import type { AnalysisVersion } from '../../lib/analysis-edit'
  * wherever the page is scrolled; the bar has no text of its own, only a failed save shows one. `children`: the tools of
  * the view being edited (Lyrics: Add line, Tap), under the buttons, so they stay in reach too.
  */
-export function EditBar({ dirty, saving, error, onSave, onDiscard, onVersions, children }: {
+export function EditBar({ dirty, saving, error, onSave, onDiscard, onVersions, chartReady, onChartReady, children }: {
   /** there are changes not saved yet */
   dirty: boolean
   saving: boolean
@@ -16,6 +17,9 @@ export function EditBar({ dirty, saving, error, onSave, onDiscard, onVersions, c
   onSave: () => void
   onDiscard: () => void
   onVersions: () => void
+  /** the analysis is marked finished, so the apps draw the chart from it (a change like any other: saved with Save changes) */
+  chartReady?: boolean
+  onChartReady?: (ready: boolean) => void
   children?: ReactNode
 }) {
   return (
@@ -31,6 +35,18 @@ export function EditBar({ dirty, saving, error, onSave, onDiscard, onVersions, c
         <Button size="sm" variant="outline" disabled={saving} onClick={onVersions}>
           Versions
         </Button>
+        {onChartReady && (
+          <Hint text={chartReady ? 'The apps draw the chart from this' : 'Mark as finished: the apps draw the chart from this'}>
+            <Button size="sm" variant={chartReady ? 'default' : 'outline'} aria-pressed={!!chartReady} disabled={saving} onClick={() => onChartReady(!chartReady)}>
+              {chartReady && (
+                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+                </svg>
+              )}
+              Use as chart
+            </Button>
+          </Hint>
+        )}
       </div>
       {children && <div className="mt-2 border-t border-border pt-2">{children}</div>}
       {error && (

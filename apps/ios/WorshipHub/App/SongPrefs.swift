@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// What this device remembers per song, so the chart and Practice agree: the key it is played in (semitones from the
 /// recording) and the tempo. And for every chart: Numbers or Letters, and the text size.
@@ -25,10 +25,24 @@ enum SongPrefs {
     set { store.set(newValue, forKey: "chart.numbers") }
   }
 
-  /// charts scroll to the section being played (on unless turned off)
-  static var follow: Bool {
-    get { store.object(forKey: "chart.follow") as? Bool ?? true }
-    set { store.set(newValue, forKey: "chart.follow") }
+  /// How a chart follows the song while it plays: not at all, by section, or by the line and word being sung.
+  enum Follow: String, CaseIterable {
+    case off, sections, words
+  }
+
+  /// by section unless changed (the old on/off switch is read once)
+  static var follow: Follow {
+    get {
+      if let mode = store.string(forKey: "chart.followMode").flatMap(Follow.init) { return mode }
+      return (store.object(forKey: "chart.follow") as? Bool ?? true) ? .sections : .off
+    }
+    set { store.set(newValue.rawValue, forKey: "chart.followMode") }
+  }
+
+  /// Charts as pages to swipe (iPad unless changed) or one long scroll (iPhone unless changed).
+  static var pages: Bool {
+    get { store.object(forKey: "chart.pages") as? Bool ?? (UIDevice.current.userInterfaceIdiom == .pad) }
+    set { store.set(newValue, forKey: "chart.pages") }
   }
 
   /// text size of charts, 1 = normal

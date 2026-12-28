@@ -70,7 +70,7 @@ struct StorageView: View {
     if let stems = row.stems {
       parts.append("Stems" + (stems.tiers.isEmpty ? "" : " (\(stems.tiers.map(label).joined(separator: ", ")))"))
     }
-    let names = row.files.map { $0.path == "chart.pro" ? "chart" : $0.path.hasPrefix("stems/") ? "" : $0.path }.filter { !$0.isEmpty }
+    let names = row.files.map { $0.path == "chart.pro" ? "chart" : $0.path == "analysis.json" ? "lyrics" : $0.path.hasPrefix("stems/") ? "" : $0.path }.filter { !$0.isEmpty }
     parts += names
     if let updated = row.updated { parts.append("downloaded \(updated.formatted(.relative(presentation: .named)))") }
     if let played = row.stems?.lastUsed { parts.append("played \(played.formatted(.relative(presentation: .named)))") }

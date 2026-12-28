@@ -232,7 +232,7 @@ final class AppModel {
     await files.tidy(keep: kept)
   }
 
-  /// Saves the next service's charts and manifests (small), so its songs open at once and on stage with no network. Their
+  /// Saves the next service's charts, analyses and manifests (small), so its songs open at once and on stage with no network. Their
   /// stems download when each song is opened.
   private func prepareNextService() {
     guard nextService != nil, preparing == nil, Connection.shared.online else { return }
@@ -243,6 +243,7 @@ final class AppModel {
       for song in songs {
         guard !Task.isCancelled else { return }
         _ = try? await saved.refreshFile(api, song.id, "chart.pro")
+        _ = try? await saved.refreshFile(api, song.id, "analysis.json")
         if song.hasStems { _ = try? await saved.refreshFile(api, song.id, "stems/manifest.json") }
       }
     }
@@ -254,19 +255,21 @@ final class AppModel {
   private(set) var chartRevision: [String: Int] = [:]
   private(set) var refreshing: Set<String> = []
 
-  /// Asks the server again for a song's chart and stems manifest; what changed is shown at once (an open song reopens at
+  /// Asks the server again for a song's chart, analysis and stems manifest; what changed is shown at once (an open song reopens at
   /// the same place). Says what happened, in a few words.
   func refreshSong(_ song: Song) async -> String {
     refreshing.insert(song.id)
     defer { refreshing.remove(song.id) }
     let oldChart = await saved.file(song.id, "chart.pro")
     let oldManifest = await saved.file(song.id, "stems/manifest.json")
+    let oldAnalysis = await saved.file(song.id, "analysis.json")
     do {
+      let analysis = try await saved.refreshFile(api, song.id, "analysis.json")
       let chart = try await saved.refreshFile(api, song.id, "chart.pro")
       let manifest = song.hasStems ? try await saved.refreshFile(api, song.id, "stems/manifest.json") : oldManifest
-      if chart != oldChart { chartRevision[song.id, default: 0] += 1 }
+      if chart != oldChart || analysis != oldAnalysis { chartRevision[song.id, default: 0] += 1 }
       if manifest != oldManifest, player.song?.id == song.id { player.reopen() }
-      return chart != oldChart || manifest != oldManifest ? "Updated" : "Up to date"
+      return chart != oldChart || analysis != oldAnalysis || manifest != oldManifest ? "Updated" : "Up to date"
     } catch {
       return error.message
     }

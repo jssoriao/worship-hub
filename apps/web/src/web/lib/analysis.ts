@@ -82,6 +82,8 @@ export interface SongAnalysis {
   layout?: LayoutRow[]
   /** where the song changes key (a modulation), by time; before the first one the chords count from `key` */
   keys?: KeyMarker[]
+  /** an editor marked it finished: the apps draw the song's chart from it instead of chart.pro */
+  chartReady?: boolean
 }
 /** The choices for `barsPerLine`. */
 export const BARS_PER_LINE = [1, 2, 4] as const
@@ -97,6 +99,7 @@ type Raw = {
   barsPerLine?: unknown
   layout?: unknown
   keys?: unknown
+  chartReady?: unknown
 }
 const arr = (v: unknown): unknown[][] => (Array.isArray(v) ? v.filter((x): x is unknown[] => Array.isArray(x)) : [])
 const sec = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v / 1000 : 0)
@@ -148,6 +151,7 @@ export function parseAnalysis(raw: Raw): SongAnalysis {
     ...(BARS_PER_LINE.includes(raw.barsPerLine as BarsPerLine) ? { barsPerLine: raw.barsPerLine as BarsPerLine } : {}),
     ...layoutOf(raw.layout),
     ...keysOf(raw.keys),
+    ...(raw.chartReady === true ? { chartReady: true } : {}),
   }
 }
 const MAX_KEYS = 100
