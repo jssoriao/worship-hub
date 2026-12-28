@@ -17,9 +17,13 @@ permissions:
 jobs:
   kit:
     name: Swift client and tests
-    # macOS 26 with Xcode 26 (the iOS 26 SDK the app targets); see actions/runner-images for what it holds
-    runs-on: macos-26
+    # the maintainer's Mac while they work (repo variable IOS_RUNNER = on, set by apps/ios/scripts/runner), else GitHub's macOS 26
+    # with Xcode 26 (the iOS 26 SDK the app targets). Pull requests from forks always run on GitHub's runners.
+    runs-on: ${{ (vars.IOS_RUNNER == 'on' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "worship-hub-mac"]') || 'macos-26' }}
     timeout-minutes: 20
+    env:
+      # the default Xcode on GitHub's image; the installed one on the maintainer's Mac (whose xcode-select points elsewhere)
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
     defaults:
       run:
         working-directory: apps/ios/Packages/WorshipHubKit

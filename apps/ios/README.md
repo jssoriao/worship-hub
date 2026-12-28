@@ -40,6 +40,24 @@ A Debug build reads two environment variables (Xcode: Product > Scheme > Edit Sc
   `curl -i -X POST -H 'content-type: application/json' -d '{"churchId":"<id>","role":"owner"}' http://127.0.0.1:8787/api/auth/dev/sign-in`
   (church ids: `GET /api/dev/people`).
 
+## The iOS check on this Mac
+
+The iOS check (`.github/workflows/ios.yml`) runs on GitHub's Mac runners, which are often busy. While you work, this Mac can
+run it instead, as a separate `ghrunner` macOS user (no access to your files; it uses the installed Xcode). Pull requests
+from forks never run here, and the repo asks for approval before any outside contributor's workflow runs.
+
+Once:
+
+```sh
+sudo sysadminctl -addUser ghrunner -fullName "GitHub runner"
+sudo dscl . -passwd /Users/ghrunner "$(openssl rand -base64 24)"         # a password nobody knows: nobody logs in as it
+sudo dscl . create /Users/ghrunner IsHidden 1                              # not on the login screen
+apps/ios/scripts/runner setup                                              # downloads (87 MB), checks and registers it
+```
+
+Then `apps/ios/scripts/runner on` when you start and `apps/ios/scripts/runner off` when you stop (`status` says which).
+While it is on, the check waits for this Mac: turn it off before you close the lid for long.
+
 ## How sign-in works
 
 `POST /api/auth/app/request-code` emails the 6-digit code (no Turnstile: the apps cannot run it; it is limited per address and
