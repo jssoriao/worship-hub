@@ -1,4 +1,6 @@
+import { betterAuth } from 'better-auth'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { authOptions } from '../src/api/auth-options.ts'
 import type { PGlite } from '@electric-sql/pglite'
 import { createApp } from '../src/api/app.ts'
 import { devLoginEnabled } from '../src/api/dev-login.ts'
@@ -56,6 +58,14 @@ describe('dev sign-in (local development only)', () => {
     const token = decodeURIComponent(session.split(';')[0].split('=').slice(1).join('=')).split('.')[0]
     const rows = await pg.query<{ user_id: string; active_organization_id: string }>('select user_id, active_organization_id from sessions where token = $1', [token])
     expect(rows.rows).toEqual([{ user_id: 'user_owner0000000000000000000a', active_organization_id: 'org_dev000000000000000000000a' }])
+  })
+  it('hands the same signed token out for native apps, which Better Auth takes as a bearer token', async () => {
+    const res = await req('/api/dev/sign-in', on, { method: 'POST', body: JSON.stringify({ churchId: 'org_dev000000000000000000000a', role: 'owner' }) })
+    const token = res.headers.get('set-auth-token')!
+    expect(token).toMatch(/^[0-9a-z]+\./)
+    const auth = betterAuth(authOptions({ baseURL: 'http://127.0.0.1:8787', secret: SECRET, db, sendCode: () => {}, background: () => {} }))
+    const session = await auth.api.getSession({ headers: new Headers({ authorization: `Bearer ${token}` }) })
+    expect(session?.user.email).toBe('owner@example.com')
   })
   it('adds a test person for a role nobody has yet, once', async () => {
     const send = () => req('/api/dev/sign-in', on, { method: 'POST', body: JSON.stringify({ churchId: 'org_dev000000000000000000000a', role: 'editor' }) })

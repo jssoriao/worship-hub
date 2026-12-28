@@ -155,17 +155,10 @@
             "type": "boolean"
           },
           "reason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "church",
-                  "platform"
-                ]
-              },
-              {
-                "type": "null"
-              }
+            "type": "string",
+            "enum": [
+              "church",
+              "platform"
             ]
           }
         },
@@ -173,8 +166,7 @@
           "items",
           "totalCents",
           "remainingCents",
-          "fits",
-          "reason"
+          "fits"
         ],
         "additionalProperties": false
       },
@@ -323,7 +315,6 @@
                   "type": "number"
                 }
               ],
-              "items": false,
               "minItems": 2,
               "maxItems": 2
             }
@@ -354,7 +345,6 @@
                   "type": "string"
                 }
               ],
-              "items": false,
               "minItems": 6,
               "maxItems": 6
             }
@@ -376,7 +366,6 @@
                   "type": "string"
                 }
               ],
-              "items": false,
               "minItems": 3,
               "maxItems": 3
             }
@@ -414,7 +403,6 @@
                         "type": "number"
                       }
                     ],
-                    "items": false,
                     "minItems": 3,
                     "maxItems": 4
                   }
@@ -435,13 +423,11 @@
                         "type": "number"
                       }
                     ],
-                    "items": false,
                     "minItems": 3,
                     "maxItems": 3
                   }
                 }
               ],
-              "items": false,
               "minItems": 3,
               "maxItems": 4
             }
@@ -475,7 +461,6 @@
                   "type": "string"
                 }
               ],
-              "items": false,
               "minItems": 2,
               "maxItems": 2
             }
@@ -507,7 +492,6 @@
                       ]
                     }
                   ],
-                  "items": false,
                   "minItems": 2,
                   "maxItems": 3
                 },
@@ -526,7 +510,6 @@
                       }
                     }
                   ],
-                  "items": false,
                   "minItems": 2,
                   "maxItems": 2
                 },
@@ -556,13 +539,11 @@
                             "type": "number"
                           }
                         ],
-                        "items": false,
                         "minItems": 3,
                         "maxItems": 3
                       }
                     }
                   ],
-                  "items": false,
                   "minItems": 3,
                   "maxItems": 3
                 }
@@ -851,7 +832,7 @@
             "format": "date-time"
           },
           "metadata": {
-            "type": "string"
+            "description": "The church's settings: JSON text, or the same parsed"
           }
         },
         "required": [
@@ -3575,16 +3556,12 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "time": {
-                    "default": null,
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                    "default": null
                   },
                   "title": {
                     "type": [
@@ -3783,15 +3760,11 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "time": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
                   },
                   "title": {
                     "type": [
@@ -3989,16 +3962,12 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "time": {
-                    "default": null,
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                    "default": null
                   }
                 },
                 "required": [
@@ -4207,15 +4176,11 @@
                             "type": "object",
                             "properties": {
                               "userId": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 64
                               },
                               "name": {
                                 "type": "string",
@@ -4263,19 +4228,9 @@
                   "type": "object",
                   "properties": {
                     "service": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/Service"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "$ref": "#/components/schemas/Service"
                     }
                   },
-                  "required": [
-                    "service"
-                  ],
                   "additionalProperties": false
                 }
               }
@@ -4752,28 +4707,20 @@
                     ]
                   },
                   "bpm": {
-                    "anyOf": [
-                      {
-                        "type": "number",
-                        "exclusiveMinimum": 0,
-                        "exclusiveMaximum": 1000
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "exclusiveMinimum": 0,
+                    "exclusiveMaximum": 1000
                   },
                   "meter": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "exclusiveMaximum": 33
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "exclusiveMinimum": 0,
+                    "exclusiveMaximum": 33
                   }
                 }
               }

@@ -1,0 +1,58 @@
+# The Xcode project is made from this file: `xcodegen` (in apps/ios), then open WorshipHub.xcodeproj. The .xcodeproj is not
+# committed. One app for iPhone and iPad; the code that is not UI lives in Packages/WorshipHubKit.
+name: WorshipHub
+options:
+  bundleIdPrefix: dev.jssoriao
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  WorshipHubKit:
+    path: Packages/WorshipHubKit
+targets:
+  WorshipHub:
+    type: application
+    platform: iOS
+    sources: [WorshipHub]
+    dependencies:
+      - package: WorshipHubKit
+    info:
+      path: WorshipHub/Info.plist
+      properties:
+        CFBundleDisplayName: Worship Hub
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        # where the API is; a Debug run can point somewhere else with the WORSHIPHUB_API_URL environment variable
+        WorshipHubAPIURL: https://worshiphub.jssoriao.dev
+        # plain http only to this machine (the local Worker, from the simulator)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.jssoriao.worshiphub
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+schemes:
+  WorshipHub:
+    build:
+      targets:
+        WorshipHub: all
+    run:
+      config: Debug
+    archive:
+      config: Release
