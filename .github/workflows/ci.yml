@@ -48,7 +48,7 @@ jobs:
     steps:
       - if: env.WEB != 'true'
         working-directory: .
-        run: echo "No changes to the web app, its API or the contracts: nothing to check here."
+        run: echo "No changes to the web app, its API or the contracts, so nothing to check here."
       - if: env.WEB == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
