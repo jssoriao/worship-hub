@@ -14,7 +14,8 @@
  *   a section's first line), so a chord held across lines is written once.
  * - Quick chords (shorter than about three quarters of a beat) are left out unless asked for; a one-beat passing chord stays.
  * - Chords between sung lines become chord-only lines, a few per line.
- * - Every section gets a `{cue}` from where it starts, so the chart follows the stems.
+ * - Every section gets a `{cue}` from where it starts, so the chart follows the stems. With a Lyrics layout, a heading tied to a
+ *   section of the Chords view is cued at that section's start (not at its first row), so wrongly timed lyrics cannot move it.
  * - Chords are spelled for the key (G# becomes Ab in a song in Ab).
  * - Sections stay in the order of the recording, repeats written out.
  * - A key marker of the analysis (a new key starting at a chord) becomes a `{key: A}` line in front of that chord (a line
@@ -154,7 +155,10 @@ const markIn = (s: string) => new RegExp(`\\[${KEY_OPEN}([^${KEY_CLOSE}]*)${KEY_
 function layoutBlocks(rows: Row[], spell: (name: string, t: number) => string, out: string[]) {
   const groups: { label: string; t: number; rows: Row[] }[] = []
   for (const r of rows) {
-    if (r.kind === 'section') groups.push({ label: r.label, t: r.t, rows: [] })
+    // the cue of a heading that stands for a Chords-view section is where that section starts (on its bars), never the
+    // first row under it: lyric lines can be timed wrongly (typed, never tapped); a heading of the Lyrics view only, with
+    // no section, starts with its first row
+    if (r.kind === 'section') groups.push({ label: r.label, t: r.section ?? r.t, rows: [] })
     else {
       if (groups.length === 0) groups.push({ label: 'Song', t: r.t, rows: [] })
       groups[groups.length - 1].rows.push(r)
