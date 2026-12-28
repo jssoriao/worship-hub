@@ -104,7 +104,9 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   ChordPro charts have no timed lines: they follow by section.
 - Tapping a section heading, a sung line or a row of chords plays from there (while the song is open).
 - **Sections at the side**: a slim strip down the trailing edge with short names ("V1", "PC", "C"). A touch opens the
-  full list (each with its first words, since a song has several sections of the same name, rows at least 44 pt); a drag
+  full list (each with its first words, since a song has several sections of the same name, rows at least 44 pt; the strip
+  grows into the list and shrinks back as one panel, a fade with Reduce Motion; it closes with its × button, a tap
+  anywhere outside it, or the accessibility escape gesture); a drag
   along the strip jumps as it goes. While the song plays with Follow on, choosing a section moves the song there (and the
   chart follows); otherwise it moves the chart.
 - View menu also has Refresh Song (see "Offline").

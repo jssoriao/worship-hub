@@ -214,65 +214,96 @@ struct PagedColumns: Layout {
 // MARK: Sections at the side
 
 /// The song's sections down the side of the chart, short ("V1", "C"): a touch opens the full list (with each one's first
-/// words, as a song has several of the same name), and a drag along them goes straight there.
+/// words, as a song has several of the same name), and a drag along them goes straight there. The strip and the list are
+/// one glass panel that grows into the list and shrinks back (a plain fade with Reduce Motion); the list closes with its
+/// button, a touch anywhere outside it, or the accessibility escape gesture.
 struct SectionRail: View {
   let blocks: [SheetBlock]
   let go: (SheetBlock) -> Void
   @State private var open = false
-
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var named: [SheetBlock] { blocks.filter { !$0.label.isEmpty } }
+
+  private static let railWidth: CGFloat = 34
+  private static let listWidth: CGFloat = 240
 
   var body: some View {
     if named.count >= 2 {
-      if open { list } else { rail }
+      GeometryReader { geo in
+        let step = min(24, max(12, (geo.size.height - 12) / CGFloat(named.count)))
+        let railHeight = CGFloat(named.count) * step + 12
+        let listHeight = min(420, geo.size.height)
+        ZStack(alignment: .trailing) {
+          if open {
+            // a touch anywhere outside the list closes it (and does nothing else)
+            Color.clear
+              .contentShape(.rect)
+              .onTapGesture { set(open: false) }
+              .accessibilityHidden(true)
+          }
+          ZStack(alignment: .trailing) {
+            rail(step: step, height: railHeight)
+              .opacity(open ? 0 : 1)
+              .allowsHitTesting(!open)
+              .accessibilityHidden(open)
+            list(height: listHeight)
+              .opacity(open ? 1 : 0)
+              .allowsHitTesting(open)
+              .accessibilityHidden(!open)
+          }
+          // one panel: its size and corners move between the strip and the list
+          .frame(width: open ? Self.listWidth : Self.railWidth, height: open ? listHeight : railHeight, alignment: .trailing)
+          .clipShape(.rect(cornerRadius: open ? 22 : Self.railWidth / 2))
+          .glassEffect(.regular, in: .rect(cornerRadius: open ? 22 : Self.railWidth / 2))
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        }
+      }
     }
   }
 
-  private var rail: some View {
-    GeometryReader { geo in
-      let step = min(24, max(12, (geo.size.height - 12) / CGFloat(max(1, named.count))))
-      VStack(spacing: 0) {
-        ForEach(named) { block in
-          Text(Self.short(block.label))
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: step, maxHeight: step)
-        }
+  /// Opens or closes the list.
+  private func set(open now: Bool) {
+    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.4, bounce: 0.12)) { open = now }
+  }
+
+  private func rail(step: CGFloat, height: CGFloat) -> some View {
+    VStack(spacing: 0) {
+      ForEach(named) { block in
+        Text(Self.short(block.label))
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .frame(maxWidth: .infinity, minHeight: step, maxHeight: step)
       }
-      .padding(.vertical, 6)
-      .frame(width: 34)
-      .glassEffect(.regular, in: .capsule)
-      .frame(maxHeight: .infinity)
-      .contentShape(.rect)
-      .gesture(
-        DragGesture(minimumDistance: 0)
-          .onChanged { value in
-            // a drag scrubs through the sections; a touch that does not move opens the list
-            guard abs(value.translation.height) > 8 else { return }
-            let top = (geo.size.height - CGFloat(named.count) * step) / 2
-            let i = Int(((value.location.y - top) / step).rounded(.down))
-            if named.indices.contains(i) { go(named[i]) }
-          }
-          .onEnded { value in
-            if abs(value.translation.height) <= 8 { withAnimation(.snappy) { open = true } }
-          }
-      )
     }
-    .frame(width: 34)
+    .padding(.vertical, 6)
+    .frame(width: Self.railWidth, height: height)
+    .contentShape(.rect)
+    .gesture(
+      DragGesture(minimumDistance: 0)
+        .onChanged { value in
+          // a drag scrubs through the sections; a touch that does not move opens the list
+          guard abs(value.translation.height) > 8 else { return }
+          let i = Int(((value.location.y - 6) / step).rounded(.down))
+          if named.indices.contains(i) { go(named[i]) }
+        }
+        .onEnded { value in
+          if abs(value.translation.height) <= 8 { set(open: true) }
+        }
+    )
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Sections")
     .accessibilityAddTraits(.isButton)
-    .accessibilityAction { open = true }
+    .accessibilityAction { set(open: true) }
   }
 
-  private var list: some View {
+  private func list(height: CGFloat) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         Text("Sections").font(.headline)
         Spacer()
-        Button { withAnimation(.snappy) { open = false } } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+        Button { set(open: false) } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
           .accessibilityLabel("Close")
       }
       .padding(.leading, 14)
@@ -281,7 +312,7 @@ struct SectionRail: View {
           ForEach(named) { block in
             Button {
               go(block)
-              withAnimation(.snappy) { open = false }
+              set(open: false)
             } label: {
               VStack(alignment: .leading, spacing: 1) {
                 Text(block.label).font(.subheadline.weight(.semibold))
@@ -297,10 +328,9 @@ struct SectionRail: View {
       }
       .scrollBounceBehavior(.basedOnSize)
     }
-    .frame(width: 240)
-    .frame(maxHeight: 420)
-    .glassEffect(.regular, in: .rect(cornerRadius: 22))
-    .transition(.scale(scale: 0.9, anchor: .trailing).combined(with: .opacity))
+    // its own size while the panel grows around it, so the words never reflow mid-way
+    .frame(width: Self.listWidth, height: height, alignment: .top)
+    .accessibilityAction(.escape) { set(open: false) }
   }
 
   /// "Verse 1" -> "V1", "Pre-Chorus" -> "PC", "Chorus" -> "C", "Bridge 2" -> "B2"; what is in brackets ("Bridge (2x)") and
