@@ -9,11 +9,24 @@ public struct WorshipHub: Sendable {
   /// The live site.
   public static let production = URL(string: "https://worshiphub.jssoriao.dev")!
 
-  private let client: Client
-  private let tokens: any TokenStore
+  let client: Client
+  let tokens: any TokenStore
+  /// where the API is (song files are fetched from it directly)
+  public let baseURL: URL
+  /// how song files (charts, manifests) are fetched: plain HTTP, so their ETags and Range work
+  public typealias FetchFile = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
+  let fetchFile: FetchFile
 
-  public init(baseURL: URL = WorshipHub.production, tokens: any TokenStore, transport: any ClientTransport = URLSessionTransport()) {
+  public static let urlSessionFetch: FetchFile = { request in
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    return (data, http)
+  }
+
+  public init(baseURL: URL = WorshipHub.production, tokens: any TokenStore, transport: any ClientTransport = URLSessionTransport(), fetchFile: @escaping FetchFile = WorshipHub.urlSessionFetch) {
     self.tokens = tokens
+    self.baseURL = baseURL
+    self.fetchFile = fetchFile
     client = Client(
       serverURL: baseURL,
       // Better Auth's times have milliseconds ("2026-12-27T16:58:10.289Z")
@@ -120,7 +133,7 @@ public struct WorshipHub: Sendable {
   }
 
   /// The session ended on the server: forget it here too.
-  private func signedOut() -> APIError {
+  func signedOut() -> APIError {
     tokens.save(nil)
     return .signedOut
   }

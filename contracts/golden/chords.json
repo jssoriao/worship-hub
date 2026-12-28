@@ -1,0 +1,6806 @@
+{
+ "keys": [
+  {
+   "raw": "C",
+   "key": {
+    "tonic": 0,
+    "minor": false,
+    "name": "C"
+   }
+  },
+  {
+   "raw": "G",
+   "key": {
+    "tonic": 7,
+    "minor": false,
+    "name": "G"
+   }
+  },
+  {
+   "raw": "D",
+   "key": {
+    "tonic": 2,
+    "minor": false,
+    "name": "D"
+   }
+  },
+  {
+   "raw": "A",
+   "key": {
+    "tonic": 9,
+    "minor": false,
+    "name": "A"
+   }
+  },
+  {
+   "raw": "E",
+   "key": {
+    "tonic": 4,
+    "minor": false,
+    "name": "E"
+   }
+  },
+  {
+   "raw": "B",
+   "key": {
+    "tonic": 11,
+    "minor": false,
+    "name": "B"
+   }
+  },
+  {
+   "raw": "F#",
+   "key": {
+    "tonic": 6,
+    "minor": false,
+    "name": "Gb"
+   }
+  },
+  {
+   "raw": "Gb",
+   "key": {
+    "tonic": 6,
+    "minor": false,
+    "name": "Gb"
+   }
+  },
+  {
+   "raw": "Db",
+   "key": {
+    "tonic": 1,
+    "minor": false,
+    "name": "Db"
+   }
+  },
+  {
+   "raw": "Ab",
+   "key": {
+    "tonic": 8,
+    "minor": false,
+    "name": "Ab"
+   }
+  },
+  {
+   "raw": "Eb",
+   "key": {
+    "tonic": 3,
+    "minor": false,
+    "name": "Eb"
+   }
+  },
+  {
+   "raw": "Bb",
+   "key": {
+    "tonic": 10,
+    "minor": false,
+    "name": "Bb"
+   }
+  },
+  {
+   "raw": "F",
+   "key": {
+    "tonic": 5,
+    "minor": false,
+    "name": "F"
+   }
+  },
+  {
+   "raw": "Am",
+   "key": {
+    "tonic": 9,
+    "minor": true,
+    "name": "Am"
+   }
+  },
+  {
+   "raw": "Em",
+   "key": {
+    "tonic": 4,
+    "minor": true,
+    "name": "Em"
+   }
+  },
+  {
+   "raw": "Bm",
+   "key": {
+    "tonic": 11,
+    "minor": true,
+    "name": "Bm"
+   }
+  },
+  {
+   "raw": "F#m",
+   "key": {
+    "tonic": 6,
+    "minor": true,
+    "name": "F#m"
+   }
+  },
+  {
+   "raw": "C#m",
+   "key": {
+    "tonic": 1,
+    "minor": true,
+    "name": "C#m"
+   }
+  },
+  {
+   "raw": "Dm",
+   "key": {
+    "tonic": 2,
+    "minor": true,
+    "name": "Dm"
+   }
+  },
+  {
+   "raw": "Gm",
+   "key": {
+    "tonic": 7,
+    "minor": true,
+    "name": "Gm"
+   }
+  },
+  {
+   "raw": "Cm",
+   "key": {
+    "tonic": 0,
+    "minor": true,
+    "name": "Cm"
+   }
+  },
+  {
+   "raw": "Fm",
+   "key": {
+    "tonic": 5,
+    "minor": true,
+    "name": "Fm"
+   }
+  },
+  {
+   "raw": "Bbm",
+   "key": {
+    "tonic": 10,
+    "minor": true,
+    "name": "Bbm"
+   }
+  },
+  {
+   "raw": "Ebm",
+   "key": {
+    "tonic": 3,
+    "minor": true,
+    "name": "Ebm"
+   }
+  },
+  {
+   "raw": "A major",
+   "key": {
+    "tonic": 9,
+    "minor": false,
+    "name": "A"
+   }
+  },
+  {
+   "raw": "B minor",
+   "key": {
+    "tonic": 11,
+    "minor": true,
+    "name": "Bm"
+   }
+  },
+  {
+   "raw": "C♯",
+   "key": {
+    "tonic": 1,
+    "minor": false,
+    "name": "Db"
+   }
+  },
+  {
+   "raw": "nope",
+   "key": null
+  },
+  {
+   "raw": "",
+   "key": null
+  }
+ ],
+ "transpose": [
+  {
+   "chord": "C",
+   "by": -6,
+   "flats": false,
+   "out": "F#"
+  },
+  {
+   "chord": "C",
+   "by": -6,
+   "flats": true,
+   "out": "Gb"
+  },
+  {
+   "chord": "C",
+   "by": -1,
+   "flats": false,
+   "out": "B"
+  },
+  {
+   "chord": "C",
+   "by": -1,
+   "flats": true,
+   "out": "B"
+  },
+  {
+   "chord": "C",
+   "by": 1,
+   "flats": false,
+   "out": "C#"
+  },
+  {
+   "chord": "C",
+   "by": 1,
+   "flats": true,
+   "out": "Db"
+  },
+  {
+   "chord": "C",
+   "by": 2,
+   "flats": false,
+   "out": "D"
+  },
+  {
+   "chord": "C",
+   "by": 2,
+   "flats": true,
+   "out": "D"
+  },
+  {
+   "chord": "C",
+   "by": 5,
+   "flats": false,
+   "out": "F"
+  },
+  {
+   "chord": "C",
+   "by": 5,
+   "flats": true,
+   "out": "F"
+  },
+  {
+   "chord": "C",
+   "by": 6,
+   "flats": false,
+   "out": "F#"
+  },
+  {
+   "chord": "C",
+   "by": 6,
+   "flats": true,
+   "out": "Gb"
+  },
+  {
+   "chord": "C",
+   "by": 12,
+   "flats": false,
+   "out": "C"
+  },
+  {
+   "chord": "C",
+   "by": 12,
+   "flats": true,
+   "out": "C"
+  },
+  {
+   "chord": "G/B",
+   "by": -6,
+   "flats": false,
+   "out": "C#/F"
+  },
+  {
+   "chord": "G/B",
+   "by": -6,
+   "flats": true,
+   "out": "Db/F"
+  },
+  {
+   "chord": "G/B",
+   "by": -1,
+   "flats": false,
+   "out": "F#/A#"
+  },
+  {
+   "chord": "G/B",
+   "by": -1,
+   "flats": true,
+   "out": "Gb/Bb"
+  },
+  {
+   "chord": "G/B",
+   "by": 1,
+   "flats": false,
+   "out": "G#/C"
+  },
+  {
+   "chord": "G/B",
+   "by": 1,
+   "flats": true,
+   "out": "Ab/C"
+  },
+  {
+   "chord": "G/B",
+   "by": 2,
+   "flats": false,
+   "out": "A/C#"
+  },
+  {
+   "chord": "G/B",
+   "by": 2,
+   "flats": true,
+   "out": "A/Db"
+  },
+  {
+   "chord": "G/B",
+   "by": 5,
+   "flats": false,
+   "out": "C/E"
+  },
+  {
+   "chord": "G/B",
+   "by": 5,
+   "flats": true,
+   "out": "C/E"
+  },
+  {
+   "chord": "G/B",
+   "by": 6,
+   "flats": false,
+   "out": "C#/F"
+  },
+  {
+   "chord": "G/B",
+   "by": 6,
+   "flats": true,
+   "out": "Db/F"
+  },
+  {
+   "chord": "G/B",
+   "by": 12,
+   "flats": false,
+   "out": "G/B"
+  },
+  {
+   "chord": "G/B",
+   "by": 12,
+   "flats": true,
+   "out": "G/B"
+  },
+  {
+   "chord": "E/G#",
+   "by": -6,
+   "flats": false,
+   "out": "A#/D"
+  },
+  {
+   "chord": "E/G#",
+   "by": -6,
+   "flats": true,
+   "out": "Bb/D"
+  },
+  {
+   "chord": "E/G#",
+   "by": -1,
+   "flats": false,
+   "out": "D#/G"
+  },
+  {
+   "chord": "E/G#",
+   "by": -1,
+   "flats": true,
+   "out": "Eb/G"
+  },
+  {
+   "chord": "E/G#",
+   "by": 1,
+   "flats": false,
+   "out": "F/A"
+  },
+  {
+   "chord": "E/G#",
+   "by": 1,
+   "flats": true,
+   "out": "F/A"
+  },
+  {
+   "chord": "E/G#",
+   "by": 2,
+   "flats": false,
+   "out": "F#/A#"
+  },
+  {
+   "chord": "E/G#",
+   "by": 2,
+   "flats": true,
+   "out": "Gb/Bb"
+  },
+  {
+   "chord": "E/G#",
+   "by": 5,
+   "flats": false,
+   "out": "A/C#"
+  },
+  {
+   "chord": "E/G#",
+   "by": 5,
+   "flats": true,
+   "out": "A/Db"
+  },
+  {
+   "chord": "E/G#",
+   "by": 6,
+   "flats": false,
+   "out": "A#/D"
+  },
+  {
+   "chord": "E/G#",
+   "by": 6,
+   "flats": true,
+   "out": "Bb/D"
+  },
+  {
+   "chord": "E/G#",
+   "by": 12,
+   "flats": false,
+   "out": "E/G#"
+  },
+  {
+   "chord": "E/G#",
+   "by": 12,
+   "flats": true,
+   "out": "E/G#"
+  },
+  {
+   "chord": "F#m7",
+   "by": -6,
+   "flats": false,
+   "out": "Cm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": -6,
+   "flats": true,
+   "out": "Cm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": -1,
+   "flats": false,
+   "out": "Fm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": -1,
+   "flats": true,
+   "out": "Fm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 1,
+   "flats": false,
+   "out": "Gm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 1,
+   "flats": true,
+   "out": "Gm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 2,
+   "flats": false,
+   "out": "G#m7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 2,
+   "flats": true,
+   "out": "Abm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 5,
+   "flats": false,
+   "out": "Bm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 5,
+   "flats": true,
+   "out": "Bm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 6,
+   "flats": false,
+   "out": "Cm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 6,
+   "flats": true,
+   "out": "Cm7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 12,
+   "flats": false,
+   "out": "F#m7"
+  },
+  {
+   "chord": "F#m7",
+   "by": 12,
+   "flats": true,
+   "out": "F#m7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": -6,
+   "flats": false,
+   "out": "Emaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": -6,
+   "flats": true,
+   "out": "Emaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": -1,
+   "flats": false,
+   "out": "Amaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": -1,
+   "flats": true,
+   "out": "Amaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 1,
+   "flats": false,
+   "out": "Bmaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 1,
+   "flats": true,
+   "out": "Bmaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 2,
+   "flats": false,
+   "out": "Cmaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 2,
+   "flats": true,
+   "out": "Cmaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 5,
+   "flats": false,
+   "out": "D#maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 5,
+   "flats": true,
+   "out": "Ebmaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 6,
+   "flats": false,
+   "out": "Emaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 6,
+   "flats": true,
+   "out": "Emaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 12,
+   "flats": false,
+   "out": "Bbmaj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "by": 12,
+   "flats": true,
+   "out": "Bbmaj7"
+  },
+  {
+   "chord": "Csus4",
+   "by": -6,
+   "flats": false,
+   "out": "F#sus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": -6,
+   "flats": true,
+   "out": "Gbsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": -1,
+   "flats": false,
+   "out": "Bsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": -1,
+   "flats": true,
+   "out": "Bsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 1,
+   "flats": false,
+   "out": "C#sus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 1,
+   "flats": true,
+   "out": "Dbsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 2,
+   "flats": false,
+   "out": "Dsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 2,
+   "flats": true,
+   "out": "Dsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 5,
+   "flats": false,
+   "out": "Fsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 5,
+   "flats": true,
+   "out": "Fsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 6,
+   "flats": false,
+   "out": "F#sus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 6,
+   "flats": true,
+   "out": "Gbsus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 12,
+   "flats": false,
+   "out": "Csus4"
+  },
+  {
+   "chord": "Csus4",
+   "by": 12,
+   "flats": true,
+   "out": "Csus4"
+  },
+  {
+   "chord": "D/F#",
+   "by": -6,
+   "flats": false,
+   "out": "G#/C"
+  },
+  {
+   "chord": "D/F#",
+   "by": -6,
+   "flats": true,
+   "out": "Ab/C"
+  },
+  {
+   "chord": "D/F#",
+   "by": -1,
+   "flats": false,
+   "out": "C#/F"
+  },
+  {
+   "chord": "D/F#",
+   "by": -1,
+   "flats": true,
+   "out": "Db/F"
+  },
+  {
+   "chord": "D/F#",
+   "by": 1,
+   "flats": false,
+   "out": "D#/G"
+  },
+  {
+   "chord": "D/F#",
+   "by": 1,
+   "flats": true,
+   "out": "Eb/G"
+  },
+  {
+   "chord": "D/F#",
+   "by": 2,
+   "flats": false,
+   "out": "E/G#"
+  },
+  {
+   "chord": "D/F#",
+   "by": 2,
+   "flats": true,
+   "out": "E/Ab"
+  },
+  {
+   "chord": "D/F#",
+   "by": 5,
+   "flats": false,
+   "out": "G/B"
+  },
+  {
+   "chord": "D/F#",
+   "by": 5,
+   "flats": true,
+   "out": "G/B"
+  },
+  {
+   "chord": "D/F#",
+   "by": 6,
+   "flats": false,
+   "out": "G#/C"
+  },
+  {
+   "chord": "D/F#",
+   "by": 6,
+   "flats": true,
+   "out": "Ab/C"
+  },
+  {
+   "chord": "D/F#",
+   "by": 12,
+   "flats": false,
+   "out": "D/F#"
+  },
+  {
+   "chord": "D/F#",
+   "by": 12,
+   "flats": true,
+   "out": "D/F#"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": -6,
+   "flats": false,
+   "out": "Am7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": -6,
+   "flats": true,
+   "out": "Am7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": -1,
+   "flats": false,
+   "out": "Dm7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": -1,
+   "flats": true,
+   "out": "Dm7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 1,
+   "flats": false,
+   "out": "Em7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 1,
+   "flats": true,
+   "out": "Em7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 2,
+   "flats": false,
+   "out": "Fm7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 2,
+   "flats": true,
+   "out": "Fm7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 5,
+   "flats": false,
+   "out": "G#m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 5,
+   "flats": true,
+   "out": "Abm7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 6,
+   "flats": false,
+   "out": "Am7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 6,
+   "flats": true,
+   "out": "Am7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 12,
+   "flats": false,
+   "out": "Ebm7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "by": 12,
+   "flats": true,
+   "out": "Ebm7b5"
+  },
+  {
+   "chord": "Abadd9",
+   "by": -6,
+   "flats": false,
+   "out": "Dadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": -6,
+   "flats": true,
+   "out": "Dadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": -1,
+   "flats": false,
+   "out": "Gadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": -1,
+   "flats": true,
+   "out": "Gadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 1,
+   "flats": false,
+   "out": "Aadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 1,
+   "flats": true,
+   "out": "Aadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 2,
+   "flats": false,
+   "out": "A#add9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 2,
+   "flats": true,
+   "out": "Bbadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 5,
+   "flats": false,
+   "out": "C#add9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 5,
+   "flats": true,
+   "out": "Dbadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 6,
+   "flats": false,
+   "out": "Dadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 6,
+   "flats": true,
+   "out": "Dadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 12,
+   "flats": false,
+   "out": "Abadd9"
+  },
+  {
+   "chord": "Abadd9",
+   "by": 12,
+   "flats": true,
+   "out": "Abadd9"
+  },
+  {
+   "chord": "C#dim",
+   "by": -6,
+   "flats": false,
+   "out": "Gdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": -6,
+   "flats": true,
+   "out": "Gdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": -1,
+   "flats": false,
+   "out": "Cdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": -1,
+   "flats": true,
+   "out": "Cdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 1,
+   "flats": false,
+   "out": "Ddim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 1,
+   "flats": true,
+   "out": "Ddim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 2,
+   "flats": false,
+   "out": "D#dim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 2,
+   "flats": true,
+   "out": "Ebdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 5,
+   "flats": false,
+   "out": "F#dim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 5,
+   "flats": true,
+   "out": "Gbdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 6,
+   "flats": false,
+   "out": "Gdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 6,
+   "flats": true,
+   "out": "Gdim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 12,
+   "flats": false,
+   "out": "C#dim"
+  },
+  {
+   "chord": "C#dim",
+   "by": 12,
+   "flats": true,
+   "out": "C#dim"
+  },
+  {
+   "chord": "N.C.",
+   "by": -6,
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": -6,
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": -1,
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": -1,
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 1,
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 1,
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 2,
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 2,
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 5,
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 5,
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 6,
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 6,
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 12,
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "by": 12,
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "x2",
+   "by": -6,
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": -6,
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": -1,
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": -1,
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 1,
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 1,
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 2,
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 2,
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 5,
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 5,
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 6,
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 6,
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 12,
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "by": 12,
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "",
+   "by": -6,
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": -6,
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": -1,
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": -1,
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 1,
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 1,
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 2,
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 2,
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 5,
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 5,
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 6,
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 6,
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 12,
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "by": 12,
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": -6,
+   "flats": false,
+   "out": "Dm7/A"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": -6,
+   "flats": true,
+   "out": "Dm7/A"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": -1,
+   "flats": false,
+   "out": "Gm7/D"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": -1,
+   "flats": true,
+   "out": "Gm7/D"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 1,
+   "flats": false,
+   "out": "Am7/E"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 1,
+   "flats": true,
+   "out": "Am7/E"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 2,
+   "flats": false,
+   "out": "A#m7/F"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 2,
+   "flats": true,
+   "out": "Bbm7/F"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 5,
+   "flats": false,
+   "out": "C#m7/G#"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 5,
+   "flats": true,
+   "out": "Dbm7/Ab"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 6,
+   "flats": false,
+   "out": "Dm7/A"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 6,
+   "flats": true,
+   "out": "Dm7/A"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 12,
+   "flats": false,
+   "out": "G#m7/D#"
+  },
+  {
+   "chord": "G#m7/D#",
+   "by": 12,
+   "flats": true,
+   "out": "G#m7/D#"
+  },
+  {
+   "chord": "B7",
+   "by": -6,
+   "flats": false,
+   "out": "F7"
+  },
+  {
+   "chord": "B7",
+   "by": -6,
+   "flats": true,
+   "out": "F7"
+  },
+  {
+   "chord": "B7",
+   "by": -1,
+   "flats": false,
+   "out": "A#7"
+  },
+  {
+   "chord": "B7",
+   "by": -1,
+   "flats": true,
+   "out": "Bb7"
+  },
+  {
+   "chord": "B7",
+   "by": 1,
+   "flats": false,
+   "out": "C7"
+  },
+  {
+   "chord": "B7",
+   "by": 1,
+   "flats": true,
+   "out": "C7"
+  },
+  {
+   "chord": "B7",
+   "by": 2,
+   "flats": false,
+   "out": "C#7"
+  },
+  {
+   "chord": "B7",
+   "by": 2,
+   "flats": true,
+   "out": "Db7"
+  },
+  {
+   "chord": "B7",
+   "by": 5,
+   "flats": false,
+   "out": "E7"
+  },
+  {
+   "chord": "B7",
+   "by": 5,
+   "flats": true,
+   "out": "E7"
+  },
+  {
+   "chord": "B7",
+   "by": 6,
+   "flats": false,
+   "out": "F7"
+  },
+  {
+   "chord": "B7",
+   "by": 6,
+   "flats": true,
+   "out": "F7"
+  },
+  {
+   "chord": "B7",
+   "by": 12,
+   "flats": false,
+   "out": "B7"
+  },
+  {
+   "chord": "B7",
+   "by": 12,
+   "flats": true,
+   "out": "B7"
+  }
+ ],
+ "respell": [
+  {
+   "chord": "C",
+   "flats": false,
+   "out": "C"
+  },
+  {
+   "chord": "C",
+   "flats": true,
+   "out": "C"
+  },
+  {
+   "chord": "G/B",
+   "flats": false,
+   "out": "G/B"
+  },
+  {
+   "chord": "G/B",
+   "flats": true,
+   "out": "G/B"
+  },
+  {
+   "chord": "E/G#",
+   "flats": false,
+   "out": "E/G#"
+  },
+  {
+   "chord": "E/G#",
+   "flats": true,
+   "out": "E/Ab"
+  },
+  {
+   "chord": "F#m7",
+   "flats": false,
+   "out": "F#m7"
+  },
+  {
+   "chord": "F#m7",
+   "flats": true,
+   "out": "Gbm7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "flats": false,
+   "out": "A#maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "flats": true,
+   "out": "Bbmaj7"
+  },
+  {
+   "chord": "Csus4",
+   "flats": false,
+   "out": "Csus4"
+  },
+  {
+   "chord": "Csus4",
+   "flats": true,
+   "out": "Csus4"
+  },
+  {
+   "chord": "D/F#",
+   "flats": false,
+   "out": "D/F#"
+  },
+  {
+   "chord": "D/F#",
+   "flats": true,
+   "out": "D/Gb"
+  },
+  {
+   "chord": "Ebm7b5",
+   "flats": false,
+   "out": "D#m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "flats": true,
+   "out": "Ebm7b5"
+  },
+  {
+   "chord": "Abadd9",
+   "flats": false,
+   "out": "G#add9"
+  },
+  {
+   "chord": "Abadd9",
+   "flats": true,
+   "out": "Abadd9"
+  },
+  {
+   "chord": "C#dim",
+   "flats": false,
+   "out": "C#dim"
+  },
+  {
+   "chord": "C#dim",
+   "flats": true,
+   "out": "Dbdim"
+  },
+  {
+   "chord": "N.C.",
+   "flats": false,
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "flats": true,
+   "out": "N.C."
+  },
+  {
+   "chord": "x2",
+   "flats": false,
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "flats": true,
+   "out": "x2"
+  },
+  {
+   "chord": "",
+   "flats": false,
+   "out": ""
+  },
+  {
+   "chord": "",
+   "flats": true,
+   "out": ""
+  },
+  {
+   "chord": "G#m7/D#",
+   "flats": false,
+   "out": "G#m7/D#"
+  },
+  {
+   "chord": "G#m7/D#",
+   "flats": true,
+   "out": "Abm7/Eb"
+  },
+  {
+   "chord": "B7",
+   "flats": false,
+   "out": "B7"
+  },
+  {
+   "chord": "B7",
+   "flats": true,
+   "out": "B7"
+  }
+ ],
+ "numbers": [
+  {
+   "chord": "C",
+   "key": "C",
+   "out": "1"
+  },
+  {
+   "chord": "C",
+   "key": "G",
+   "out": "4"
+  },
+  {
+   "chord": "C",
+   "key": "D",
+   "out": "b7"
+  },
+  {
+   "chord": "C",
+   "key": "A",
+   "out": "b3"
+  },
+  {
+   "chord": "C",
+   "key": "E",
+   "out": "b6"
+  },
+  {
+   "chord": "C",
+   "key": "B",
+   "out": "b2"
+  },
+  {
+   "chord": "C",
+   "key": "F#",
+   "out": "#4"
+  },
+  {
+   "chord": "C",
+   "key": "Gb",
+   "out": "#4"
+  },
+  {
+   "chord": "C",
+   "key": "Db",
+   "out": "7"
+  },
+  {
+   "chord": "C",
+   "key": "Ab",
+   "out": "3"
+  },
+  {
+   "chord": "C",
+   "key": "Eb",
+   "out": "6"
+  },
+  {
+   "chord": "C",
+   "key": "Bb",
+   "out": "2"
+  },
+  {
+   "chord": "C",
+   "key": "F",
+   "out": "5"
+  },
+  {
+   "chord": "C",
+   "key": "Am",
+   "out": "1"
+  },
+  {
+   "chord": "C",
+   "key": "Em",
+   "out": "4"
+  },
+  {
+   "chord": "C",
+   "key": "Bm",
+   "out": "b7"
+  },
+  {
+   "chord": "C",
+   "key": "F#m",
+   "out": "b3"
+  },
+  {
+   "chord": "C",
+   "key": "C#m",
+   "out": "b6"
+  },
+  {
+   "chord": "C",
+   "key": "Dm",
+   "out": "5"
+  },
+  {
+   "chord": "C",
+   "key": "Gm",
+   "out": "2"
+  },
+  {
+   "chord": "C",
+   "key": "Cm",
+   "out": "6"
+  },
+  {
+   "chord": "C",
+   "key": "Fm",
+   "out": "3"
+  },
+  {
+   "chord": "C",
+   "key": "Bbm",
+   "out": "7"
+  },
+  {
+   "chord": "C",
+   "key": "Ebm",
+   "out": "#4"
+  },
+  {
+   "chord": "G/B",
+   "key": "C",
+   "out": "5/7"
+  },
+  {
+   "chord": "G/B",
+   "key": "G",
+   "out": "1/3"
+  },
+  {
+   "chord": "G/B",
+   "key": "D",
+   "out": "4/6"
+  },
+  {
+   "chord": "G/B",
+   "key": "A",
+   "out": "b7/2"
+  },
+  {
+   "chord": "G/B",
+   "key": "E",
+   "out": "b3/5"
+  },
+  {
+   "chord": "G/B",
+   "key": "B",
+   "out": "b6/1"
+  },
+  {
+   "chord": "G/B",
+   "key": "F#",
+   "out": "b2/4"
+  },
+  {
+   "chord": "G/B",
+   "key": "Gb",
+   "out": "b2/4"
+  },
+  {
+   "chord": "G/B",
+   "key": "Db",
+   "out": "#4/b7"
+  },
+  {
+   "chord": "G/B",
+   "key": "Ab",
+   "out": "7/b3"
+  },
+  {
+   "chord": "G/B",
+   "key": "Eb",
+   "out": "3/b6"
+  },
+  {
+   "chord": "G/B",
+   "key": "Bb",
+   "out": "6/b2"
+  },
+  {
+   "chord": "G/B",
+   "key": "F",
+   "out": "2/#4"
+  },
+  {
+   "chord": "G/B",
+   "key": "Am",
+   "out": "5/7"
+  },
+  {
+   "chord": "G/B",
+   "key": "Em",
+   "out": "1/3"
+  },
+  {
+   "chord": "G/B",
+   "key": "Bm",
+   "out": "4/6"
+  },
+  {
+   "chord": "G/B",
+   "key": "F#m",
+   "out": "b7/2"
+  },
+  {
+   "chord": "G/B",
+   "key": "C#m",
+   "out": "b3/5"
+  },
+  {
+   "chord": "G/B",
+   "key": "Dm",
+   "out": "2/#4"
+  },
+  {
+   "chord": "G/B",
+   "key": "Gm",
+   "out": "6/b2"
+  },
+  {
+   "chord": "G/B",
+   "key": "Cm",
+   "out": "3/b6"
+  },
+  {
+   "chord": "G/B",
+   "key": "Fm",
+   "out": "7/b3"
+  },
+  {
+   "chord": "G/B",
+   "key": "Bbm",
+   "out": "#4/b7"
+  },
+  {
+   "chord": "G/B",
+   "key": "Ebm",
+   "out": "b2/4"
+  },
+  {
+   "chord": "E/G#",
+   "key": "C",
+   "out": "3/b6"
+  },
+  {
+   "chord": "E/G#",
+   "key": "G",
+   "out": "6/b2"
+  },
+  {
+   "chord": "E/G#",
+   "key": "D",
+   "out": "2/#4"
+  },
+  {
+   "chord": "E/G#",
+   "key": "A",
+   "out": "5/7"
+  },
+  {
+   "chord": "E/G#",
+   "key": "E",
+   "out": "1/3"
+  },
+  {
+   "chord": "E/G#",
+   "key": "B",
+   "out": "4/6"
+  },
+  {
+   "chord": "E/G#",
+   "key": "F#",
+   "out": "b7/2"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Gb",
+   "out": "b7/2"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Db",
+   "out": "b3/5"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Ab",
+   "out": "b6/1"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Eb",
+   "out": "b2/4"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Bb",
+   "out": "#4/b7"
+  },
+  {
+   "chord": "E/G#",
+   "key": "F",
+   "out": "7/b3"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Am",
+   "out": "3/b6"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Em",
+   "out": "6/b2"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Bm",
+   "out": "2/#4"
+  },
+  {
+   "chord": "E/G#",
+   "key": "F#m",
+   "out": "5/7"
+  },
+  {
+   "chord": "E/G#",
+   "key": "C#m",
+   "out": "1/3"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Dm",
+   "out": "7/b3"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Gm",
+   "out": "#4/b7"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Cm",
+   "out": "b2/4"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Fm",
+   "out": "b6/1"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Bbm",
+   "out": "b3/5"
+  },
+  {
+   "chord": "E/G#",
+   "key": "Ebm",
+   "out": "b7/2"
+  },
+  {
+   "chord": "F#m7",
+   "key": "C",
+   "out": "#4m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "G",
+   "out": "7m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "D",
+   "out": "3m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "A",
+   "out": "6m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "E",
+   "out": "2m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "B",
+   "out": "5m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "F#",
+   "out": "1m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Gb",
+   "out": "1m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Db",
+   "out": "4m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Ab",
+   "out": "b7m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Eb",
+   "out": "b3m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Bb",
+   "out": "b6m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "F",
+   "out": "b2m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Am",
+   "out": "#4m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Em",
+   "out": "7m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Bm",
+   "out": "3m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "F#m",
+   "out": "6m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "C#m",
+   "out": "2m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Dm",
+   "out": "b2m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Gm",
+   "out": "b6m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Cm",
+   "out": "b3m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Fm",
+   "out": "b7m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Bbm",
+   "out": "4m7"
+  },
+  {
+   "chord": "F#m7",
+   "key": "Ebm",
+   "out": "1m7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "C",
+   "out": "b7maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "G",
+   "out": "b3maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "D",
+   "out": "b6maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "A",
+   "out": "b2maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "E",
+   "out": "#4maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "B",
+   "out": "7maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "F#",
+   "out": "3maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Gb",
+   "out": "3maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Db",
+   "out": "6maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Ab",
+   "out": "2maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Eb",
+   "out": "5maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Bb",
+   "out": "1maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "F",
+   "out": "4maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Am",
+   "out": "b7maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Em",
+   "out": "b3maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Bm",
+   "out": "b6maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "F#m",
+   "out": "b2maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "C#m",
+   "out": "#4maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Dm",
+   "out": "4maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Gm",
+   "out": "1maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Cm",
+   "out": "5maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Fm",
+   "out": "2maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Bbm",
+   "out": "6maj7"
+  },
+  {
+   "chord": "Bbmaj7",
+   "key": "Ebm",
+   "out": "3maj7"
+  },
+  {
+   "chord": "Csus4",
+   "key": "C",
+   "out": "1sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "G",
+   "out": "4sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "D",
+   "out": "b7sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "A",
+   "out": "b3sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "E",
+   "out": "b6sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "B",
+   "out": "b2sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "F#",
+   "out": "#4sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Gb",
+   "out": "#4sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Db",
+   "out": "7sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Ab",
+   "out": "3sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Eb",
+   "out": "6sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Bb",
+   "out": "2sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "F",
+   "out": "5sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Am",
+   "out": "1sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Em",
+   "out": "4sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Bm",
+   "out": "b7sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "F#m",
+   "out": "b3sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "C#m",
+   "out": "b6sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Dm",
+   "out": "5sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Gm",
+   "out": "2sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Cm",
+   "out": "6sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Fm",
+   "out": "3sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Bbm",
+   "out": "7sus4"
+  },
+  {
+   "chord": "Csus4",
+   "key": "Ebm",
+   "out": "#4sus4"
+  },
+  {
+   "chord": "D/F#",
+   "key": "C",
+   "out": "2/#4"
+  },
+  {
+   "chord": "D/F#",
+   "key": "G",
+   "out": "5/7"
+  },
+  {
+   "chord": "D/F#",
+   "key": "D",
+   "out": "1/3"
+  },
+  {
+   "chord": "D/F#",
+   "key": "A",
+   "out": "4/6"
+  },
+  {
+   "chord": "D/F#",
+   "key": "E",
+   "out": "b7/2"
+  },
+  {
+   "chord": "D/F#",
+   "key": "B",
+   "out": "b3/5"
+  },
+  {
+   "chord": "D/F#",
+   "key": "F#",
+   "out": "b6/1"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Gb",
+   "out": "b6/1"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Db",
+   "out": "b2/4"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Ab",
+   "out": "#4/b7"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Eb",
+   "out": "7/b3"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Bb",
+   "out": "3/b6"
+  },
+  {
+   "chord": "D/F#",
+   "key": "F",
+   "out": "6/b2"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Am",
+   "out": "2/#4"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Em",
+   "out": "5/7"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Bm",
+   "out": "1/3"
+  },
+  {
+   "chord": "D/F#",
+   "key": "F#m",
+   "out": "4/6"
+  },
+  {
+   "chord": "D/F#",
+   "key": "C#m",
+   "out": "b7/2"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Dm",
+   "out": "6/b2"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Gm",
+   "out": "3/b6"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Cm",
+   "out": "7/b3"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Fm",
+   "out": "#4/b7"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Bbm",
+   "out": "b2/4"
+  },
+  {
+   "chord": "D/F#",
+   "key": "Ebm",
+   "out": "b6/1"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "C",
+   "out": "b3m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "G",
+   "out": "b6m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "D",
+   "out": "b2m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "A",
+   "out": "#4m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "E",
+   "out": "7m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "B",
+   "out": "3m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "F#",
+   "out": "6m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Gb",
+   "out": "6m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Db",
+   "out": "2m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Ab",
+   "out": "5m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Eb",
+   "out": "1m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Bb",
+   "out": "4m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "F",
+   "out": "b7m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Am",
+   "out": "b3m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Em",
+   "out": "b6m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Bm",
+   "out": "b2m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "F#m",
+   "out": "#4m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "C#m",
+   "out": "7m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Dm",
+   "out": "b7m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Gm",
+   "out": "4m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Cm",
+   "out": "1m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Fm",
+   "out": "5m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Bbm",
+   "out": "2m7b5"
+  },
+  {
+   "chord": "Ebm7b5",
+   "key": "Ebm",
+   "out": "6m7b5"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "C",
+   "out": "b6add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "G",
+   "out": "b2add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "D",
+   "out": "#4add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "A",
+   "out": "7add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "E",
+   "out": "3add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "B",
+   "out": "6add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "F#",
+   "out": "2add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Gb",
+   "out": "2add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Db",
+   "out": "5add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Ab",
+   "out": "1add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Eb",
+   "out": "4add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Bb",
+   "out": "b7add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "F",
+   "out": "b3add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Am",
+   "out": "b6add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Em",
+   "out": "b2add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Bm",
+   "out": "#4add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "F#m",
+   "out": "7add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "C#m",
+   "out": "3add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Dm",
+   "out": "b3add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Gm",
+   "out": "b7add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Cm",
+   "out": "4add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Fm",
+   "out": "1add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Bbm",
+   "out": "5add9"
+  },
+  {
+   "chord": "Abadd9",
+   "key": "Ebm",
+   "out": "2add9"
+  },
+  {
+   "chord": "C#dim",
+   "key": "C",
+   "out": "b2dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "G",
+   "out": "#4dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "D",
+   "out": "7dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "A",
+   "out": "3dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "E",
+   "out": "6dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "B",
+   "out": "2dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "F#",
+   "out": "5dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Gb",
+   "out": "5dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Db",
+   "out": "1dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Ab",
+   "out": "4dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Eb",
+   "out": "b7dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Bb",
+   "out": "b3dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "F",
+   "out": "b6dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Am",
+   "out": "b2dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Em",
+   "out": "#4dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Bm",
+   "out": "7dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "F#m",
+   "out": "3dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "C#m",
+   "out": "6dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Dm",
+   "out": "b6dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Gm",
+   "out": "b3dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Cm",
+   "out": "b7dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Fm",
+   "out": "4dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Bbm",
+   "out": "1dim"
+  },
+  {
+   "chord": "C#dim",
+   "key": "Ebm",
+   "out": "5dim"
+  },
+  {
+   "chord": "N.C.",
+   "key": "C",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "G",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "D",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "A",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "E",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "B",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "F#",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Gb",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Db",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Ab",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Eb",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Bb",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "F",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Am",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Em",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Bm",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "F#m",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "C#m",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Dm",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Gm",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Cm",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Fm",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Bbm",
+   "out": "N.C."
+  },
+  {
+   "chord": "N.C.",
+   "key": "Ebm",
+   "out": "N.C."
+  },
+  {
+   "chord": "x2",
+   "key": "C",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "G",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "D",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "A",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "E",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "B",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "F#",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Gb",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Db",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Ab",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Eb",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Bb",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "F",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Am",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Em",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Bm",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "F#m",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "C#m",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Dm",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Gm",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Cm",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Fm",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Bbm",
+   "out": "x2"
+  },
+  {
+   "chord": "x2",
+   "key": "Ebm",
+   "out": "x2"
+  },
+  {
+   "chord": "",
+   "key": "C",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "G",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "D",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "A",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "E",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "B",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "F#",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Gb",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Db",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Ab",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Eb",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Bb",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "F",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Am",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Em",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Bm",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "F#m",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "C#m",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Dm",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Gm",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Cm",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Fm",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Bbm",
+   "out": ""
+  },
+  {
+   "chord": "",
+   "key": "Ebm",
+   "out": ""
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "C",
+   "out": "b6m7/b3"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "G",
+   "out": "b2m7/b6"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "D",
+   "out": "#4m7/b2"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "A",
+   "out": "7m7/#4"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "E",
+   "out": "3m7/7"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "B",
+   "out": "6m7/3"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "F#",
+   "out": "2m7/6"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Gb",
+   "out": "2m7/6"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Db",
+   "out": "5m7/2"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Ab",
+   "out": "1m7/5"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Eb",
+   "out": "4m7/1"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Bb",
+   "out": "b7m7/4"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "F",
+   "out": "b3m7/b7"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Am",
+   "out": "b6m7/b3"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Em",
+   "out": "b2m7/b6"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Bm",
+   "out": "#4m7/b2"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "F#m",
+   "out": "7m7/#4"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "C#m",
+   "out": "3m7/7"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Dm",
+   "out": "b3m7/b7"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Gm",
+   "out": "b7m7/4"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Cm",
+   "out": "4m7/1"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Fm",
+   "out": "1m7/5"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Bbm",
+   "out": "5m7/2"
+  },
+  {
+   "chord": "G#m7/D#",
+   "key": "Ebm",
+   "out": "2m7/6"
+  },
+  {
+   "chord": "B7",
+   "key": "C",
+   "out": "77"
+  },
+  {
+   "chord": "B7",
+   "key": "G",
+   "out": "37"
+  },
+  {
+   "chord": "B7",
+   "key": "D",
+   "out": "67"
+  },
+  {
+   "chord": "B7",
+   "key": "A",
+   "out": "27"
+  },
+  {
+   "chord": "B7",
+   "key": "E",
+   "out": "57"
+  },
+  {
+   "chord": "B7",
+   "key": "B",
+   "out": "17"
+  },
+  {
+   "chord": "B7",
+   "key": "F#",
+   "out": "47"
+  },
+  {
+   "chord": "B7",
+   "key": "Gb",
+   "out": "47"
+  },
+  {
+   "chord": "B7",
+   "key": "Db",
+   "out": "b77"
+  },
+  {
+   "chord": "B7",
+   "key": "Ab",
+   "out": "b37"
+  },
+  {
+   "chord": "B7",
+   "key": "Eb",
+   "out": "b67"
+  },
+  {
+   "chord": "B7",
+   "key": "Bb",
+   "out": "b27"
+  },
+  {
+   "chord": "B7",
+   "key": "F",
+   "out": "#47"
+  },
+  {
+   "chord": "B7",
+   "key": "Am",
+   "out": "77"
+  },
+  {
+   "chord": "B7",
+   "key": "Em",
+   "out": "37"
+  },
+  {
+   "chord": "B7",
+   "key": "Bm",
+   "out": "67"
+  },
+  {
+   "chord": "B7",
+   "key": "F#m",
+   "out": "27"
+  },
+  {
+   "chord": "B7",
+   "key": "C#m",
+   "out": "57"
+  },
+  {
+   "chord": "B7",
+   "key": "Dm",
+   "out": "#47"
+  },
+  {
+   "chord": "B7",
+   "key": "Gm",
+   "out": "b27"
+  },
+  {
+   "chord": "B7",
+   "key": "Cm",
+   "out": "b67"
+  },
+  {
+   "chord": "B7",
+   "key": "Fm",
+   "out": "b37"
+  },
+  {
+   "chord": "B7",
+   "key": "Bbm",
+   "out": "b77"
+  },
+  {
+   "chord": "B7",
+   "key": "Ebm",
+   "out": "47"
+  }
+ ],
+ "fromNumbers": [
+  {
+   "text": "1",
+   "key": "C",
+   "out": "C"
+  },
+  {
+   "text": "1",
+   "key": "G",
+   "out": "G"
+  },
+  {
+   "text": "1",
+   "key": "D",
+   "out": "D"
+  },
+  {
+   "text": "1",
+   "key": "A",
+   "out": "A"
+  },
+  {
+   "text": "1",
+   "key": "E",
+   "out": "E"
+  },
+  {
+   "text": "1",
+   "key": "B",
+   "out": "B"
+  },
+  {
+   "text": "1",
+   "key": "F#",
+   "out": "Gb"
+  },
+  {
+   "text": "1",
+   "key": "Gb",
+   "out": "Gb"
+  },
+  {
+   "text": "1",
+   "key": "Db",
+   "out": "Db"
+  },
+  {
+   "text": "1",
+   "key": "Ab",
+   "out": "Ab"
+  },
+  {
+   "text": "1",
+   "key": "Eb",
+   "out": "Eb"
+  },
+  {
+   "text": "1",
+   "key": "Bb",
+   "out": "Bb"
+  },
+  {
+   "text": "1",
+   "key": "F",
+   "out": "F"
+  },
+  {
+   "text": "1",
+   "key": "Am",
+   "out": "C"
+  },
+  {
+   "text": "1",
+   "key": "Em",
+   "out": "G"
+  },
+  {
+   "text": "1",
+   "key": "Bm",
+   "out": "D"
+  },
+  {
+   "text": "1",
+   "key": "F#m",
+   "out": "A"
+  },
+  {
+   "text": "1",
+   "key": "C#m",
+   "out": "E"
+  },
+  {
+   "text": "1",
+   "key": "Dm",
+   "out": "F"
+  },
+  {
+   "text": "1",
+   "key": "Gm",
+   "out": "Bb"
+  },
+  {
+   "text": "1",
+   "key": "Cm",
+   "out": "Eb"
+  },
+  {
+   "text": "1",
+   "key": "Fm",
+   "out": "Ab"
+  },
+  {
+   "text": "1",
+   "key": "Bbm",
+   "out": "Db"
+  },
+  {
+   "text": "1",
+   "key": "Ebm",
+   "out": "Gb"
+  },
+  {
+   "text": "4",
+   "key": "C",
+   "out": "F"
+  },
+  {
+   "text": "4",
+   "key": "G",
+   "out": "C"
+  },
+  {
+   "text": "4",
+   "key": "D",
+   "out": "G"
+  },
+  {
+   "text": "4",
+   "key": "A",
+   "out": "D"
+  },
+  {
+   "text": "4",
+   "key": "E",
+   "out": "A"
+  },
+  {
+   "text": "4",
+   "key": "B",
+   "out": "E"
+  },
+  {
+   "text": "4",
+   "key": "F#",
+   "out": "B"
+  },
+  {
+   "text": "4",
+   "key": "Gb",
+   "out": "B"
+  },
+  {
+   "text": "4",
+   "key": "Db",
+   "out": "Gb"
+  },
+  {
+   "text": "4",
+   "key": "Ab",
+   "out": "Db"
+  },
+  {
+   "text": "4",
+   "key": "Eb",
+   "out": "Ab"
+  },
+  {
+   "text": "4",
+   "key": "Bb",
+   "out": "Eb"
+  },
+  {
+   "text": "4",
+   "key": "F",
+   "out": "Bb"
+  },
+  {
+   "text": "4",
+   "key": "Am",
+   "out": "F"
+  },
+  {
+   "text": "4",
+   "key": "Em",
+   "out": "C"
+  },
+  {
+   "text": "4",
+   "key": "Bm",
+   "out": "G"
+  },
+  {
+   "text": "4",
+   "key": "F#m",
+   "out": "D"
+  },
+  {
+   "text": "4",
+   "key": "C#m",
+   "out": "A"
+  },
+  {
+   "text": "4",
+   "key": "Dm",
+   "out": "Bb"
+  },
+  {
+   "text": "4",
+   "key": "Gm",
+   "out": "Eb"
+  },
+  {
+   "text": "4",
+   "key": "Cm",
+   "out": "Ab"
+  },
+  {
+   "text": "4",
+   "key": "Fm",
+   "out": "Db"
+  },
+  {
+   "text": "4",
+   "key": "Bbm",
+   "out": "Gb"
+  },
+  {
+   "text": "4",
+   "key": "Ebm",
+   "out": "B"
+  },
+  {
+   "text": "5/7",
+   "key": "C",
+   "out": "G/B"
+  },
+  {
+   "text": "5/7",
+   "key": "G",
+   "out": "D/F#"
+  },
+  {
+   "text": "5/7",
+   "key": "D",
+   "out": "A/C#"
+  },
+  {
+   "text": "5/7",
+   "key": "A",
+   "out": "E/G#"
+  },
+  {
+   "text": "5/7",
+   "key": "E",
+   "out": "B/D#"
+  },
+  {
+   "text": "5/7",
+   "key": "B",
+   "out": "F#/A#"
+  },
+  {
+   "text": "5/7",
+   "key": "F#",
+   "out": "Db/F"
+  },
+  {
+   "text": "5/7",
+   "key": "Gb",
+   "out": "Db/F"
+  },
+  {
+   "text": "5/7",
+   "key": "Db",
+   "out": "Ab/C"
+  },
+  {
+   "text": "5/7",
+   "key": "Ab",
+   "out": "Eb/G"
+  },
+  {
+   "text": "5/7",
+   "key": "Eb",
+   "out": "Bb/D"
+  },
+  {
+   "text": "5/7",
+   "key": "Bb",
+   "out": "F/A"
+  },
+  {
+   "text": "5/7",
+   "key": "F",
+   "out": "C/E"
+  },
+  {
+   "text": "5/7",
+   "key": "Am",
+   "out": "G/B"
+  },
+  {
+   "text": "5/7",
+   "key": "Em",
+   "out": "D/F#"
+  },
+  {
+   "text": "5/7",
+   "key": "Bm",
+   "out": "A/C#"
+  },
+  {
+   "text": "5/7",
+   "key": "F#m",
+   "out": "E/G#"
+  },
+  {
+   "text": "5/7",
+   "key": "C#m",
+   "out": "B/D#"
+  },
+  {
+   "text": "5/7",
+   "key": "Dm",
+   "out": "C/E"
+  },
+  {
+   "text": "5/7",
+   "key": "Gm",
+   "out": "F/A"
+  },
+  {
+   "text": "5/7",
+   "key": "Cm",
+   "out": "Bb/D"
+  },
+  {
+   "text": "5/7",
+   "key": "Fm",
+   "out": "Eb/G"
+  },
+  {
+   "text": "5/7",
+   "key": "Bbm",
+   "out": "Ab/C"
+  },
+  {
+   "text": "5/7",
+   "key": "Ebm",
+   "out": "Db/F"
+  },
+  {
+   "text": "6m7",
+   "key": "C",
+   "out": "Am7"
+  },
+  {
+   "text": "6m7",
+   "key": "G",
+   "out": "Em7"
+  },
+  {
+   "text": "6m7",
+   "key": "D",
+   "out": "Bm7"
+  },
+  {
+   "text": "6m7",
+   "key": "A",
+   "out": "F#m7"
+  },
+  {
+   "text": "6m7",
+   "key": "E",
+   "out": "C#m7"
+  },
+  {
+   "text": "6m7",
+   "key": "B",
+   "out": "G#m7"
+  },
+  {
+   "text": "6m7",
+   "key": "F#",
+   "out": "Ebm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Gb",
+   "out": "Ebm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Db",
+   "out": "Bbm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Ab",
+   "out": "Fm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Eb",
+   "out": "Cm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Bb",
+   "out": "Gm7"
+  },
+  {
+   "text": "6m7",
+   "key": "F",
+   "out": "Dm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Am",
+   "out": "Am7"
+  },
+  {
+   "text": "6m7",
+   "key": "Em",
+   "out": "Em7"
+  },
+  {
+   "text": "6m7",
+   "key": "Bm",
+   "out": "Bm7"
+  },
+  {
+   "text": "6m7",
+   "key": "F#m",
+   "out": "F#m7"
+  },
+  {
+   "text": "6m7",
+   "key": "C#m",
+   "out": "C#m7"
+  },
+  {
+   "text": "6m7",
+   "key": "Dm",
+   "out": "Dm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Gm",
+   "out": "Gm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Cm",
+   "out": "Cm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Fm",
+   "out": "Fm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Bbm",
+   "out": "Bbm7"
+  },
+  {
+   "text": "6m7",
+   "key": "Ebm",
+   "out": "Ebm7"
+  },
+  {
+   "text": "b7",
+   "key": "C",
+   "out": "Bb"
+  },
+  {
+   "text": "b7",
+   "key": "G",
+   "out": "F"
+  },
+  {
+   "text": "b7",
+   "key": "D",
+   "out": "C"
+  },
+  {
+   "text": "b7",
+   "key": "A",
+   "out": "G"
+  },
+  {
+   "text": "b7",
+   "key": "E",
+   "out": "D"
+  },
+  {
+   "text": "b7",
+   "key": "B",
+   "out": "A"
+  },
+  {
+   "text": "b7",
+   "key": "F#",
+   "out": "E"
+  },
+  {
+   "text": "b7",
+   "key": "Gb",
+   "out": "E"
+  },
+  {
+   "text": "b7",
+   "key": "Db",
+   "out": "B"
+  },
+  {
+   "text": "b7",
+   "key": "Ab",
+   "out": "Gb"
+  },
+  {
+   "text": "b7",
+   "key": "Eb",
+   "out": "Db"
+  },
+  {
+   "text": "b7",
+   "key": "Bb",
+   "out": "Ab"
+  },
+  {
+   "text": "b7",
+   "key": "F",
+   "out": "Eb"
+  },
+  {
+   "text": "b7",
+   "key": "Am",
+   "out": "Bb"
+  },
+  {
+   "text": "b7",
+   "key": "Em",
+   "out": "F"
+  },
+  {
+   "text": "b7",
+   "key": "Bm",
+   "out": "C"
+  },
+  {
+   "text": "b7",
+   "key": "F#m",
+   "out": "G"
+  },
+  {
+   "text": "b7",
+   "key": "C#m",
+   "out": "D"
+  },
+  {
+   "text": "b7",
+   "key": "Dm",
+   "out": "Eb"
+  },
+  {
+   "text": "b7",
+   "key": "Gm",
+   "out": "Ab"
+  },
+  {
+   "text": "b7",
+   "key": "Cm",
+   "out": "Db"
+  },
+  {
+   "text": "b7",
+   "key": "Fm",
+   "out": "Gb"
+  },
+  {
+   "text": "b7",
+   "key": "Bbm",
+   "out": "B"
+  },
+  {
+   "text": "b7",
+   "key": "Ebm",
+   "out": "E"
+  },
+  {
+   "text": "#4dim",
+   "key": "C",
+   "out": "F#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "G",
+   "out": "C#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "D",
+   "out": "G#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "A",
+   "out": "D#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "E",
+   "out": "A#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "B",
+   "out": "Fdim"
+  },
+  {
+   "text": "#4dim",
+   "key": "F#",
+   "out": "Cdim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Gb",
+   "out": "Cdim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Db",
+   "out": "Gdim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Ab",
+   "out": "Ddim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Eb",
+   "out": "Adim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Bb",
+   "out": "Edim"
+  },
+  {
+   "text": "#4dim",
+   "key": "F",
+   "out": "Bdim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Am",
+   "out": "F#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Em",
+   "out": "C#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Bm",
+   "out": "G#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "F#m",
+   "out": "D#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "C#m",
+   "out": "A#dim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Dm",
+   "out": "Bdim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Gm",
+   "out": "Edim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Cm",
+   "out": "Adim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Fm",
+   "out": "Ddim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Bbm",
+   "out": "Gdim"
+  },
+  {
+   "text": "#4dim",
+   "key": "Ebm",
+   "out": "Cdim"
+  },
+  {
+   "text": "2m",
+   "key": "C",
+   "out": "Dm"
+  },
+  {
+   "text": "2m",
+   "key": "G",
+   "out": "Am"
+  },
+  {
+   "text": "2m",
+   "key": "D",
+   "out": "Em"
+  },
+  {
+   "text": "2m",
+   "key": "A",
+   "out": "Bm"
+  },
+  {
+   "text": "2m",
+   "key": "E",
+   "out": "F#m"
+  },
+  {
+   "text": "2m",
+   "key": "B",
+   "out": "C#m"
+  },
+  {
+   "text": "2m",
+   "key": "F#",
+   "out": "Abm"
+  },
+  {
+   "text": "2m",
+   "key": "Gb",
+   "out": "Abm"
+  },
+  {
+   "text": "2m",
+   "key": "Db",
+   "out": "Ebm"
+  },
+  {
+   "text": "2m",
+   "key": "Ab",
+   "out": "Bbm"
+  },
+  {
+   "text": "2m",
+   "key": "Eb",
+   "out": "Fm"
+  },
+  {
+   "text": "2m",
+   "key": "Bb",
+   "out": "Cm"
+  },
+  {
+   "text": "2m",
+   "key": "F",
+   "out": "Gm"
+  },
+  {
+   "text": "2m",
+   "key": "Am",
+   "out": "Dm"
+  },
+  {
+   "text": "2m",
+   "key": "Em",
+   "out": "Am"
+  },
+  {
+   "text": "2m",
+   "key": "Bm",
+   "out": "Em"
+  },
+  {
+   "text": "2m",
+   "key": "F#m",
+   "out": "Bm"
+  },
+  {
+   "text": "2m",
+   "key": "C#m",
+   "out": "F#m"
+  },
+  {
+   "text": "2m",
+   "key": "Dm",
+   "out": "Gm"
+  },
+  {
+   "text": "2m",
+   "key": "Gm",
+   "out": "Cm"
+  },
+  {
+   "text": "2m",
+   "key": "Cm",
+   "out": "Fm"
+  },
+  {
+   "text": "2m",
+   "key": "Fm",
+   "out": "Bbm"
+  },
+  {
+   "text": "2m",
+   "key": "Bbm",
+   "out": "Ebm"
+  },
+  {
+   "text": "2m",
+   "key": "Ebm",
+   "out": "Abm"
+  },
+  {
+   "text": "b3",
+   "key": "C",
+   "out": "Eb"
+  },
+  {
+   "text": "b3",
+   "key": "G",
+   "out": "Bb"
+  },
+  {
+   "text": "b3",
+   "key": "D",
+   "out": "F"
+  },
+  {
+   "text": "b3",
+   "key": "A",
+   "out": "C"
+  },
+  {
+   "text": "b3",
+   "key": "E",
+   "out": "G"
+  },
+  {
+   "text": "b3",
+   "key": "B",
+   "out": "D"
+  },
+  {
+   "text": "b3",
+   "key": "F#",
+   "out": "A"
+  },
+  {
+   "text": "b3",
+   "key": "Gb",
+   "out": "A"
+  },
+  {
+   "text": "b3",
+   "key": "Db",
+   "out": "E"
+  },
+  {
+   "text": "b3",
+   "key": "Ab",
+   "out": "B"
+  },
+  {
+   "text": "b3",
+   "key": "Eb",
+   "out": "Gb"
+  },
+  {
+   "text": "b3",
+   "key": "Bb",
+   "out": "Db"
+  },
+  {
+   "text": "b3",
+   "key": "F",
+   "out": "Ab"
+  },
+  {
+   "text": "b3",
+   "key": "Am",
+   "out": "Eb"
+  },
+  {
+   "text": "b3",
+   "key": "Em",
+   "out": "Bb"
+  },
+  {
+   "text": "b3",
+   "key": "Bm",
+   "out": "F"
+  },
+  {
+   "text": "b3",
+   "key": "F#m",
+   "out": "C"
+  },
+  {
+   "text": "b3",
+   "key": "C#m",
+   "out": "G"
+  },
+  {
+   "text": "b3",
+   "key": "Dm",
+   "out": "Ab"
+  },
+  {
+   "text": "b3",
+   "key": "Gm",
+   "out": "Db"
+  },
+  {
+   "text": "b3",
+   "key": "Cm",
+   "out": "Gb"
+  },
+  {
+   "text": "b3",
+   "key": "Fm",
+   "out": "B"
+  },
+  {
+   "text": "b3",
+   "key": "Bbm",
+   "out": "E"
+  },
+  {
+   "text": "b3",
+   "key": "Ebm",
+   "out": "A"
+  },
+  {
+   "text": "7",
+   "key": "C",
+   "out": "B"
+  },
+  {
+   "text": "7",
+   "key": "G",
+   "out": "F#"
+  },
+  {
+   "text": "7",
+   "key": "D",
+   "out": "C#"
+  },
+  {
+   "text": "7",
+   "key": "A",
+   "out": "G#"
+  },
+  {
+   "text": "7",
+   "key": "E",
+   "out": "D#"
+  },
+  {
+   "text": "7",
+   "key": "B",
+   "out": "A#"
+  },
+  {
+   "text": "7",
+   "key": "F#",
+   "out": "F"
+  },
+  {
+   "text": "7",
+   "key": "Gb",
+   "out": "F"
+  },
+  {
+   "text": "7",
+   "key": "Db",
+   "out": "C"
+  },
+  {
+   "text": "7",
+   "key": "Ab",
+   "out": "G"
+  },
+  {
+   "text": "7",
+   "key": "Eb",
+   "out": "D"
+  },
+  {
+   "text": "7",
+   "key": "Bb",
+   "out": "A"
+  },
+  {
+   "text": "7",
+   "key": "F",
+   "out": "E"
+  },
+  {
+   "text": "7",
+   "key": "Am",
+   "out": "B"
+  },
+  {
+   "text": "7",
+   "key": "Em",
+   "out": "F#"
+  },
+  {
+   "text": "7",
+   "key": "Bm",
+   "out": "C#"
+  },
+  {
+   "text": "7",
+   "key": "F#m",
+   "out": "G#"
+  },
+  {
+   "text": "7",
+   "key": "C#m",
+   "out": "D#"
+  },
+  {
+   "text": "7",
+   "key": "Dm",
+   "out": "E"
+  },
+  {
+   "text": "7",
+   "key": "Gm",
+   "out": "A"
+  },
+  {
+   "text": "7",
+   "key": "Cm",
+   "out": "D"
+  },
+  {
+   "text": "7",
+   "key": "Fm",
+   "out": "G"
+  },
+  {
+   "text": "7",
+   "key": "Bbm",
+   "out": "C"
+  },
+  {
+   "text": "7",
+   "key": "Ebm",
+   "out": "F"
+  },
+  {
+   "text": "8",
+   "key": "C",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "G",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "D",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "A",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "E",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "B",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "F#",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Gb",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Db",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Ab",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Eb",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Bb",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "F",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Am",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Em",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Bm",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "F#m",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "C#m",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Dm",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Gm",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Cm",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Fm",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Bbm",
+   "out": null
+  },
+  {
+   "text": "8",
+   "key": "Ebm",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "C",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "G",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "D",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "A",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "E",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "B",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "F#",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Gb",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Db",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Ab",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Eb",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Bb",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "F",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Am",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Em",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Bm",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "F#m",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "C#m",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Dm",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Gm",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Cm",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Fm",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Bbm",
+   "out": null
+  },
+  {
+   "text": "G",
+   "key": "Ebm",
+   "out": null
+  }
+ ],
+ "display": [
+  {
+   "chartKey": "G",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "G",
+    "D/F#",
+    "Em7",
+    "C",
+    "D",
+    "Em",
+    "D-G",
+    "N.C."
+   ],
+   "inA": [
+    "A",
+    "E/G#",
+    "D"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "B",
+    "C#m",
+    "B-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "E",
+    "F#m",
+    "E-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "Gb",
+    "Db/F",
+    "Ebm7",
+    "B",
+    "Db",
+    "Ebm",
+    "Db-Gb",
+    "N.C."
+   ],
+   "inA": [
+    "Ab",
+    "Eb/G",
+    "Db"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "G",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "B",
+    "C#m",
+    "B-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "G",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "G",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "Db",
+    "Ab/C",
+    "Bbm7",
+    "Gb",
+    "Ab",
+    "Bbm",
+    "Ab-Db",
+    "N.C."
+   ],
+   "inA": [
+    "Eb",
+    "Bb/D",
+    "Ab"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "G",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "C",
+    "G/B",
+    "Am7",
+    "F",
+    "G",
+    "Am",
+    "G-C",
+    "N.C."
+   ],
+   "inA": [
+    "D",
+    "A/C#",
+    "G"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "E",
+    "F#m",
+    "E-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "G",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "G",
+    "D/F#",
+    "Em7",
+    "C",
+    "F",
+    "Gm",
+    "F-G",
+    "N.C."
+   ],
+   "inA": [
+    "A",
+    "E/G#",
+    "D"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "D",
+    "Em",
+    "D-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "G",
+    "Am",
+    "G-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "F#",
+    "C#/F",
+    "D#m7",
+    "B",
+    "E",
+    "F#m",
+    "E-F#",
+    "N.C."
+   ],
+   "inA": [
+    "Ab",
+    "Eb/G",
+    "Db"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "D",
+    "Em",
+    "D-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "C#",
+    "G#/C",
+    "A#m7",
+    "F#",
+    "B",
+    "C#m",
+    "B-C#",
+    "N.C."
+   ],
+   "inA": [
+    "Eb",
+    "Bb/D",
+    "Ab"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "C",
+    "G/B",
+    "Am7",
+    "F",
+    "Bb",
+    "Cm",
+    "Bb-C",
+    "N.C."
+   ],
+   "inA": [
+    "D",
+    "A/C#",
+    "G"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "G",
+    "Am",
+    "G-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Bb",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "6",
+    "3/b6",
+    "#4m7",
+    "2",
+    "5",
+    "6m",
+    "5-6",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "G",
+    "D/F#",
+    "Em7",
+    "C",
+    "D",
+    "Em",
+    "D-G",
+    "N.C."
+   ],
+   "inA": [
+    "A",
+    "E/G#",
+    "D"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "B",
+    "C#m",
+    "B-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "E",
+    "F#m",
+    "E-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "Gb",
+    "Db/F",
+    "Ebm7",
+    "B",
+    "Db",
+    "Ebm",
+    "Db-Gb",
+    "N.C."
+   ],
+   "inA": [
+    "Ab",
+    "Eb/G",
+    "Db"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "B",
+    "C#m",
+    "B-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "Db",
+    "Ab/C",
+    "Bbm7",
+    "Gb",
+    "Ab",
+    "Bbm",
+    "Ab-Db",
+    "N.C."
+   ],
+   "inA": [
+    "Eb",
+    "Bb/D",
+    "Ab"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "C",
+    "G/B",
+    "Am7",
+    "F",
+    "G",
+    "Am",
+    "G-C",
+    "N.C."
+   ],
+   "inA": [
+    "D",
+    "A/C#",
+    "G"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "E",
+    "F#m",
+    "E-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "Em",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "1",
+    "5/7",
+    "6m7",
+    "4",
+    "5",
+    "6m",
+    "5-1",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "G",
+    "D/F#",
+    "Em7",
+    "C",
+    "Db",
+    "Ebm",
+    "Db-G",
+    "N.C."
+   ],
+   "inA": [
+    "A",
+    "E/G#",
+    "D"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/Eb",
+    "Dbm7",
+    "A",
+    "Bb",
+    "Cm",
+    "Bb-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/Ab",
+    "Gbm7",
+    "D",
+    "Eb",
+    "Fm",
+    "Eb-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "Gb",
+    "Db/F",
+    "Ebm7",
+    "B",
+    "C",
+    "Dm",
+    "C-Gb",
+    "N.C."
+   ],
+   "inA": [
+    "Ab",
+    "Eb/G",
+    "Db"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/Eb",
+    "Dbm7",
+    "A",
+    "Bb",
+    "Cm",
+    "Bb-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "C#",
+    "G#/C",
+    "A#m7",
+    "F#",
+    "G",
+    "Am",
+    "G-C#",
+    "N.C."
+   ],
+   "inA": [
+    "Eb",
+    "Bb/D",
+    "Ab"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "C",
+    "G/B",
+    "Am7",
+    "F",
+    "F#",
+    "G#m",
+    "F#-C",
+    "N.C."
+   ],
+   "inA": [
+    "D",
+    "A/C#",
+    "G"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/Ab",
+    "Gbm7",
+    "D",
+    "Eb",
+    "Fm",
+    "Eb-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "F#",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "b2",
+    "b6/1",
+    "b7m7",
+    "#4",
+    "5",
+    "6m",
+    "5-b2",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "G",
+    "D/F#",
+    "Em7",
+    "C",
+    "5",
+    "6m",
+    "5-G",
+    "N.C."
+   ],
+   "inA": [
+    "A",
+    "E/G#",
+    "D"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "",
+   "transpose": 0,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "G",
+    "D/F#",
+    "Em7",
+    "C",
+    "5",
+    "6m",
+    "5-G",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "5",
+    "6m",
+    "5-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "",
+   "transpose": 0,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "5",
+    "6m",
+    "5-E",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "A"
+  },
+  {
+   "chartKey": "",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "5",
+    "6m",
+    "5-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "",
+   "transpose": 2,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "5",
+    "6m",
+    "5-A",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "F#",
+    "C#/F",
+    "D#m7",
+    "B",
+    "5",
+    "6m",
+    "5-F#",
+    "N.C."
+   ],
+   "inA": [
+    "Ab",
+    "Eb/G",
+    "Db"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "",
+   "transpose": 2,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "F#",
+    "C#/F",
+    "D#m7",
+    "B",
+    "5",
+    "6m",
+    "5-F#",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "B"
+  },
+  {
+   "chartKey": "",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "5",
+    "6m",
+    "5-E",
+    "N.C."
+   ],
+   "inA": [
+    "Gb",
+    "Db/F",
+    "B"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "",
+   "transpose": -3,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "A",
+    "5",
+    "6m",
+    "5-E",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "C#",
+    "G#/C",
+    "A#m7",
+    "F#",
+    "5",
+    "6m",
+    "5-C#",
+    "N.C."
+   ],
+   "inA": [
+    "Eb",
+    "Bb/D",
+    "Ab"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "",
+   "transpose": -3,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "C#",
+    "G#/C",
+    "A#m7",
+    "F#",
+    "5",
+    "6m",
+    "5-C#",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "Gb"
+  },
+  {
+   "chartKey": "",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": false,
+   "shown": [
+    "C",
+    "G/B",
+    "Am7",
+    "F",
+    "5",
+    "6m",
+    "5-C",
+    "N.C."
+   ],
+   "inA": [
+    "D",
+    "A/C#",
+    "G"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "",
+   "transpose": 5,
+   "capo": 0,
+   "numbers": true,
+   "shown": [
+    "C",
+    "G/B",
+    "Am7",
+    "F",
+    "5",
+    "6m",
+    "5-C",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": false,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "5",
+    "6m",
+    "5-A",
+    "N.C."
+   ],
+   "inA": [
+    "B",
+    "F#/A#",
+    "E"
+   ],
+   "tag": "D"
+  },
+  {
+   "chartKey": "",
+   "transpose": 5,
+   "capo": 3,
+   "numbers": true,
+   "shown": [
+    "A",
+    "E/G#",
+    "F#m7",
+    "D",
+    "5",
+    "6m",
+    "5-A",
+    "N.C."
+   ],
+   "inA": [
+    "1",
+    "5/7",
+    "4"
+   ],
+   "tag": "D"
+  }
+ ],
+ "serviceShift": [
+  {
+   "songKey": "D",
+   "serviceKey": "E",
+   "shift": 2
+  },
+  {
+   "songKey": "D",
+   "serviceKey": "Db",
+   "shift": -1
+  },
+  {
+   "songKey": "Db",
+   "serviceKey": "D",
+   "shift": 1
+  },
+  {
+   "songKey": "G",
+   "serviceKey": "G",
+   "shift": 0
+  },
+  {
+   "songKey": "G",
+   "serviceKey": "C",
+   "shift": 5
+  },
+  {
+   "songKey": "C",
+   "serviceKey": "F#",
+   "shift": 6
+  },
+  {
+   "songKey": "Em",
+   "serviceKey": "G",
+   "shift": 3
+  },
+  {
+   "songKey": "",
+   "serviceKey": "G"
+  },
+  {
+   "songKey": "G",
+   "serviceKey": ""
+  },
+  {
+   "songKey": "G",
+   "serviceKey": "nope"
+  }
+ ],
+ "charts": [
+  {
+   "name": "sections",
+   "source": "{title: Morning Song}\n{artist: Nobody}\n{key: G}\n# a comment line\n{comment: Intro}\n[G] [C] [D]\n{start_of_verse: Verse 1}\n{cue: 0:12.5}\n[G]Light comes [C]over the [D]hill\nand [Em]stays\n{end_of_verse}\n{soc}\n{cue: 48}\n[C]Sing [G/B]now\n{eoc}\n\nwords with no chords",
+   "chart": {
+    "title": "Morning Song",
+    "artist": "Nobody",
+    "key": "G",
+    "sections": [
+     {
+      "label": "Intro",
+      "t": null,
+      "lines": [
+       [
+        {
+         "chord": "G",
+         "text": " "
+        },
+        {
+         "chord": "C",
+         "text": " "
+        },
+        {
+         "chord": "D",
+         "text": ""
+        }
+       ]
+      ]
+     },
+     {
+      "label": "Verse 1",
+      "t": 12.5,
+      "lines": [
+       [
+        {
+         "chord": "G",
+         "text": "Light comes "
+        },
+        {
+         "chord": "C",
+         "text": "over the "
+        },
+        {
+         "chord": "D",
+         "text": "hill"
+        }
+       ],
+       [
+        {
+         "chord": "",
+         "text": "and "
+        },
+        {
+         "chord": "Em",
+         "text": "stays"
+        }
+       ]
+      ]
+     },
+     {
+      "label": "Chorus",
+      "t": 48,
+      "lines": [
+       [
+        {
+         "chord": "C",
+         "text": "Sing "
+        },
+        {
+         "chord": "G/B",
+         "text": "now"
+        }
+       ],
+       [
+        {
+         "chord": "",
+         "text": "words with no chords"
+        }
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "keyChange",
+   "source": "{key: G}\n[G] [C] [D]\n{key: A}\n[A]Up a [D]step\n{key: A}\n[E]\n{key: Bb}\n[Bb]\n{key: nope}\n[F]",
+   "chart": {
+    "title": "",
+    "artist": "",
+    "key": "G",
+    "sections": [
+     {
+      "label": "",
+      "t": null,
+      "lines": [
+       [
+        {
+         "chord": "G",
+         "text": " "
+        },
+        {
+         "chord": "C",
+         "text": " "
+        },
+        {
+         "chord": "D",
+         "text": ""
+        }
+       ],
+       [
+        {
+         "chord": "A",
+         "text": "Up a ",
+         "change": true,
+         "key": "A"
+        },
+        {
+         "chord": "D",
+         "text": "step",
+         "key": "A"
+        }
+       ],
+       [
+        {
+         "chord": "E",
+         "text": "",
+         "key": "A"
+        }
+       ],
+       [
+        {
+         "chord": "Bb",
+         "text": "",
+         "change": true,
+         "key": "Bb"
+        }
+       ],
+       [
+        {
+         "chord": "F",
+         "text": "",
+         "key": "Bb"
+        }
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "numbersTyped",
+   "source": "{key: D}\n[1]One [4]four [5/7]five\n[6m7] [b7] [5-G]",
+   "chart": {
+    "title": "",
+    "artist": "",
+    "key": "D",
+    "sections": [
+     {
+      "label": "",
+      "t": null,
+      "lines": [
+       [
+        {
+         "chord": "1",
+         "text": "One "
+        },
+        {
+         "chord": "4",
+         "text": "four "
+        },
+        {
+         "chord": "5/7",
+         "text": "five"
+        }
+       ],
+       [
+        {
+         "chord": "6m7",
+         "text": " "
+        },
+        {
+         "chord": "b7",
+         "text": " "
+        },
+        {
+         "chord": "5-G",
+         "text": ""
+        }
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "noKey",
+   "source": "[Am]No key [F]given\n{key: C}\n[C]then a key",
+   "chart": {
+    "title": "",
+    "artist": "",
+    "key": "C",
+    "sections": [
+     {
+      "label": "",
+      "t": null,
+      "lines": [
+       [
+        {
+         "chord": "Am",
+         "text": "No key "
+        },
+        {
+         "chord": "F",
+         "text": "given"
+        }
+       ],
+       [
+        {
+         "chord": "C",
+         "text": "then a key"
+        }
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

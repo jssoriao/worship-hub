@@ -140,7 +140,8 @@ const stored = {
 }
 const manifest = {
   title: 'Example',
-  stems: [{ file: 'standard/bass.mp3', name: 'Bass', group: 'Rhythm', mix: false, peaks: [0, 128, 255], v: { standard: 'ab12cd34' } }],
+  // `src` (what publishing made it from) is not described: a client must still read the manifest
+  stems: [{ file: 'bass.mp3', name: 'Bass', group: '', peaks: [0, 128, 255], v: { standard: 'ab12cd34' }, src: { standard: 'x' } }],
   tiers: [{ id: 'standard', bytes: 1000 }, { id: 'original' }],
   music: { key: 'G', bpm: 72, meter: 4, beats: [0, 833], downbeats: [0], sections: [{ t: 0, label: 'Verse' }] },
 }

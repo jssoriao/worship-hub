@@ -25,6 +25,11 @@ targets:
     sources: [WorshipHub]
     dependencies:
       - package: WorshipHubKit
+        product: WorshipHubKit
+      - package: WorshipHubKit
+        product: WorshipHubAudio
+      - package: WorshipHubKit
+        product: WorshipHubMusic
     info:
       path: WorshipHub/Info.plist
       properties:
@@ -41,6 +46,8 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         ITSAppUsesNonExemptEncryption: false
+        # practice keeps playing with the screen locked
+        UIBackgroundModes: [audio]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.jssoriao.worshiphub

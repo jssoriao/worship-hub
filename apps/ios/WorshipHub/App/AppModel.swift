@@ -20,11 +20,43 @@ final class AppModel {
   private(set) var loadingSongs = false
   /// The last failure, shown where it happened; cleared by the next try.
   var problem: String?
+  /// the full player is open over the screens (the docked bar opens it)
+  var showingPlayer = false
+  /// the next service (its songs are kept on the device)
+  private(set) var nextService: Service?
 
   let api: WorshipHub
+  /// the API's small answers, kept for showing at once and offline
+  let saved = SavedStore()
+  let files: StemFiles
+  /// the open song, playing on every screen
+  let player: PlayerModel
+  private var preparing: Task<Void, Never>?
+  private var lastLoad = Date.distantPast
 
   init(api: WorshipHub) {
     self.api = api
+    files = StemFiles(api: api)
+    player = PlayerModel(api: api, saved: saved, files: files)
+  }
+
+  /// Where an answer about the active church is saved (a church switch never shows another church's copy).
+  func savedKey(_ name: String) -> String { "\(account?.activeChurchId ?? "none")/\(name)" }
+
+  /// The saved copy of an answer, if any.
+  func savedValue<T: Decodable & Sendable>(_ type: T.Type, _ name: String) async -> T? { await saved.value(type, savedKey(name)) }
+
+  /// Asks the server, and saves what it answers.
+  func fresh<T: Codable & Sendable>(_ name: String, _ fetch: () async throws -> T) async throws -> T {
+    let value = try await fetch()
+    await saved.save(value, for: savedKey(name))
+    return value
+  }
+
+  /// The app came back to the screen: check what changed (the song list, the next service).
+  func refresh() async {
+    guard phase == .ready, !loadingSongs, Date().timeIntervalSince(lastLoad) > 30 else { return }
+    await loadSongs()
   }
 
   var activeChurch: Church? { churches.first { $0.id == account?.activeChurchId } }
@@ -33,13 +65,26 @@ final class AppModel {
 
   func start() async {
     problem = nil
+    lastLoad = Date()
+    if api.hasSession, account == nil {
+      // shown at once (also offline) while the session is checked
+      account = await saved.value(Account.self, "account")
+      churches = await saved.value([Church].self, "churches") ?? []
+      if activeChurch != nil {
+        songs = await savedValue([Song].self, "songs") ?? []
+        phase = .ready
+      }
+    }
     do {
       guard let found = try await api.account() else {
+        await forgetSaved()
         phase = .signedOut
         return
       }
       account = found
+      await saved.save(found, for: "account")
       churches = try await api.churches()
+      await saved.save(churches, for: "churches")
       if activeChurch == nil {
         phase = .choosingChurch
       } else {
@@ -47,10 +92,16 @@ final class AppModel {
         await loadSongs()
       }
     } catch APIError.signedOut {
+      await forgetSaved()
       phase = .signedOut
     } catch {
+      if error.isOffline, phase == .ready {
+        // the saved list, the open song back in the dock
+        await loadSongs()
+        return
+      }
       // offline at launch with a stored session: show the library, which says what is wrong
-      problem = error.localizedDescription
+      problem = error.message
       phase = api.hasSession ? .ready : .signedOut
     }
   }
@@ -61,7 +112,7 @@ final class AppModel {
       try await api.requestCode(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
       return true
     } catch {
-      problem = error.localizedDescription
+      problem = error.message
       return false
     }
   }
@@ -72,16 +123,28 @@ final class AppModel {
       try await api.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), code: code)
       await start()
     } catch {
-      problem = error.localizedDescription
+      problem = error.message
     }
   }
 
   func signOut() async {
+    showingPlayer = false
+    await player.forgetEverything()
     await api.signOut()
+    await forgetSaved()
+    phase = .signedOut
+  }
+
+  /// Nothing of the church stays on the device.
+  private func forgetSaved() async {
+    preparing?.cancel()
+    await saved.removeAll()
+    await files.removeAll()
+    OfflinePrefs.forget()
     account = nil
     churches = []
     songs = []
-    phase = .signedOut
+    nextService = nil
   }
 
   // MARK: Church and songs
@@ -90,29 +153,122 @@ final class AppModel {
     problem = nil
     do {
       try await api.setActiveChurch(church.id)
+      // songs belong to a church: the open one closes
+      player.close()
+      showingPlayer = false
       account = try await api.account()
-      songs = []
+      if let account { await saved.save(account, for: "account") }
+      songs = await savedValue([Song].self, "songs") ?? []
+      nextService = nil
       phase = .ready
       await loadSongs()
     } catch APIError.signedOut {
       phase = .signedOut
     } catch {
-      problem = error.localizedDescription
+      problem = error.message
     }
   }
 
   func loadSongs() async {
     loadingSongs = true
+    lastLoad = Date()
     defer { loadingSongs = false }
+    if songs.isEmpty { songs = await savedValue([Song].self, "songs") ?? [] }
     do {
-      songs = try await api.songs()
+      songs = try await fresh("songs") { try await api.songs() }
       problem = nil
+      // the song that was open last time comes back to the dock, not playing
+      if player.song == nil, let last = PlayerModel.lastSongId, let song = songs.first(where: { $0.id == last }), song.hasStems {
+        player.open(song)
+      }
     } catch APIError.signedOut {
       await signOut()
+      return
     } catch APIError.noActiveChurch {
       phase = .choosingChurch
+      return
     } catch {
-      problem = error.localizedDescription
+      // offline with a saved list: show it, quietly
+      problem = error.isOffline && !songs.isEmpty ? nil : error.message
+      if player.song == nil, let last = PlayerModel.lastSongId, let song = songs.first(where: { $0.id == last }), song.hasStems {
+        player.open(song)
+      }
+    }
+    await loadNextService()
+  }
+
+  // MARK: The next service, ready on the device
+
+  private func loadNextService() async {
+    if nextService == nil { nextService = await savedValue(Service.self, "next") }
+    do {
+      if let found = try await api.nextService() {
+        nextService = found
+        await saved.save(found, for: savedKey("next"))
+        // its page opens offline too
+        await saved.save(found, for: savedKey("service/\(found.id)"))
+      } else {
+        nextService = nil
+        await saved.remove(savedKey("next"))
+      }
+    } catch {}
+    // the services list opens offline too
+    _ = try? await fresh("services") { try await api.services() }
+    await tidy()
+    prepareNextService()
+  }
+
+  /// Songs of the next service that have stems.
+  private var serviceSongs: [Song] {
+    let ids = Set((nextService?.items ?? []).filter { $0.kind == .song && !$0.archived }.compactMap(\.songId))
+    return songs.filter { ids.contains($0.id) && $0.hasStems }
+  }
+
+  /// Songs that stay on the device: the next service's and the open one.
+  private var kept: Set<String> { Set(serviceSongs.map(\.id) + [player.song?.id].compactMap { $0 }) }
+
+  /// Old and least played songs go (5 days unplayed, then while over 1 GB).
+  func tidy() async {
+    await files.tidy(keep: kept)
+  }
+
+  /// Saves the next service's charts and manifests (small), so its songs open at once and on stage with no network. Their
+  /// stems download when each song is opened.
+  private func prepareNextService() {
+    guard nextService != nil, preparing == nil, Connection.shared.online else { return }
+    let ids = Set((nextService?.items ?? []).filter { $0.kind == .song && !$0.archived }.compactMap(\.songId))
+    let songs = self.songs.filter { ids.contains($0.id) }
+    preparing = Task { [api, saved] in
+      defer { self.preparing = nil }
+      for song in songs {
+        guard !Task.isCancelled else { return }
+        _ = try? await saved.refreshFile(api, song.id, "chart.pro")
+        if song.hasStems { _ = try? await saved.refreshFile(api, song.id, "stems/manifest.json") }
+      }
+    }
+  }
+
+  // MARK: One song, checked again
+
+  /// Charts redraw when this goes up for their song.
+  private(set) var chartRevision: [String: Int] = [:]
+  private(set) var refreshing: Set<String> = []
+
+  /// Asks the server again for a song's chart and stems manifest; what changed is shown at once (an open song reopens at
+  /// the same place). Says what happened, in a few words.
+  func refreshSong(_ song: Song) async -> String {
+    refreshing.insert(song.id)
+    defer { refreshing.remove(song.id) }
+    let oldChart = await saved.file(song.id, "chart.pro")
+    let oldManifest = await saved.file(song.id, "stems/manifest.json")
+    do {
+      let chart = try await saved.refreshFile(api, song.id, "chart.pro")
+      let manifest = song.hasStems ? try await saved.refreshFile(api, song.id, "stems/manifest.json") : oldManifest
+      if chart != oldChart { chartRevision[song.id, default: 0] += 1 }
+      if manifest != oldManifest, player.song?.id == song.id { player.reopen() }
+      return chart != oldChart || manifest != oldManifest ? "Updated" : "Up to date"
+    } catch {
+      return error.message
     }
   }
 }
