@@ -55,15 +55,7 @@ enum OfflinePrefs {
     set { store.set(newValue, forKey: "offline.stemsOnMobileData") }
   }
 
-  /// The next service whose songs were offered on mobile data (asked once per service).
-  static var askedForService: String? {
-    get { store.string(forKey: "offline.askedForService") }
-    set { store.set(newValue, forKey: "offline.askedForService") }
-  }
-
-  static func forget() {
-    for key in ["offline.askedForService"] { store.removeObject(forKey: key) }
-  }
+  static func forget() {}
 }
 
 extension Int64 {

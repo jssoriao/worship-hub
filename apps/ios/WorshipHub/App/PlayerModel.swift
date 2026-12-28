@@ -39,6 +39,8 @@ final class PlayerModel {
   /// songs whose stems may come over mobile data this time
   private var allowedOnMobileData: Set<String> = []
   private var loadTask: Task<Void, Never>?
+  /// where to be once the song is ready again (it was reopened)
+  private var resumeAt: Double?
   private var partsTask: Task<Void, Never>?
   private var ticker: Task<Void, Never>?
 
@@ -82,6 +84,15 @@ final class PlayerModel {
     Self.lastSongId = song.id
     phase = .loading(done: 0, of: 0)
     loadTask = Task { await load(song) }
+  }
+
+  /// Opens the song again from its (new) manifest, at the same place, paused.
+  func reopen() {
+    guard let song else { return }
+    let at = position
+    close()
+    resumeAt = at
+    open(song)
   }
 
   /// Signed out: nothing of the songs stays on the device.
@@ -207,6 +218,8 @@ final class PlayerModel {
       player.setKey(startKey ?? SongPrefs.key(song.id))
       player.setTempo(SongPrefs.tempo(song.id))
       duration = player.duration
+      if let at = resumeAt { player.seek(to: at) }
+      resumeAt = nil
       sync()
       phase = .ready
       updateNowPlaying()

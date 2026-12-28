@@ -24,8 +24,6 @@ final class AppModel {
   var showingPlayer = false
   /// the next service (its songs are kept on the device)
   private(set) var nextService: Service?
-  /// On mobile data: the next service's songs that would download, and about how many bytes, waiting for a yes.
-  var offeringService: (songs: Int, bytes: Int64)?
 
   let api: WorshipHub
   /// the API's small answers, kept for showing at once and offline
@@ -234,48 +232,44 @@ final class AppModel {
     await files.tidy(keep: kept)
   }
 
-  /// Downloads the next service's songs: on Wi-Fi at once, on mobile data after a yes (asked once per service).
-  private func prepareNextService(allowed: Bool = false) {
-    guard let service = nextService, preparing == nil, Connection.shared.online else { return }
-    let songs = serviceSongs
-    guard !songs.isEmpty else { return }
-    let ask = Connection.shared.metered && !OfflinePrefs.stemsOnMobileData && !allowed
-    if ask && OfflinePrefs.askedForService == service.id { return }
-    preparing = Task { [api, saved, files] in
+  /// Saves the next service's charts and manifests (small), so its songs open at once and on stage with no network. Their
+  /// stems download when each song is opened.
+  private func prepareNextService() {
+    guard nextService != nil, preparing == nil, Connection.shared.online else { return }
+    let ids = Set((nextService?.items ?? []).filter { $0.kind == .song && !$0.archived }.compactMap(\.songId))
+    let songs = self.songs.filter { ids.contains($0.id) }
+    preparing = Task { [api, saved] in
       defer { self.preparing = nil }
-      var plans: [(SongAudio, [SongStem])] = []
       for song in songs {
-        guard let data = try? await saved.refreshFile(api, song.id, "stems/manifest.json"),
-          let audio = try? await PlayerModel.audio(data, songId: song.id, api: api, files: files)
-        else { continue }
-        // first-play stems first, then the parts
-        let first = PlayerModel.firstStems(audio)
-        let order = first + audio.stems.filter { !first.contains($0) }
-        var missing: [SongStem] = []
-        for stem in order where await files.saved(stem, in: audio) == nil { missing.append(stem) }
-        if !missing.isEmpty { plans.append((audio, missing)) }
-        // charts too, for the stage
+        guard !Task.isCancelled else { return }
         _ = try? await saved.refreshFile(api, song.id, "chart.pro")
-      }
-      guard !plans.isEmpty, !Task.isCancelled else { return }
-      if ask {
-        OfflinePrefs.askedForService = service.id
-        self.offeringService = (plans.count, plans.compactMap(\.0.bytes).reduce(0, +))
-        return
-      }
-      for (audio, stems) in plans {
-        for stem in stems {
-          guard !Task.isCancelled else { return }
-          _ = try? await files.file(for: stem, in: audio, urgent: false)
-        }
+        if song.hasStems { _ = try? await saved.refreshFile(api, song.id, "stems/manifest.json") }
       }
     }
   }
 
-  /// The answer to "Download the next service's songs on mobile data?".
-  func answerServiceOffer(_ yes: Bool) {
-    offeringService = nil
-    if yes { prepareNextService(allowed: true) }
+  // MARK: One song, checked again
+
+  /// Charts redraw when this goes up for their song.
+  private(set) var chartRevision: [String: Int] = [:]
+  private(set) var refreshing: Set<String> = []
+
+  /// Asks the server again for a song's chart and stems manifest; what changed is shown at once (an open song reopens at
+  /// the same place). Says what happened, in a few words.
+  func refreshSong(_ song: Song) async -> String {
+    refreshing.insert(song.id)
+    defer { refreshing.remove(song.id) }
+    let oldChart = await saved.file(song.id, "chart.pro")
+    let oldManifest = await saved.file(song.id, "stems/manifest.json")
+    do {
+      let chart = try await saved.refreshFile(api, song.id, "chart.pro")
+      let manifest = song.hasStems ? try await saved.refreshFile(api, song.id, "stems/manifest.json") : oldManifest
+      if chart != oldChart { chartRevision[song.id, default: 0] += 1 }
+      if manifest != oldManifest, player.song?.id == song.id { player.reopen() }
+      return chart != oldChart || manifest != oldManifest ? "Updated" : "Up to date"
+    } catch {
+      return error.message
+    }
   }
 }
 

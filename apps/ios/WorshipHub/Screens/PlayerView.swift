@@ -15,6 +15,7 @@ struct PlayerView: View {
   #endif
   /// where the position slider is while a finger moves it: the song seeks once, when it is let go
   @State private var dragging: Double?
+  @State private var note: String?
 
   private enum Page: String, CaseIterable { case stems = "Stems", chart = "Chart" }
   private var player: PlayerModel { app.player }
@@ -73,6 +74,7 @@ struct PlayerView: View {
           }
         }
       }
+      .modifier(NoteOverlay(note: $note))
       .navigationTitle(player.song?.title ?? "")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -86,6 +88,7 @@ struct PlayerView: View {
           Menu {
             Button("Back to the Original Key and Tempo", systemImage: "arrow.uturn.backward") { player.resetKeyAndTempo() }
             Button("Reset the Mix", systemImage: "slider.horizontal.3") { player.resetMix() }
+            if let song = player.song { RefreshSongButton(song: song, note: $note) }
             Button("Close the Song", systemImage: "xmark", role: .destructive) {
               dismiss()
               player.dismiss()

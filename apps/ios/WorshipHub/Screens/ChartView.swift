@@ -15,6 +15,7 @@ struct ChartView: View {
   @State private var chart: Chart?
   @State private var loading = true
   @State private var problem: String?
+  @State private var note: String?
   @State private var key = 0
   @State private var numbers = SongPrefs.numbers
   @State private var scale = SongPrefs.scale
@@ -106,7 +107,8 @@ struct ChartView: View {
       }
     }
     .safeAreaInset(edge: .bottom) { if chart != nil && showsKeyBar { keyBar } }
-    .task(id: song.id) { await load() }
+    .modifier(NoteOverlay(note: $note))
+    .task(id: "\(song.id) \(app.chartRevision[song.id] ?? 0)") { await load() }
     .onAppear { key = savedKey }
   }
 
@@ -146,6 +148,8 @@ struct ChartView: View {
         Button("Smaller", systemImage: "textformat.size.smaller") { resize(1 / 1.2) }.disabled(scale <= Self.scaleRange.lowerBound)
         Button("Normal Size", systemImage: "textformat.size") { scale = 1; SongPrefs.scale = 1 }.disabled(scale == 1)
       }
+      // in the player, its own menu has it
+      if showsKeyBar { RefreshSongButton(song: song, note: $note) }
       if hasCues {
         Toggle("Follow the Song", systemImage: "location", isOn: Binding(get: { follow }, set: { follow = $0; SongPrefs.follow = $0 }))
       }
