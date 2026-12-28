@@ -1,0 +1,162 @@
+# Native apps: what iOS and Android do the same way
+
+The iPhone/iPad app (`apps/ios`, SwiftUI) came first; the Android app (`apps/android`, Kotlin and Jetpack Compose) follows
+it. This file holds the decisions both apps share, so they behave the same. Each app looks native to its platform (iOS:
+system bars and Liquid Glass; Android: Material 3, see "Platform look"), but the screens, words, rules and behaviour are
+the ones below. When a decision changes, change it here in the same pull request.
+
+v1 is for the worship team: practise with the stems, read charts, see services, and use all of it offline. Editing
+(chords, sections, lyrics, charts, services, members) stays on the web.
+
+## Building against the API
+
+- The API is the web app's Worker (`apps/web/src/api`), the same for every client. Its description is
+  `contracts/openapi.json` (`pnpm contract` in `apps/web`); each app generates its client from it at build time and never
+  hand-writes request or answer types. See `contracts/README.md`.
+- Every route is under `/api`. Song files are plain URLs, `GET /api/songs/<songId>/<path>` (`stems/manifest.json`, stems,
+  `chart.pro`, `analysis.json`), with Range and ETag support; a stem URL carries `?v=<fingerprint>` from the manifest, so
+  a saved copy of that URL can never be out of date.
+- Rules shared with the web (chords, keys, Nashville numbers, ChordPro charts, the analysis sheet) are checked against
+  `contracts/golden/chords.json` (`pnpm golden` in `apps/web` writes it from the web's code). Each app's tests read that
+  file and must answer the same for every case. Port the web's rules (`apps/web/src/web/lib/chords.ts`, `chart.ts`,
+  `chart-view.ts`, `analysis.ts`, `lyric-rows.ts`, `lyric-layout.ts`, `mix.ts`); the iOS ports are in
+  `apps/ios/Packages/WorshipHubKit/Sources` (`WorshipHubMusic`, `WorshipHubAudio/Mix.swift`).
+- The release build talks to `https://worshiphub.jssoriao.dev`. A debug build can be pointed at the local Worker and
+  start signed in (see "Testing").
+
+## Sign-in and session
+
+- Invite only, no passwords. The person types their email, the app asks for a code with
+  `POST /api/auth/app/request-code` (no captcha: the Worker limits it per address and per IP), then signs in with
+  `POST /api/auth/sign-in/email-otp`. The answer's `set-auth-token` header is the session token: keep it in the
+  platform's secure store (Keychain, Android Keystore-backed storage) and send `Authorization: Bearer <token>`.
+- After sign-in: the person's churches (`GET /api/auth/organization/list`); if the session has no active church, a church
+  picker. Switching church (`POST /api/auth/organization/set-active`) answers with a renewed token in `set-auth-token`:
+  keep it. A church switch closes the open song.
+- 401 on any call: the session ended, forget the token and show sign-in. 409 `no-active-church`: show the church picker.
+  429: "Too many tries".
+- Sign-out ends the session on the server (best effort) and removes everything saved for the person: saved answers,
+  stems, per-song settings.
+- A fresh install starts signed out, even if the platform kept the secure store from an earlier install.
+
+## Screens
+
+- Two tabs: **Songs** and **Services** (bottom navigation; a sidebar on tablets where the platform does that).
+- **Songs**: the active church's songs (title, then artist and key; a mark on the one open in the player), with search
+  and pull to refresh. The title bar is the church's name. Its account menu: the email, Switch Church (when there are
+  several), Storage, Sign Out.
+- **Song page** (from Songs or a service): the song's chart (see "Charts") with a key bar at the bottom, and Play. A song
+  opened from a service starts in that service's key (`Chords.serviceShift(songKey:serviceKey:)` on iOS) unless a key is
+  already saved for the song.
+- **Services**: "Coming Up" and "Earlier", each service with its name (title, or the day) and "Sun, Jan 3, 2027 ·
+  9:30 AM · 3 songs". A service: its order (headers, songs with the key they are played in and their notes and links,
+  other items) and its assignments apart. A song line opens the song page.
+- **Docked player**: while a song is open, a bar docked above the tab bar on every screen: the song's name, its key and
+  tempo (or "Downloading stems 3 of 12"), back 5 s and play/pause. A tap opens the full player. The song open when the app
+  closed comes back to the dock (not playing) the next time it starts.
+- **Full player** (a sheet over any screen): close (chevron down), the song's name, and in the toolbar:
+  - **Chart**: closes the player and opens the song's page, so its chart is one tap away from anywhere. The player has
+    no chart of its own.
+  - **More**: Back to the Original Key and Tempo, Reset the Mix, Refresh Song, Close the Song.
+
+  Under it: a position slider with the time played and left, back 5 s / play-pause / forward 5 s, and the stems (each with
+  mute, solo and volume; the parts of a combined stem set in under it), key and tempo steppers, and the click.
+- Words are short; no explaining paragraphs on screens. Touch targets at least 44 pt (iOS) / 48 dp (Android). Nothing
+  needs a long press or a gesture without a visible button as well.
+
+## Practice player
+
+- All stems start on the same sample and stay in step after seeks, key and tempo changes, and when a part arrives late
+  (iOS measured 0.0 ms apart on a device). Start every player prepared, then all at one host time a little ahead.
+- Mix rules are the web's `mix.ts`: any solo silences the stems that are not soloed, mute always wins, and a group's
+  combined stem plays until the mix needs one of its parts (then the parts play instead; never both).
+- Key: ±6 semitones (pitch shift, same tempo). Tempo: 0.7 to 1.3 with the pitch kept; a step is one BPM when the song's
+  tempo is known, else 5 %. Both are remembered per song on the device; the key is shared with the song's chart, so the
+  chart and the player always agree.
+- Click: on the song's beats (from the manifest), off by default.
+- Lock screen and headset controls (play, pause, skip ±5 s, seek). Pause on a call or when headphones are unplugged.
+- Only the parts that follow the playhead redraw while playing (the position slider and times, the sung line of a
+  chart); a screen that rebuilds its content on every playhead tick stutters.
+
+## Charts
+
+- **Which file**: the song's `analysis.json` when an editor marked it finished (`chartReady: true`, "Use as chart" in
+  the web's Practice edit bar), else its `chart.pro`, else whatever the analysis has, else "No Chart Yet".
+- **From the analysis**: the rows the web's Lyrics view shows (`resolveRows` in `lyric-layout.ts`: headings, rows of
+  chords, sung lines with chords over the letters they sit on, key changes), at the "simple" chord level. Its sections
+  are the Chords-view sections, with their times.
+- **From `chart.pro`**: ChordPro sections and lines; a section's time is its `{cue}`.
+- Letters or Numbers (Nashville, counted from the key in force: key changes restart the count), in the key the song is
+  played in. Key bar at the bottom of the song page (− key +), the same key as the player.
+- Text size: View menu (Larger, Smaller, Normal Size) or pinch, 0.6 to 2.5, remembered on the device.
+- **Scroll or Pages** (View menu), remembered on the device: Pages by default on tablets, Scroll on phones. Pages:
+  columns as tall as the screen, two columns on a wide screen (wider than 900 pt), side by side; swipe or use the page
+  buttons (‹ 2 / 5 ›). The page number changes when a swipe ends, not halfway.
+- **While the song plays** (it is open in the player): the section being played has a bar down its side, the sung line a
+  soft background, and its words light up as they are sung. These always show, also with Follow off, so you can scroll
+  away and see where the song is when you come back.
+- **Follow** (on unless turned off, one on/off button in the toolbar, remembered on the device): each section's top goes
+  to the top of the screen when it starts; when a section is taller than the screen, the sung line comes up near the top
+  before it would be hidden. On Pages it turns to the section's page, and to the next page when the sung line is there.
+  ChordPro charts have no timed lines: they follow by section.
+- Tapping a section heading, a sung line or a row of chords plays from there (while the song is open).
+- **Sections at the side**: a slim strip down the trailing edge with short names ("V1", "PC", "C"). A touch opens the
+  full list (each with its first words, since a song has several sections of the same name, rows at least 44 pt); a drag
+  along the strip jumps as it goes. While the song plays with Follow on, choosing a section moves the song there (and the
+  chart follows); otherwise it moves the chart.
+- View menu also has Refresh Song (see "Offline").
+
+## Offline
+
+- **Small answers** (the song list, services, a service, the next service, `chart.pro`, `analysis.json`, stem manifests):
+  shown from the saved copy at once, then asked for again; song files are asked with `If-None-Match` and the saved ETag,
+  so an unchanged file answers 304 and nothing downloads. Saved per church (a church switch never shows another
+  church's copies), in storage the system does not clear. No network: the saved copy and, where nothing is saved,
+  "You're offline." (never a raw error).
+- **When things are checked**: on launch, when the app comes back to the foreground (at most every 30 s), when a screen
+  opens, and on pull to refresh. No push notifications.
+- **Refresh Song** (player's More menu, the song page's View menu): asks the server again for that one song's chart,
+  analysis and manifest, says "Updated" / "Up to date" / "You're offline." in a short note, redraws the chart, and
+  reopens the open song at the same place (paused) if its stems changed.
+- **Stems**: in the app's cache folder (the system may clear it), one folder per song and quality, a file per stem and
+  fingerprint. The stems the first play needs (combined stems) download first, three at a time; the parts after, at low
+  network priority, except a part the mix needs right now.
+- **Quality**: Auto (default: Data Saver on mobile data, Standard on Wi-Fi, a quality already on the device first),
+  Standard, Data Saver, Original.
+- **Mobile data**: before stems download on mobile data (or a hotspot, or Low Data Mode), the player asks "Download on
+  Mobile Data?" with the size: Download, Always Download (turns on the setting), Not Now ("Waiting for Wi-Fi.").
+  Setting: "Stems on Mobile Data".
+- **Tidying** (on launch): songs not played for 5 days go, then the least recently played while over 1 GB. The next
+  service's songs and the open song stay.
+- **The next service**: its songs' charts, analyses and manifests are saved ahead (small); their stems download only when
+  a song is opened. Nobody is asked to download a service.
+- **Storage** (account menu, low key): Quality, Stems on Mobile Data, space used of 1 GB, and each song on the device
+  with its size, what it has (stems and qualities, chart, lyrics), when it was downloaded and last played. Swipe (or a
+  button) to remove one; Remove All.
+
+## Platform look
+
+- iOS: system navigation and tab bars, Liquid Glass for the docked player, page buttons and the section strip.
+- Android: Material 3, tonal and mostly solid surfaces, a bottom navigation bar with a pill around the active tab, modal
+  bottom sheets for the full player and pickers, and the system Back closes a sheet before it leaves the screen. Edge to
+  edge with the system bars' insets. Text and controls follow the system font size.
+- Colours: the system accent for now; church colours come later.
+- This repo is public: the look is our own. No other product's layout, copy, icons or colours (see
+  `.kiro/steering/public-repo.md`).
+
+## Testing
+
+- Unit tests: the golden file (chords, charts, sheets), the mix rules, saved answers and stem storage (tidy by idle days
+  and size, what is kept), and the API calls against a fake server (token from the header, 401 signs out, 409, 429).
+- Against the local Worker: `pnpm dev:api --var DEV_LOGIN:on` in `apps/web` (after `pnpm build` once), then
+  `POST /api/auth/dev/sign-in {churchId, role}` gives a token in `set-auth-token` (church ids: `GET /api/dev/people`).
+  Debug builds read the API address and a starting token (iOS: `WORSHIPHUB_API_URL`, `WORSHIPHUB_TOKEN` and a few more in
+  `apps/ios/README.md`); Android should offer the same through its debug build. From an Android emulator the Mac's
+  `127.0.0.1` is `10.0.2.2`.
+- Then a real device. Offline: airplane mode, close the app, open it again.
+
+## Distribution (for now)
+
+- iOS: a free Apple ID, installed from the Mac (an install lasts 7 days).
+- Android: an APK the team installs directly; Google Play later (the account is registered, not as a trader, and Play
+  needs testing on real phones first).
