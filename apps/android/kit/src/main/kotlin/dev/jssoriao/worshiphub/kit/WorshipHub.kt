@@ -7,6 +7,7 @@ import dev.jssoriao.worshiphub.api.infrastructure.ClientError
 import dev.jssoriao.worshiphub.api.infrastructure.ClientException
 import dev.jssoriao.worshiphub.api.infrastructure.ServerError
 import dev.jssoriao.worshiphub.api.infrastructure.ServerException
+import dev.jssoriao.worshiphub.api.infrastructure.Serializer
 import dev.jssoriao.worshiphub.api.infrastructure.Success
 import dev.jssoriao.worshiphub.api.models.GetSession200Response
 import dev.jssoriao.worshiphub.api.models.RequestSignInCodeRequest
@@ -74,6 +75,10 @@ class WorshipHub(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
+    init {
+        omitNulls
+    }
+
     private val auth = AuthApi(baseUrl, http)
     private val songsApi = SongsApi(baseUrl, http)
     private val servicesApi = ServicesApi(baseUrl, http)
@@ -97,7 +102,14 @@ class WorshipHub(
     suspend fun signIn(email: String, code: String) {
         // a token left from an earlier session must not pass for the new one
         tokens.save(null)
-        call({ status, _ -> if (status in setOf(400, 401, 403, 404)) ApiError.WrongCode else null }, signsOut = false) {
+        call({ status, _ ->
+            when (status) {
+                400, 401, 404 -> ApiError.WrongCode
+                // refused before the code was checked (not a wrong code)
+                403 -> ApiError.Unexpected(403)
+                else -> null
+            }
+        }, signsOut = false) {
             auth.signInWithCode(SignInWithCodeRequest(email, code))
         }
         if (!hasSession) throw ApiError.Unexpected(200)
@@ -228,5 +240,17 @@ class WorshipHub(
                 )
             },
         )
+    }
+}
+
+/**
+ * Requests leave out fields that are null instead of sending `null`: the server refuses a null where a field is optional
+ * (set-active with `"organizationSlug": null` is a 400). Set once, before the generated client's first request.
+ */
+private val omitNulls: Unit by lazy {
+    try {
+        Serializer.kotlinxSerializationJsonConfiguration = { explicitNulls = false }
+    } catch (_: IllegalStateException) {
+        // already in use: it was set before
     }
 }

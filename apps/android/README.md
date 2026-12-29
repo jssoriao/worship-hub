@@ -13,7 +13,14 @@ Kotlin, Jetpack Compose and Material 3. Android 10 (API 29) and up. The screens,
   Kotlin. Its tests read `contracts/golden/chords.json` and must answer the same as the web for every case.
 - `kit`: the API as the app uses it (sign-in, churches, songs, services), the bearer token and the errors people see.
   Plain Kotlin, tested against a fake server.
-- `app`: the Android app.
+- `app`: the Android app. Songs on this device (no account) live in the app's files folder (`files/device/<id>/`, kit
+  `DeviceLibrary`), imported with the system file picker (a folder or audio files).
+
+Every stem must land on the same sample as the others. `DecodedStem` decodes with the system's codecs and places each
+block by its time: an MP3 through its own frame index (only the encoder's delay from the LAME tag is dropped: Android's
+decoder already leaves out its own), other formats through the system's reader, whose AAC times already leave out the
+encoder's priming (so the decoder is told there is none and trims nothing). Checked with a click track in WAV, MP3, M4A
+and FLAC: all four land on the sample ffmpeg's decode gives, read straight or after a seek (`checkseek 1`).
 
 ## Build and test
 

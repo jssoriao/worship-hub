@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jssoriao.worshiphub.app.AppModel
+import dev.jssoriao.worshiphub.kit.isOnDevice
 import dev.jssoriao.worshiphub.music.Analysis
 import dev.jssoriao.worshiphub.music.Chart
 import dev.jssoriao.worshiphub.music.ChordDisplay
@@ -135,11 +136,14 @@ fun ChartActions(model: AppModel, state: ChartState, note: (String) -> Unit) {
             DropdownMenuItem(text = { Text("Larger") }, enabled = state.scale < ChartState.MAX_SCALE, onClick = { state.resize(1.2f) })
             DropdownMenuItem(text = { Text("Smaller") }, enabled = state.scale > ChartState.MIN_SCALE, onClick = { state.resize(1 / 1.2f) })
             DropdownMenuItem(text = { Text("Normal Size") }, enabled = state.scale != 1f, onClick = { open = false; state.normalSize() })
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
-                open = false
-                scope.launch { note(model.refreshSong(state.song)) }
-            })
+            // a device song has no server copy to ask for
+            if (!state.song.isOnDevice) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
+                    open = false
+                    scope.launch { note(model.refreshSong(state.song)) }
+                })
+            }
         }
     }
 }

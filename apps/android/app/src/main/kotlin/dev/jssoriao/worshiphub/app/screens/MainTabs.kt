@@ -2,6 +2,7 @@ package dev.jssoriao.worshiphub.app.screens
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
@@ -12,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,20 +27,30 @@ import dev.jssoriao.worshiphub.app.AppModel
 
 enum class Tab { Songs, Services }
 
-/** Songs and Services in a bottom navigation bar; the open song docked above it on every screen. */
+/**
+ * Songs and Services in a bottom navigation bar; the open song docked above it on every screen. This device's songs have
+ * no services (they belong to a church), so then there is only the song list and no bar.
+ */
 @Composable
 fun MainTabs(model: AppModel, firstTab: String?) {
     var tab by rememberSaveable { mutableStateOf(if (firstTab == "services") Tab.Services else Tab.Songs) }
     val songsNav = rememberNavController()
     val servicesNav = rememberNavController()
+    val device = model.showingDevice
+    LaunchedEffect(device) {
+        if (device && tab != Tab.Songs) tab = Tab.Songs
+        // the other library's pages are not this one's
+        songsNav.popBackStack("songs", inclusive = false)
+    }
 
     Scaffold(
         // each screen's top bar keeps clear of the status bar itself
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            Column {
+            // with no navigation bar, the dock keeps clear of the system's own bar
+            Column(if (device) Modifier.navigationBarsPadding() else Modifier) {
                 if (model.player.song != null) NowPlayingBar(model)
-                NavigationBar {
+                if (!device) NavigationBar {
                     NavigationBarItem(
                         selected = tab == Tab.Songs,
                         onClick = { if (tab == Tab.Songs) songsNav.popBackStack("songs", inclusive = false) else tab = Tab.Songs },
@@ -56,7 +68,7 @@ fun MainTabs(model: AppModel, firstTab: String?) {
         },
     ) { padding ->
         val inner = Modifier.padding(padding)
-        when (tab) {
+        when (if (device) Tab.Songs else tab) {
             Tab.Songs -> NavHost(songsNav, startDestination = "songs", modifier = inner) {
                 composable("songs") { SongsScreen(model, open = { songsNav.navigate("song/${it.id}") }, openStorage = { songsNav.navigate("storage") }) }
                 composable("storage") { StorageScreen(model, back = { songsNav.popBackStack() }) }
@@ -84,6 +96,11 @@ fun MainTabs(model: AppModel, firstTab: String?) {
             songsNav.navigate("song/${song.id}") { launchSingleTop = true }
         })
     }
+
+    if (model.showingSignIn) SignInScreen(model, cancel = {
+        model.showingSignIn = false
+        model.problem = null
+    })
 }
 
 @Composable

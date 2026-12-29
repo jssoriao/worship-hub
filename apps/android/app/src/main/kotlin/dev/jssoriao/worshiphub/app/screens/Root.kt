@@ -32,7 +32,8 @@ fun Root(model: AppModel, firstTab: String?) {
         AppModel.Phase.Starting -> Surface(Modifier.fillMaxSize()) {
             Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
-        AppModel.Phase.SignedOut -> SignInScreen(model)
+        // nobody signed in: this device's songs; signing in to a church is in the account menu
+        AppModel.Phase.SignedOut -> MainTabs(model, firstTab)
         AppModel.Phase.ChoosingChurch -> ChurchPicker(model, onDone = null)
         AppModel.Phase.Ready -> MainTabs(model, firstTab)
     }
