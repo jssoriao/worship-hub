@@ -139,6 +139,57 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   with its size, what it has (stems and qualities, chart, lyrics), when it was downloaded and last played. Swipe (or a
   button) to remove one; Remove All.
 
+## Where songs come from (planned)
+
+Decided in Dec 2026, not built yet. One app, never a "standalone" and a "church" version: what decides a screen is where
+a song lives and what the song has, not the app's mode.
+
+- **A song has the same shape everywhere**: its stems (with a manifest), and optionally `analysis.json`, `chart.pro`
+  and beats. The screens unlock by what is there: beats give the click and bars, an analysis gives the analysis sheet
+  with line and word highlights, cues give section follow; a song with only a chart and stems still plays, with Scroll or
+  Pages to move through the chart by hand.
+- **Libraries** (the church switcher lists them):
+  - **On this device**: no account needed. The app opens on it when nobody is signed in.
+  - **My Songs**: a personal account, which is a church with one member on the server (see `docs/plan.md`).
+  - **A church** the person belongs to, as today.
+- **Order of work**: the device library and import first, then personal accounts, then splitting.
+
+### On this device (no account)
+
+- **Import** multitrack stems the person already has: a folder or a zip, or files picked from Files (iOS) / the system
+  file picker (Android), or shared to the app. WAV, MP3 and M4A first; other formats later. One song per import; the
+  stems take their names from the files and are put in band order. Copied into the app's own storage (iOS Application
+  Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 1 GB) never removes
+  them; Storage shows them apart and removes one only when asked.
+- Nothing imported is uploaded anywhere. The person must have the right to use the audio (it stays on their device).
+- **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.txt`) or write one in the ChordPro editor.
+- **Services**: not needed here (setlists on the device may come later).
+
+### ChordPro editor on the phone (everyone)
+
+The first editing tool in the apps, for device songs and for church songs (editors and up, saved with the API's
+`PUT chart.pro`, as on the web). It is the web's `ChartEditor` on a phone: the text with chords in brackets, sections
+(`{start_of_verse}`, `{comment}`), the key and key changes (`{key}`, the "Key change" list), and **Mark cue**, which puts
+`{cue: m:ss}` for the current playhead at the cursor (a cue per section, or per line for those who want finer follow).
+The web's Chords and Lyrics edit modes come to the apps later, not now.
+
+### Beats (optional, off unless the person sets them)
+
+Most people only want a chart with lyrics and chords; the click and bars are extra.
+
+- **BPM and time signature**: typed, or the BPM tapped while listening ("Tap tempo"). The first beat is tapped (or the
+  song's start is used), and a steady grid is made from it.
+- **Tap along** (optional): tap every beat through the song, for songs whose tempo changes; the taps become the grid.
+- Stored like the manifest's `music` (beats, downbeats, bpm, meter), so the click and the player work as they do for
+  church songs.
+
+### Splitting a song (planned, needs an account)
+
+A stem-splitting service splits a recording into stems for a price per minute, and its key must stay on a server, so
+splitting runs through our server with credits (see `docs/plan.md`). The result is an ordinary song in My Songs or a
+church: stems and a manifest, no analysis (the service gives stems only), so beats and the chart come from the person
+as for imported songs.
+
 ## Platform look
 
 - iOS: system navigation and tab bars, Liquid Glass for the docked player, page buttons and the section strip.

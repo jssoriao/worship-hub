@@ -95,6 +95,33 @@ Existing stems were moved to the shared layout on 2026-12-03 by a temporary move
 4. Admin: member management page, then song upload (presigned PUT to R2, peaks precomputed).
 5. Church features: chord and lyric charts (done: ChordPro charts, Music.AI analysis with in-app editing); services, lineups, volunteer assignments (not started).
 
+## Personal accounts and splitting (planned, Dec 2026)
+
+So that anyone can install the apps and use them (see `docs/native-apps.md`, "Where songs come from"):
+
+- **A personal account is a church with one member** (an organization marked personal, the person its owner). Tenancy,
+  permissions, offline saving and credits then work unchanged; the switcher shows it as "My Songs".
+- **Open sign-up for personal accounts only** (churches are still added by the CLI and joined by invite or link). The
+  emailed code as today, with the existing per-address, per-IP and daily limits, plus limits on how many personal
+  accounts are made per IP and per day. Apps that let people sign up must let them delete their account in the app
+  (App Store rule): deleting removes the person and their personal church.
+- **Nothing is shared into a new personal account or church.** Only the platform admin shares songs between churches
+  (`pnpm songs:share`), as today.
+- **Splitting** with a stem-splitting service: the server holds the key, creates the job, hands the app the private
+  upload URL (the audio goes from the phone straight to the service, not through the Worker), starts it, polls it, and
+  copies the results into R2 inside Cloudflare. It is charged to the account's AI credits (`ai_jobs`, the monthly limit
+  and the platform cap); a failed job costs nothing. What a job gives (tried on a 5:35 song, Dec 2026):
+  - Stems only: no beats, chords, key or tempo. A split song has no analysis; beats and the chart come from the person.
+  - Six stems (vocals, drums, bass, guitar, piano, other), each as AAC in M4A (44.1 kHz stereo, about 180 kbps, about 7.5
+    MB for that song) and 24-bit WAV (about 89 MB each). Links last 5 minutes (ask for the job again), files 24 hours.
+  - No drum parts (kick, snare, toms, cymbals): practice and rehearsal use the combined drums; parts matter for
+    recording work. Guitar parts are still wanted (different players), but this service gives one guitar stem.
+  - Keep the M4A, never the WAV (ten times the space). Our tiers are MP3 and the web streams MP3 in chunks; M4A means
+    either converting it to MP3 somewhere ffmpeg runs (not in a Worker) or teaching the players to stream M4A (iOS
+    already plays AAC). To decide before building.
+- **Open**: how much a personal account may store on the server (stems cost R2 space; the budget is about $5 a month),
+  and how people buy credits (no billing provider yet).
+
 ## Open items
 
 - DNS is on Cloudflare already (done). The old webapp records were removed and no email records exist.
