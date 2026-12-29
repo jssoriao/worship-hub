@@ -1,0 +1,72 @@
+package dev.jssoriao.worshiphub.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.core.content.edit
+
+/**
+ * What this device remembers per song, so the chart and the player agree: the key it is played in (semitones from the
+ * recording) and the tempo. And for every chart: Numbers or Letters, Follow, Pages, the text size.
+ */
+class SongPrefs(context: Context) {
+    private val store: SharedPreferences = context.getSharedPreferences("songs", Context.MODE_PRIVATE)
+
+    fun key(songId: String): Int = store.getInt("key.$songId", 0)
+    fun setKey(songId: String, semitones: Int) = store.edit { if (semitones == 0) remove("key.$songId") else putInt("key.$songId", semitones) }
+
+    fun tempo(songId: String): Double = store.getFloat("tempo.$songId", 1f).toDouble().takeIf { it > 0 } ?: 1.0
+    fun setTempo(songId: String, rate: Double) = store.edit { if (Math.abs(rate - 1) < 1e-6) remove("tempo.$songId") else putFloat("tempo.$songId", rate.toFloat()) }
+
+    var numbers: Boolean
+        get() = store.getBoolean("chart.numbers", false)
+        set(value) = store.edit { putBoolean("chart.numbers", value) }
+
+    /** Charts follow the song while it plays (on unless turned off). */
+    var follow: Boolean
+        get() = store.getBoolean("chart.follow", true)
+        set(value) = store.edit { putBoolean("chart.follow", value) }
+
+    /** Charts as pages to swipe (tablets unless changed) or one long scroll (phones unless changed); null: not chosen. */
+    var pages: Boolean?
+        get() = if (store.contains("chart.pages")) store.getBoolean("chart.pages", false) else null
+        set(value) = store.edit { if (value == null) remove("chart.pages") else putBoolean("chart.pages", value) }
+
+    /** text size of charts, 1 = normal */
+    var scale: Float
+        get() = store.getFloat("chart.scale", 1f)
+        set(value) = store.edit { putFloat("chart.scale", value) }
+
+    /** Everything, gone (sign-out). */
+    fun forget() = store.edit { clear() }
+}
+
+/** How stems download: the quality and whether mobile data may be used. */
+class OfflinePrefs(context: Context) {
+    private val store = context.getSharedPreferences("offline", Context.MODE_PRIVATE)
+
+    enum class Quality(val id: String, val label: String) {
+        Auto("auto", "Auto"), Standard("standard", "Standard"), Saver("saver", "Data Saver"), Original("original", "Original")
+    }
+
+    var quality: Quality
+        get() = Quality.entries.firstOrNull { it.id == store.getString("quality", null) } ?: Quality.Auto
+        set(value) = store.edit { putString("quality", value.id) }
+
+    var stemsOnMobileData: Boolean
+        get() = store.getBoolean("mobileData", false)
+        set(value) = store.edit { putBoolean("mobileData", value) }
+
+    fun forget() = store.edit { clear() }
+}
+
+/** The network now: whether there is one and whether it costs (mobile data, a hotspot, Data Saver). */
+class Connection(context: Context) {
+    private val manager = context.getSystemService(ConnectivityManager::class.java)
+
+    val online: Boolean
+        get() = manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+
+    val metered: Boolean get() = manager.isActiveNetworkMetered
+}

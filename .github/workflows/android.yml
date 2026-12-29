@@ -1,0 +1,44 @@
+name: Android
+# The Android app (apps/android): its API client is generated from contracts/openapi.json and its chord, chart and sheet rules
+# are checked against contracts/golden/chords.json, so an API or rule change the Kotlin side cannot follow fails here.
+#
+# Runs only on the maintainer's Mac (the self-hosted runner the iOS check uses), and only while repo variable
+# ANDROID_CI = on (scripts/runner on|off, or scripts/runner android on|off). Otherwise the check is skipped. The Mac keeps the JDK, the Android SDK and Gradle's caches between
+# runs, so nothing is downloaded each time. Pull requests from forks never run here.
+on:
+  pull_request:
+    paths:
+      - apps/android/**
+      - contracts/**
+      # the web API the app talks to
+      - apps/web/src/api/**
+      - apps/web/src/shared/**
+      - apps/web/src/db/**
+      - .github/workflows/android.yml
+      # docs alone need no build
+      - '!**/*.md'
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  app:
+    name: Build and unit tests
+    if: vars.ANDROID_CI == 'on' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, worship-hub-mac]
+    timeout-minutes: 20
+    env:
+      # installed on the Mac (apps/android/README.md); readable by the runner's user
+      JAVA_HOME: /opt/homebrew/opt/openjdk@21
+      ANDROID_HOME: /opt/homebrew/share/android-commandlinetools
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # one Gradle run for both; its daemon stays up a few minutes for the next push
+      - name: Unit tests (golden rules, mixer, API calls against a fake server) and the debug APK
+        run: ./gradlew -Dorg.gradle.daemon.idletimeout=600000 test :app:assembleDebug

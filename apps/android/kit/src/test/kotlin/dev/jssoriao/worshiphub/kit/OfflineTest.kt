@@ -1,0 +1,111 @@
+package dev.jssoriao.worshiphub.kit
+
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+/** Saved song files with their ETag, the stems manifest, and stems on the device (tidied by idle days and size). */
+class OfflineTest {
+    private lateinit var server: MockWebServer
+    private lateinit var hub: WorshipHub
+    private lateinit var dir: File
+
+    @Before
+    fun start() {
+        server = MockWebServer().apply { start() }
+        hub = WorshipHub(server.url("/").toString().trimEnd('/'), MemoryTokenStore("t"))
+        dir = Files.createTempDirectory("wh").toFile()
+    }
+
+    @After
+    fun stop() {
+        server.shutdown()
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun aSongFileIsAskedForWithItsETag() = runTest {
+        val saved = SavedStore(File(dir, "saved"))
+        server.enqueue(MockResponse().setBody("{title: A}").setHeader("ETag", "\"one\""))
+        assertEquals("{title: A}", saved.refreshFile(hub, "song_1", "chart.pro")!!.decodeToString())
+        assertEquals("/api/songs/song_1/chart.pro", server.takeRequest().path)
+        server.enqueue(MockResponse().setResponseCode(304))
+        assertEquals("{title: A}", saved.refreshFile(hub, "song_1", "chart.pro")!!.decodeToString())
+        assertEquals("\"one\"", server.takeRequest().getHeader("If-None-Match"))
+        assertEquals(listOf("chart.pro"), saved.songFiles()["song_1"]!!.map { it.path })
+        // gone on the server: gone here
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertNull(saved.refreshFile(hub, "song_1", "chart.pro"))
+        assertNull(saved.file("song_1", "chart.pro"))
+    }
+
+    private val manifest = """{"stems":[
+        {"file":"Bass.mp3","v":{"standard":"aaaaaaaa11","saver":"bbbbbbbb22"}},
+        {"file":"drums/kick.mp3","group":"drums","name":"Kick"},
+        {"file":"drums/drums.mp3","group":"drums","mix":true,"name":"Drums"},
+        {"file":"Lead_Vocals.mp3"}],
+      "tiers":[{"id":"standard","bytes":1000},{"id":"saver","bytes":500},{"id":"original"}],
+      "music":{"key":"G","bpm":72,"meter":4,"beats":[0,500,1000],"downbeats":[0]}}"""
+
+    @Test
+    fun readsAManifest() {
+        val audio = SongAudio.read(manifest.toByteArray(), "song_1", "https://example.test", "saver")
+        assertEquals("saver", audio.tier)
+        assertEquals(500L, audio.bytes)
+        // vocals, then drums (the combined stem before its part), then bass
+        assertEquals(listOf("Lead Vocals", "Drums", "Kick", "Bass"), audio.stems.map { it.name })
+        val bass = audio.stems.last()
+        assertEquals("https://example.test/api/songs/song_1/stems/saver/Bass.mp3?v=bbbbbbbb22", bass.url)
+        assertEquals("bbbbbbbb22", bass.version)
+        assertEquals(listOf(ClickBeat(0.0, true), ClickBeat(0.5, false), ClickBeat(1.0, false)), audio.beats)
+        assertEquals(72.0, audio.bpm)
+        // the original sits beside the manifest; a quality the song lacks falls back to standard
+        assertEquals("https://example.test/api/songs/song_1/stems/Bass.mp3", SongAudio.read(manifest.toByteArray(), "song_1", "https://example.test", "original").stems.last().url)
+        assertEquals("standard", SongAudio.read(manifest.toByteArray(), "song_1", "https://example.test", "high").tier)
+    }
+
+    @Test
+    fun stemsDownloadOnceAndAreTidied() = runTest {
+        val files = StemFiles(hub, File(dir, "stems"))
+        val audio = SongAudio.read(manifest.toByteArray(), "song_1", server.url("/").toString().trimEnd('/'), "standard")
+        val bass = audio.stems.last()
+        server.enqueue(MockResponse().setBody("bass-bytes"))
+        val file = files.file(bass, audio)
+        assertArrayEquals("bass-bytes".toByteArray(), file.readBytes())
+        assertTrue(server.takeRequest().path!!.endsWith("standard/Bass.mp3?v=aaaaaaaa11"))
+        // already on the device: no download
+        assertEquals(file, files.file(bass, audio))
+        assertEquals(1, server.requestCount)
+
+        val day = 86_400_000L
+        val now = 100 * day
+        files.touch("song_1", now - 6 * day)
+        File(dir, "stems/song_2/standard").mkdirs()
+        File(dir, "stems/song_2/standard/x").writeBytes(ByteArray(600))
+        files.touch("song_2", now - 1 * day)
+        File(dir, "stems/song_3/standard").mkdirs()
+        File(dir, "stems/song_3/standard/x").writeBytes(ByteArray(600))
+        files.touch("song_3", now - 2 * day)
+        // song_1 has not been played for 6 days; then song_3 (played less recently) goes to get under 1000 bytes
+        assertEquals(listOf("song_1", "song_3"), files.tidy(keep = emptySet(), now = now, limit = 1_000))
+        assertEquals(listOf("song_2"), files.report().map { it.songId })
+    }
+
+    @Test
+    fun keptSongsStay() {
+        val files = StemFiles(hub, File(dir, "stems"))
+        File(dir, "stems/song_1/standard").mkdirs()
+        File(dir, "stems/song_1/standard/x").writeBytes(ByteArray(10))
+        files.touch("song_1", 0)
+        assertEquals(emptyList<String>(), files.tidy(keep = setOf("song_1"), now = 30 * 86_400_000L))
+    }
+}
