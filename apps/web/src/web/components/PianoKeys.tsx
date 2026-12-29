@@ -80,11 +80,11 @@ export function PianoKeys({
         const o = lit(p)
         return (
           <g key={p} data-pitch={p}>
-            <rect x={x(p) + 0.25} y={0.5} width={W - 0.5} height={H} rx={1.2} className="fill-slate-100 stroke-slate-500" strokeWidth={0.4} />
+            <rect x={x(p) + 0.25} y={0.5} width={W - 0.5} height={H} rx={1.2} className="fill-paper stroke-paper-muted" strokeWidth={0.4} />
             {o !== null && <rect x={x(p) + 0.25} y={0.5} width={W - 0.5} height={H} rx={1.2} className="fill-primary" fillOpacity={o} />}
-            {target?.has(p) && <circle cx={x(p) + W / 2} cy={H - 12} r={2.4} className="fill-amber-500 stroke-amber-900" strokeWidth={0.4} />}
+            {target?.has(p) && <circle cx={x(p) + W / 2} cy={H - 12} r={2.4} className="fill-solo stroke-paper-foreground" strokeWidth={0.4} />}
             {p % 12 === 0 && (
-              <text x={x(p) + W / 2} y={H - 3} textAnchor="middle" className={o !== null ? 'fill-white' : 'fill-slate-500'} fontSize={4.2}>
+              <text x={x(p) + W / 2} y={H - 3} textAnchor="middle" className={o !== null ? 'fill-primary-foreground' : 'fill-paper-muted'} fontSize={4.2}>
                 {noteLabel(p)}
               </text>
             )}
@@ -97,9 +97,9 @@ export function PianoKeys({
           const o = lit(p)
           return (
             <g key={p} data-pitch={p}>
-              <rect x={x(p)} y={0.5} width={6} height={H * 0.62} rx={0.8} className="fill-slate-900" />
-              {o !== null && <rect x={x(p)} y={0.5} width={6} height={H * 0.62} rx={0.8} className="fill-highlight" fillOpacity={o} />}
-              {target?.has(p) && <circle cx={x(p) + 3} cy={H * 0.62 - 5} r={2.1} className="fill-amber-400 stroke-amber-900" strokeWidth={0.4} />}
+              <rect x={x(p)} y={0.5} width={6} height={H * 0.62} rx={0.8} className="fill-night" />
+              {o !== null && <rect x={x(p)} y={0.5} width={6} height={H * 0.62} rx={0.8} className="fill-primary" fillOpacity={o} />}
+              {target?.has(p) && <circle cx={x(p) + 3} cy={H * 0.62 - 5} r={2.1} className="fill-solo stroke-paper-foreground" strokeWidth={0.4} />}
             </g>
           )
         })}

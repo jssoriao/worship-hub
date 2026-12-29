@@ -66,7 +66,7 @@ export function LyricsView({ analysis, level, position, onSeek, follow, onStartE
                     type="button"
                     onClick={() => onPick(item)}
                     aria-label={`Section ${r.label}: pick for the loop`}
-                    className={`flex min-h-11 w-full items-center rounded-lg border px-3 uppercase tracking-[0.2em] outline-none focus-visible:ring-2 focus-visible:ring-ring ${anchor && inLoop(anchor, item.a) ? 'border-highlight bg-primary/25 text-white' : 'border-highlight/50 bg-primary/10 text-highlight'}`}
+                    className={`flex min-h-11 w-full items-center rounded-lg border px-3 uppercase tracking-[0.2em] outline-none focus-visible:ring-2 focus-visible:ring-ring ${anchor && inLoop(anchor, item.a) ? 'border-highlight bg-primary/25 text-foreground' : 'border-highlight/50 bg-primary/10 text-highlight'}`}
                   >
                     {r.label}
                   </button>
@@ -79,7 +79,7 @@ export function LyricsView({ analysis, level, position, onSeek, follow, onStartE
         }
         if (r.kind === 'chords')
           return (
-            <button key={i} type="button" onClick={() => onSeek(r.t)} className="flex flex-wrap gap-x-4 text-left text-sm font-semibold text-highlight/80 outline-none hover:text-highlight focus-visible:ring-2 focus-visible:ring-ring">
+            <button key={i} type="button" onClick={() => onSeek(r.t)} className="flex flex-wrap gap-x-4 text-left text-sm font-semibold text-highlight outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
               {r.chords.map((c, k) => (
                 <span key={k}>
                   <KeyTag marker={keyMarkerAt(analysis, r.starts[k])} className="mr-1" />
@@ -98,7 +98,7 @@ export function LyricsView({ analysis, level, position, onSeek, follow, onStartE
             type="button"
             onClick={() => onSeek(r.t)}
             aria-current={current ? 'true' : undefined}
-            className={`flex w-full flex-wrap gap-x-[0.35em] py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${current ? 'text-white' : 'text-muted-foreground'}`}
+            className={`flex w-full flex-wrap gap-x-[0.35em] py-1 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${current ? 'text-foreground' : 'text-muted-foreground'}`}
           >
             {r.tokens.map((tk, k) => {
               const sung = current && position >= tk.t
@@ -106,7 +106,7 @@ export function LyricsView({ analysis, level, position, onSeek, follow, onStartE
                 <span key={k} className={`inline-flex ${sung ? 'text-highlight' : ''}`}>
                   {segmentsOf(tk).map((seg) => (
                     <span key={seg.from} className="inline-flex flex-col">
-                      <span className={`h-5 whitespace-nowrap pr-1 text-sm font-semibold leading-5 lg:h-6 lg:text-base lg:leading-6 ${current ? 'text-highlight' : 'text-highlight/60'}`}>{seg.chords.map((c) => (
+                      <span className={`h-5 whitespace-nowrap pr-1 text-sm font-semibold leading-5 lg:h-6 lg:text-base lg:leading-6 text-highlight`}>{seg.chords.map((c) => (
                           <span key={c.t}>
                             <KeyTag marker={keyMarkerAt(analysis, c.t)} className="mr-1" />
                             {c.name}{' '}

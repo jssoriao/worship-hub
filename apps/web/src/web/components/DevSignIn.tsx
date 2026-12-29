@@ -31,8 +31,8 @@ export function DevSignIn() {
     }
   }
   return (
-    <section aria-label="Sign in as (development)" className="mt-6 border-t border-dashed border-amber-400/40 pt-4">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.15em] text-amber-200/80">Sign in as (development)</p>
+    <section aria-label="Sign in as (development)" className="mt-6 border-t border-dashed border-warning/40 pt-4">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.15em] text-warning">Sign in as (development)</p>
       <div className="space-y-2">
         {people.churches.map((church) => (
           <div key={church.id}>

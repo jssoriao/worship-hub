@@ -1,4 +1,4 @@
-import { AudioLinesIcon, ChevronsUpDownIcon, LogOutIcon, MonitorIcon, SearchIcon, SmartphoneIcon } from 'lucide-react'
+import { ChevronsUpDownIcon, LogOutIcon, MonitorIcon, SearchIcon, SmartphoneIcon } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import {
@@ -34,6 +34,8 @@ import { practiceLink, useNowPlaying } from '../lib/now-playing-context'
 import { inAdminGroup, inPlatformGroup, PAGES, pageShown } from '../lib/pages'
 import { usePlatformAdmin, useUnseenErrors } from '../lib/platform'
 import { DEFAULT_THEME } from '../lib/theme'
+import { LogoMark, Wordmark } from './Wordmark'
+import { ThemeSwitch } from './ThemeSwitch'
 
 
 const initialOf = (text: string) => (text.trim()[0] ?? '?').toUpperCase()
@@ -153,6 +155,8 @@ function Account() {
                 {layout === 'mobile' ? 'Desktop view' : 'Mobile view'}
               </DropdownMenuItem>
             )}
+            <ThemeSwitch />
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={signOut}>
               <LogOutIcon aria-hidden="true" />
               Sign out
@@ -185,8 +189,10 @@ export function AppSidebar() {
     <Sidebar collapsible="icon" variant="sidebar">
       <SidebarHeader>
         <div className="flex h-8 items-center gap-2 px-2 group-data-[collapsible=icon]:px-0">
-          <AudioLinesIcon aria-hidden="true" className="size-5 shrink-0 text-highlight" />
-          <span className="truncate text-sm font-semibold tracking-wide uppercase mobile:text-base group-data-[collapsible=icon]:hidden">{appName}</span>
+          <LogoMark className="size-7" />
+          <span className="truncate group-data-[collapsible=icon]:hidden">
+            {church.theme.appName ? <span className="text-sm font-semibold tracking-wide uppercase mobile:text-base">{appName}</span> : <Wordmark name={appName} className="text-2xl mobile:text-3xl" />}
+          </span>
         </div>
         <ChurchSwitcher />
       </SidebarHeader>
@@ -221,7 +227,7 @@ export function AppSidebar() {
                             )}
                             {unseen && (
                               <SidebarMenuBadge aria-hidden="true">
-                                <span className="size-2 rounded-full bg-red-400" />
+                                <span className="size-2 rounded-full bg-destructive" />
                               </SidebarMenuBadge>
                             )}
                           </SidebarMenuItem>

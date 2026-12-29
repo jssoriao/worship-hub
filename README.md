@@ -216,7 +216,7 @@ and editors), `owner` (+ church settings, grants admin/owner). The platform supe
 Branding (white label): `pnpm churches theme <slug> --brand #2563eb --brand2 #7c3aed --app-name "Our Hub"
 --logo https://...` (`--reset` goes back to the default; no options shows the current one). Every colour
 in the app is derived from the two brand colours (`apps/web/src/web/index.css`); text on the brand colour and
-brand-coloured text on the dark page are kept readable (`apps/web/src/shared/theme.ts`). Members see a change on
+brand-coloured text on the page (Light and Dark) are kept readable (`apps/web/src/shared/theme.ts`). Members see a change on
 their next load. Ids are `<prefix>_<24 random [0-9a-z]>` for every table (`org_`, `song_`, `user_`, ...).
 
 ### Members (admins and owners)

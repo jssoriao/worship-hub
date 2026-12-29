@@ -11,6 +11,7 @@ import { authClient } from '../lib/auth-client'
 import { TurnstileError } from '../lib/turnstile-error'
 import { DevSignIn } from './DevSignIn'
 import { Turnstile, type TurnstileHandle } from './Turnstile'
+import { LogoMark, Wordmark } from './Wordmark'
 
 const CODE_LENGTH = 6
 // Must match CODE_MINUTES in src/api/auth-options.ts
@@ -22,7 +23,10 @@ export function AuthScreen({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh items-center justify-center px-4 text-foreground">
       <main className="w-full max-w-sm">
         <Card className="gap-0 p-5">
-          <h1 className="mb-1 text-lg font-semibold tracking-tight">Worship Hub</h1>
+          <h1 className="mb-3 flex items-center gap-2.5">
+            <LogoMark className="size-12" />
+            <Wordmark className="text-3xl" />
+          </h1>
           {children}
         </Card>
       </main>
@@ -172,7 +176,7 @@ export function EmailCodeSignIn({ intro, beforeSend, onSignedIn, heading }: Sign
     return (
       <AuthScreen>
         {heading}
-        <p role="status" className="mb-4 text-sm text-slate-300">
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
           {beforeSend ? 'A' : <>If <span className="font-medium text-foreground">{email.trim()}</span> is on the team list, a</>} {CODE_LENGTH}-digit code is on its
           way{beforeSend && <> to <span className="font-medium text-foreground">{email.trim()}</span></>}. It works once and expires in {CODE_MINUTES} minutes. Check your spam folder if you don't see it.
         </p>

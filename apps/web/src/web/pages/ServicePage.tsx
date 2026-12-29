@@ -480,7 +480,7 @@ export default function ServicePage() {
                               {media.kind === 'youtube' ? (
                                 <>
                                   <img src={media.thumbnail} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
-                                  <PlayIcon className="relative size-4 fill-white text-white drop-shadow" />
+                                  <PlayIcon className="relative size-4 fill-night-foreground text-night-foreground drop-shadow" />
                                 </>
                               ) : (
                                 <LinkIcon className="size-4" />

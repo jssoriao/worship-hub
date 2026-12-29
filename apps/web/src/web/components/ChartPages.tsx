@@ -62,8 +62,8 @@ const FIT_STEPS = Array.from({ length: 35 }, (_, i) => Math.round((2.3 - i * 0.0
 
 const PAPER_COLOURS: Record<Paper, CSSProperties> = {
   // chords in the church's brand colour: darkened on white paper, the light --highlight on dark paper
-  light: { '--chord': 'color-mix(in oklch, var(--brand) 72%, black)', '--muted': '#64748b', '--line': '#cbd5e1', '--hover': '#f1f5f9', '--active': 'color-mix(in oklch, var(--brand) 12%, transparent)' } as CSSProperties,
-  dark: { '--chord': 'var(--highlight)', '--muted': '#94a3b8', '--line': '#334155', '--hover': '#1e293b', '--active': 'color-mix(in oklch, var(--brand) 16%, transparent)' } as CSSProperties,
+  light: { '--chord': 'color-mix(in oklch, var(--brand) 72%, black)', '--muted': 'var(--paper-muted)', '--line': 'var(--paper-line)', '--hover': 'var(--paper-hover)', '--active': 'color-mix(in oklch, var(--brand) 12%, transparent)' } as CSSProperties,
+  dark: { '--chord': 'var(--night-chord)', '--muted': 'var(--night-muted)', '--line': 'var(--night-line)', '--hover': 'var(--night-hover)', '--active': 'color-mix(in oklch, var(--brand) 16%, transparent)' } as CSSProperties,
 }
 
 /**
@@ -357,11 +357,11 @@ export default function ChartPages({ chart, songId, title, fallbackKey, serviceK
   const light = view.paper === 'light'
   const sheetLook = paperMode
     ? light
-      ? 'bg-white text-slate-900 shadow-lg shadow-black/40'
-      : 'bg-card text-foreground ring-1 ring-slate-800'
+      ? 'bg-paper text-paper-foreground shadow-lg shadow-scrim'
+      : 'bg-night text-night-foreground shadow-lg shadow-scrim ring-1 ring-night-line'
     : light
-      ? 'bg-white text-slate-900 rounded-lg'
-      : 'text-foreground'
+      ? 'bg-paper text-paper-foreground rounded-lg'
+      : 'bg-night text-night-foreground rounded-lg'
   const shown = views[at] ?? [0]
   const pageLabel = `${shown[0] + 1}${shown.length > 1 ? `–${shown[shown.length - 1] + 1}` : ''} / ${pages.length}`
 

@@ -156,7 +156,7 @@ export default function LivePage() {
           </span>
         )}
         {ready && ready.total > 0 && ready.saved < ready.total && (
-          <span role="status" className="rounded-full border border-amber-400/60 px-2.5 py-1 text-xs text-amber-200">
+          <span role="status" className="rounded-full border border-warning/60 px-2.5 py-1 text-xs text-warning">
             {ready.saved} of {ready.total} saved offline
           </span>
         )}

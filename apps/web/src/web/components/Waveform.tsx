@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useThemeMode } from '../lib/theme-context'
 
 interface Props {
   peaks: number[]
@@ -11,6 +12,8 @@ interface Props {
 
 export function Waveform({ peaks, progress, height = 48, dim = false, onSeek }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  // the colours are read from the page's tokens, so a theme change draws it again
+  const { theme } = useThemeMode()
   // The canvas is drawn at its on-screen width, which changes when the window is resized and is 0
   // while the page is hidden. Watching it redraws the waveform as soon as it has a real size.
   const [width, setWidth] = useState(0)
@@ -35,18 +38,20 @@ export function Waveform({ peaks, progress, height = 48, dim = false, onSeek }: 
     g.scale(dpr, dpr)
     g.clearRect(0, 0, w, h)
     // the played part in the church's brand colour (the --highlight token), the rest neutral
-    const brand = getComputedStyle(canvas).getPropertyValue('--highlight').trim() || '#93c5fd'
+    const style = getComputedStyle(canvas)
+    const brand = style.getPropertyValue('--highlight').trim() || '#f8d08e'
+    const neutral = style.getPropertyValue('--muted-foreground').trim() || '#b9c2d3'
     const n = peaks.length
     const barW = w / n
     const mid = h / 2
     for (let i = 0; i < n; i++) {
       const played = (i + 0.5) / n <= progress
-      g.fillStyle = played ? brand : dim ? '#374651' : '#7b8a97'
-      g.globalAlpha = played && dim ? 0.45 : 1
+      g.fillStyle = played ? brand : neutral
+      g.globalAlpha = played ? (dim ? 0.45 : 1) : dim ? 0.3 : 0.65
       const bh = Math.max(1, peaks[i] * h * 0.95)
       g.fillRect(i * barW, mid - bh / 2, Math.max(1, barW - 0.5), bh)
     }
-  }, [peaks, progress, height, dim, width])
+  }, [peaks, progress, height, dim, width, theme])
 
   return (
     <canvas

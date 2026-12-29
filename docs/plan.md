@@ -12,7 +12,7 @@ of a resource name.
 |---|---|---|
 | App hosting | Cloudflare (Workers static assets or Pages) | Vite PWA |
 | Stem storage | Cloudflare R2 | Zero egress fees. About $0.015/GB-month, first 10 GB free |
-| Frontend | Vite, React, react-router, Tailwind, shadcn/ui (Radix) | Dark only; colours from brand variables, per-church white label |
+| Frontend | Vite, React, react-router, Tailwind, shadcn/ui (Radix) | Light and Dark themes (default Dark, per-device setting); colours from brand variables, per-church white label |
 | API + auth | Cloudflare Worker: Hono + Zod, Better Auth | Same origin as the app, so no CORS. Typed client (`hono/client`) |
 | Database | Neon Postgres (standalone account, not via Vercel), database `worship_hub` | Drizzle schema and migrations for every table, Better Auth's included. Free tier scales to zero after 5 min idle |
 | Email | Resend | Sending subdomain `mail.jssoriao.dev` |

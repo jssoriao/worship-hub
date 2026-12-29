@@ -121,7 +121,7 @@ export function SongPicker({ songs, value, onPick, loading = false, className = 
           id={listId}
           role="listbox"
           aria-label="Songs"
-          className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-xl shadow-black/40"
+          className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-xl shadow-scrim"
         >
           {matches.length === 0 && <li className="px-3 py-2.5 text-sm text-muted-foreground">No songs match “{query}”</li>}
           {matches.map((song, i) => {
@@ -137,7 +137,7 @@ export function SongPicker({ songs, value, onPick, loading = false, className = 
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(song)}
                 onMouseMove={() => setActive(i)}
-                className={`flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-sm ${isActive ? 'bg-accent text-white' : 'text-slate-300'}`}
+                className={`flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-sm ${isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'}`}
               >
                 <span className="min-w-0 flex-1 truncate">{song.title}</span>
                 {song.stems === false && (

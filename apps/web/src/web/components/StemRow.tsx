@@ -56,7 +56,7 @@ export function StemRow({ stem, mix, audible, waiting, note, part, combined, pro
               {fold.open ? '▾' : '▸'}
             </span>
             <span className="min-w-0 truncate">{stem.name}</span>
-            {fold.flagged && !fold.open && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
+            {fold.flagged && !fold.open && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />}
           </button>
         ) : (
           <span className={`w-28 shrink-0 truncate text-sm sm:w-36 ${part ? 'border-l border-border/60 pl-3' : ''} ${combined ? 'font-semibold' : 'font-medium'} ${audible ? '' : 'text-muted-foreground'} ${waiting ? 'animate-pulse' : ''}`}>{stem.name}</span>
@@ -75,10 +75,10 @@ export function StemRow({ stem, mix, audible, waiting, note, part, combined, pro
           className="h-8 min-w-0 flex-1 sm:max-w-40"
         />
         <button type="button" aria-pressed={mix.muted} aria-label={`Mute ${stem.name}`} onClick={() => onPatch({ muted: !mix.muted })} className={toggle}>
-          <span className={`${face} ${mix.muted ? 'bg-red-600 text-white' : 'bg-accent text-slate-300'}`}>M</span>
+          <span className={`${face} ${mix.muted ? 'bg-destructive text-destructive-foreground' : 'bg-accent text-muted-foreground'}`}>M</span>
         </button>
         <button type="button" aria-pressed={mix.solo} aria-label={`Solo ${stem.name}`} onClick={() => onPatch({ solo: !mix.solo })} className={toggle}>
-          <span className={`${face} ${mix.solo ? 'bg-amber-500 text-slate-950' : 'bg-accent text-slate-300'}`}>S</span>
+          <span className={`${face} ${mix.solo ? 'bg-solo text-solo-foreground' : 'bg-accent text-muted-foreground'}`}>S</span>
         </button>
         {waiting && <span className="sr-only">Downloading {stem.name}</span>}
       </li>
@@ -98,7 +98,7 @@ export function StemRow({ stem, mix, audible, waiting, note, part, combined, pro
             className="relative grid size-8 shrink-0 place-items-center rounded-md text-xs pointer-coarse:size-11 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {fold.open ? '▾' : '▸'}
-            {fold.flagged && !fold.open && <span aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-amber-500" />}
+            {fold.flagged && !fold.open && <span aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" />}
           </button>
         )}
         <div className="min-w-0 flex-1">
@@ -111,7 +111,7 @@ export function StemRow({ stem, mix, audible, waiting, note, part, combined, pro
           aria-pressed={mix.muted}
           aria-label={`Mute ${stem.name}`}
           onClick={() => onPatch({ muted: !mix.muted })}
-          className={`size-9 rounded-lg text-sm font-bold pointer-coarse:size-11 ${mix.muted ? 'bg-red-600 text-white' : 'bg-accent text-slate-300'}`}
+          className={`size-9 rounded-lg text-sm font-bold pointer-coarse:size-11 ${mix.muted ? 'bg-destructive text-destructive-foreground' : 'bg-accent text-muted-foreground'}`}
         >
           M
         </button>
@@ -119,7 +119,7 @@ export function StemRow({ stem, mix, audible, waiting, note, part, combined, pro
           aria-pressed={mix.solo}
           aria-label={`Solo ${stem.name}`}
           onClick={() => onPatch({ solo: !mix.solo })}
-          className={`size-9 rounded-lg text-sm font-bold pointer-coarse:size-11 ${mix.solo ? 'bg-amber-500 text-slate-950' : 'bg-accent text-slate-300'}`}
+          className={`size-9 rounded-lg text-sm font-bold pointer-coarse:size-11 ${mix.solo ? 'bg-solo text-solo-foreground' : 'bg-accent text-muted-foreground'}`}
         >
           S
         </button>

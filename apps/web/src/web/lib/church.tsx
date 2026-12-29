@@ -3,6 +3,7 @@ import { can, isRole } from '../../shared/permissions'
 import { authClient } from './auth-client'
 import { saveChurches, savedChurches } from './church-cache'
 import { applyTheme, themeFromMetadata } from './theme'
+import { useThemeMode } from './theme-context'
 import { ChurchContext, pickChurch, type ChurchInfo, type ChurchValue } from './church-context'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -76,7 +77,8 @@ function Gate({ children }: { children: ReactNode }) {
 
   // the active church's colours on the whole page (the default theme until one is active)
   const activeTheme = active?.theme
-  useEffect(() => applyTheme(activeTheme ?? {}), [activeTheme])
+  const { theme: themeName } = useThemeMode()
+  useEffect(() => applyTheme(activeTheme ?? {}, themeName), [activeTheme, themeName])
 
   const role = member.data ? member.data.role : member.isPending ? saved?.role : undefined
   const freshRole = member.data?.role
@@ -114,7 +116,7 @@ function Gate({ children }: { children: ReactNode }) {
   if (churches.length === 0) {
     return (
       <AuthScreen>
-        <p role="status" className="mb-4 text-sm text-slate-300">
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
           You are not in a church yet. Ask your church admin to add you.
         </p>
         <SignOutButton />
@@ -124,7 +126,7 @@ function Gate({ children }: { children: ReactNode }) {
   if (!active && !auto) {
     return (
       <AuthScreen>
-        <p className="mb-3 text-sm text-slate-300">Which church?</p>
+        <p className="mb-3 text-sm text-muted-foreground">Which church?</p>
         <ul className="flex flex-col gap-2">
           {churches.map((c) => (
             <li key={c.id}>

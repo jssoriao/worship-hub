@@ -14,7 +14,17 @@ interface Props {
   downbeats: number[]
 }
 
-const COLOURS = ['bg-primary/60', 'bg-sky-800', 'bg-indigo-800', 'bg-violet-800', 'bg-fuchsia-900', 'bg-rose-900', 'bg-amber-800', 'bg-lime-900']
+// section colours: the palette (brand, copper, teal) mixed into the navy, so cream text reads on every one in both themes
+const COLOURS = [
+  'bg-[color-mix(in_oklch,var(--brand)_45%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--accent-2)_60%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--brand-2)_55%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--accent-2)_35%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--brand)_28%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--brand-2)_35%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--night-foreground)_14%,var(--night))]',
+  'bg-night-hover',
+]
 
 /** The part of the waveform from `a` to `b` seconds of the recording, as an SVG path (0..100 wide, 0..1 high, centred). */
 function wavePath(peaks: number[], recording: number, a: number, b: number): string {
@@ -42,7 +52,7 @@ export function ArrTimeline({ arr, lead, duration, position, onSeek, peaks, reco
   return (
     <div className="relative flex h-16 overflow-hidden rounded-lg bg-accent">
       {lead > 0 && (
-        <button type="button" onClick={() => onSeek(0)} className="h-full shrink-0 border-r border-slate-950 bg-slate-700 text-[10px] text-slate-300" style={{ width: pct(lead) }} aria-label="Count-in">
+        <button type="button" onClick={() => onSeek(0)} className="h-full shrink-0 border-r border-night bg-night-hover text-[10px] text-night-muted" style={{ width: pct(lead) }} aria-label="Count-in">
           ♩
         </button>
       )}
@@ -57,23 +67,23 @@ export function ArrTimeline({ arr, lead, duration, position, onSeek, peaks, reco
             key={b.id}
             type="button"
             onClick={(e) => onSeek(at(e, starts[i], len))}
-            className={`relative h-full min-w-0 shrink-0 overflow-hidden border-r-2 border-slate-950 text-left text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${colour.get(b.section)} ${current ? '' : 'opacity-80'}`}
+            className={`relative h-full min-w-0 shrink-0 overflow-hidden border-r-2 border-night text-left text-xs text-night-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${colour.get(b.section)} ${current ? '' : 'opacity-80'}`}
             style={{ width: pct(len) }}
             aria-label={`Block ${i + 1}, ${s.label}: tap to play from there`}
           >
             <svg aria-hidden="true" viewBox="0 0 100 1" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
               {bars.map((d, k) => {
                 const x = ((d - s.start) / len) * 100
-                return <line key={k} x1={x} x2={x} y1={0} y2={1} stroke="white" strokeOpacity={k % 4 === 0 ? 0.35 : 0.12} strokeWidth={0.15} vectorEffect="non-scaling-stroke" />
+                return <line key={k} x1={x} x2={x} y1={0} y2={1} stroke="currentColor" strokeOpacity={k % 4 === 0 ? 0.35 : 0.12} strokeWidth={0.15} vectorEffect="non-scaling-stroke" />
               })}
-              <path d={wavePath(peaks, recording, s.start, s.end)} stroke="white" strokeOpacity={0.55} strokeWidth={1} vectorEffect="non-scaling-stroke" fill="none" />
+              <path d={wavePath(peaks, recording, s.start, s.end)} stroke="currentColor" strokeOpacity={0.55} strokeWidth={1} vectorEffect="non-scaling-stroke" fill="none" />
             </svg>
             <span className="relative block truncate px-1 pt-0.5 font-medium drop-shadow">{s.label}</span>
             {b.muted.length > 0 && <span className="relative block truncate px-1 text-[10px] opacity-80">−{b.muted.length}</span>}
           </button>
         )
       })}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: pct(position) }} />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 bg-night-foreground" style={{ left: pct(position) }} />
     </div>
   )
 }

@@ -78,7 +78,7 @@ export function LyricsEditor({ analysis, text, applied, onText, errors, onApply,
             <CopyLyrics analysis={analysis} locked={pending} open={copying} onOpen={setCopying} onCopy={onCopyLyrics} />
           </div>
           {errors.length > 0 && (
-            <ul role="alert" className="mt-2 space-y-1 text-sm text-red-300">
+            <ul role="alert" className="mt-2 space-y-1 text-sm text-destructive">
               {errors.map((e, k) => (
                 <li key={k}>
                   <button type="button" onClick={() => showLine(e.line)} className="rounded text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring mobile:min-h-11">
@@ -104,15 +104,15 @@ function DoubtPanel({ lines, locked, onListen, onApprove }: { lines: { index: nu
   if (lines.length === 0) return <p className="text-sm text-muted-foreground">All checked</p>
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-amber-200">
+      <p className="text-xs font-semibold uppercase tracking-wide text-warning">
         {lines.length} {lines.length === 1 ? 'line' : 'lines'} to check
       </p>
       <ul className="max-h-[60dvh] space-y-2 overflow-y-auto">
         {lines.map(({ index, line }) => (
-          <li key={index} className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2 text-sm">
+          <li key={index} className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-sm">
             <p className="mb-1.5">
               {line.words.map((w, k) => (
-                <span key={k} className={w.doubt !== undefined ? 'underline decoration-amber-400 decoration-wavy decoration-2 underline-offset-4' : ''}>
+                <span key={k} className={w.doubt !== undefined ? 'underline decoration-warning decoration-wavy decoration-2 underline-offset-4' : ''}>
                   {w.w}{' '}
                 </span>
               ))}
