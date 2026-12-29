@@ -7,7 +7,8 @@ struct RootView: View {
   var body: some View {
     switch model.phase {
     case .starting: ProgressView()
-    case .signedOut: SignInView()
+    // nobody signed in: this device's songs; signing in to a church is in the account menu
+    case .signedOut: MainTabs()
     case .choosingChurch: NavigationStack { ChurchPickerView() }
     case .ready: MainTabs()
     }
@@ -29,12 +30,22 @@ struct MainTabs: View {
     @Bindable var model = model
     TabView(selection: $page) {
       Tab("Songs", systemImage: "music.note.list", value: Page.songs) { LibraryView() }
-      Tab("Services", systemImage: "calendar", value: Page.services) { ServicesView() }
+      // services belong to a church
+      if !model.showingDevice {
+        Tab("Services", systemImage: "calendar", value: Page.services) { ServicesView() }
+      }
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabBarMinimizeBehavior(.onScrollDown)
     .modifier(Docked(enabled: model.player.song != nil))
     .sheet(isPresented: $model.showingPlayer) { PlayerView() }
+    .sheet(isPresented: $model.showingSignIn) {
+      NavigationStack {
+        SignInView()
+          .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.showingSignIn = false } } }
+      }
+    }
+    .onChange(of: model.showingDevice) { _, device in if device { page = .songs } }
     .onChange(of: model.songPageRequest) { _, song in if song != nil { page = .songs } }
     #if DEBUG
       // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> (or "first") opens that song in the player

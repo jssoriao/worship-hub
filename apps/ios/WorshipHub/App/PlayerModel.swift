@@ -44,7 +44,11 @@ final class PlayerModel {
   private var partsTask: Task<Void, Never>?
   private var ticker: Task<Void, Never>?
 
-  init(api: WorshipHub, saved: SavedStore, files: StemFiles) {
+  /// songs on this device only (no account): their stems are files here
+  private let device: DeviceLibrary
+
+  init(api: WorshipHub, saved: SavedStore, files: StemFiles, device: DeviceLibrary) {
+    self.device = device
     self.files = files
     self.saved = saved
     self.api = api
@@ -180,7 +184,13 @@ final class PlayerModel {
 
   private func load(_ song: Song) async {
     do {
-      let audio = try await Self.audio(try await manifest(song.id), songId: song.id, api: api, files: files)
+      let audio: SongAudio
+      if song.isOnDevice {
+        guard let found = await device.audio(song.id) else { throw APIError.refused("This song is no longer on this device.") }
+        audio = found
+      } else {
+        audio = try await Self.audio(try await manifest(song.id), songId: song.id, api: api, files: files)
+      }
       guard !Task.isCancelled else { return }
       if !mayDownload(song.id), !(await files.has(Self.firstStems(audio), in: audio)) {
         phase = .askingMobileData(audio.bytes)
