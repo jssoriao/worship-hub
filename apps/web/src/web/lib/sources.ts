@@ -214,10 +214,14 @@ function musicOf(raw: unknown): SongMusic | undefined {
   return music.key || music.bpm || beats.length ? music : undefined
 }
 
+/** A bar of 6 or 12 beats is counted in eighths (6/8, 12/8), the others in quarters. */
+export function meterLabel(n: number): string {
+  return n === 6 || n === 12 ? `${n}/8` : `${n}/4`
+}
 /** "Key D · 130 BPM · 4/4", leaving out what is not known. */
 export function describeMusic(music: SongMusic | undefined, { key = true, bpm = true }: { key?: boolean; bpm?: boolean } = {}): string {
   if (!music) return ''
-  return [key && music.key && `Key ${music.key}`, bpm && music.bpm && `${Math.round(music.bpm)} BPM`, music.meter && `${music.meter}/4`].filter(Boolean).join(' · ')
+  return [key && music.key && `Key ${music.key}`, bpm && music.bpm && `${Math.round(music.bpm)} BPM`, music.meter && meterLabel(music.meter)].filter(Boolean).join(' · ')
 }
 
 /** Key and tempo of a library song, for pages that do not load its stems (Charts). */
