@@ -17,16 +17,33 @@ public struct WorshipHub: Sendable {
   public typealias FetchFile = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
   let fetchFile: FetchFile
 
+  /// Every request of the app goes through this session. It keeps no cookies: the app signs in with a Bearer token, and a
+  /// cookie sent without an Origin header (native apps send none) makes the server refuse the request as cross-site.
+  public static let session: URLSession = {
+    let configuration = URLSessionConfiguration.default
+    configuration.httpCookieStorage = nil
+    configuration.httpShouldSetCookies = false
+    configuration.httpCookieAcceptPolicy = .never
+    return URLSession(configuration: configuration)
+  }()
+
+  /// Removes cookies an earlier build stored for the site (they were sent with every request and broke sign-in).
+  public static func forgetCookies(for url: URL = production) {
+    let storage = HTTPCookieStorage.shared
+    for cookie in storage.cookies(for: url) ?? [] { storage.deleteCookie(cookie) }
+  }
+
   public static let urlSessionFetch: FetchFile = { request in
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await WorshipHub.session.data(for: request)
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     return (data, http)
   }
 
-  public init(baseURL: URL = WorshipHub.production, tokens: any TokenStore, transport: any ClientTransport = URLSessionTransport(), fetchFile: @escaping FetchFile = WorshipHub.urlSessionFetch) {
+  public init(baseURL: URL = WorshipHub.production, tokens: any TokenStore, transport: any ClientTransport = URLSessionTransport(configuration: .init(session: WorshipHub.session)), fetchFile: @escaping FetchFile = WorshipHub.urlSessionFetch) {
     self.tokens = tokens
     self.baseURL = baseURL
     self.fetchFile = fetchFile
+    WorshipHub.forgetCookies(for: baseURL)
     client = Client(
       serverURL: baseURL,
       // Better Auth's times have milliseconds ("2026-12-27T16:58:10.289Z")
@@ -59,7 +76,9 @@ public struct WorshipHub: Sendable {
     case .ok:
       guard hasSession else { throw APIError.unexpected(status: 200) }
     case .tooManyRequests: throw APIError.tooManyTries
-    case .badRequest, .unauthorized, .forbidden, .notFound: throw APIError.wrongCode
+    case .badRequest, .unauthorized, .notFound: throw APIError.wrongCode
+    // refused before the code was checked (not a wrong code)
+    case .forbidden: throw APIError.unexpected(status: 403)
     case .internalServerError: throw APIError.unexpected(status: 500)
     case .undocumented(let status, _): throw APIError.unexpected(status: status)
     }

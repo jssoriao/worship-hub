@@ -157,7 +157,7 @@ public actor StemFiles {
   private var used: [String: Date]
   private var indexURL: URL { root.appendingPathComponent("used.json") }
 
-  public init(api: WorshipHub, root: URL? = nil, session: URLSession = .shared) {
+  public init(api: WorshipHub, root: URL? = nil, session: URLSession = WorshipHub.session) {
     self.api = api
     self.session = session
     let root = root ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("stems", isDirectory: true)
