@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { betterAuth } from 'better-auth'
 import { authOptions } from '../src/api/auth-options.ts'
+import { mayRequestCode } from '../src/api/limits.ts'
 import type { Db } from '../src/db/client.ts'
 import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
 
@@ -24,6 +25,7 @@ const makeAuth = () =>
       db,
       sendCode: (email, code) => sent.push({ email, code }),
       background: (task) => void tasks.push(task),
+      mayRequestCode: (email) => mayRequestCode(db, email),
     }),
   )
 
@@ -37,6 +39,15 @@ beforeEach(async () => {
 })
 
 describe('sign-in with an emailed code', () => {
+  it('asking again within the minute makes no new code: the one already emailed still signs in', async () => {
+    const auth = makeAuth()
+    await auth.api.sendVerificationOTP({ body: { email: EMAIL, type: 'sign-in' } })
+    // too soon: answered like any other, nothing emailed, and the code is not replaced
+    expect(await auth.api.sendVerificationOTP({ body: { email: EMAIL, type: 'sign-in' } })).toEqual({ success: true })
+    expect(sent).toHaveLength(1)
+    const signIn = await auth.api.signInEmailOTP({ body: { email: EMAIL, otp: sent[0].code } })
+    expect(signIn.user.email).toBe(EMAIL)
+  })
   it('signs a member in, lands in their church, and finds the session by cookie', async () => {
     const auth = makeAuth()
     await auth.api.sendVerificationOTP({ body: { email: EMAIL, type: 'sign-in' } })

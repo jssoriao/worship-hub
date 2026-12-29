@@ -9,7 +9,7 @@
  * join link in the last few minutes (the user create hook below); every other new address is refused.
  */
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { APIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { bearer, captcha, emailOTP, organization } from 'better-auth/plugins'
 import type { Db } from '../db/client.ts'
 import * as schema from '../db/schema/index.ts'
@@ -48,6 +48,12 @@ export type AuthDeps = {
    * arrives (the CLI, schema tests).
    */
   turnstileSecret?: string
+  /**
+   * May this address be sent a code now (limits.ts: one a minute, five an hour)? Asked after the captcha has passed and
+   * before a code is made: a new code replaces the one already emailed, so a request that will not be emailed must not
+   * make one. Leave it out where there are no limits (the CLI, tests about other things).
+   */
+  mayRequestCode?: (email: string) => Promise<boolean>
 }
 
 /** The endpoint that sends a sign-in code: the one worth protecting from scripts. */
@@ -66,6 +72,16 @@ export const UNLIMITED_READS = ['/ok', '/get-session', '/organization/list', '/o
 export function authOptions(deps: AuthDeps) {
   return {
     baseURL: deps.baseURL,
+    hooks: {
+      // After the captcha (a plugin's onRequest, which runs first) and before the endpoint stores a code: a limited
+      // request is answered like any other and changes nothing, so the code the person already has keeps working, and a
+      // request without a solved widget never reaches this point or the counters.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/email-otp/send-verification-otp' || !deps.mayRequestCode) return
+        const email = (ctx.body as { email?: unknown } | undefined)?.email
+        if (typeof email === 'string' && !(await deps.mayRequestCode(email))) return ctx.json({ success: true })
+      }),
+    },
     secret: deps.secret,
     // tables are looked up by their plural export names (users, sessions, ...) and columns by TypeScript name
     database: drizzleAdapter(deps.db, { provider: 'pg', schema, usePlural: true }),
