@@ -80,7 +80,7 @@ notes=$OUT_DIR/worship-hub-$version.txt
   echo "What's new:"
   # since the last release (the first one: the last 10)
   if [ -n "$last" ]; then range=("$last..HEAD"); else range=(-n 10 HEAD); fi
-  git log --no-merges --format='- %s' "${range[@]}" -- apps/android contracts | sed -E 's/ \(#[0-9]+\)$//'
+  git log --no-merges --format='- %s' "${range[@]}" -- ':/apps/android' ':/contracts' | sed -E 's/ \(#[0-9]+\)$//'
 } > "$notes"
 git tag -a "$tag" -m "Worship Hub $version for Android (build $build)"
 
