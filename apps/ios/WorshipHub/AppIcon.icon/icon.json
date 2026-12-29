@@ -1,0 +1,21 @@
+{
+  "fill": {
+    "solid": "srgb:0.05490,0.07843,0.20392,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "art.png",
+          "name": "art",
+          "glass": false
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}

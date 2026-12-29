@@ -1,0 +1,47 @@
+#!/bin/bash
+# Builds the signed release APK of the Android app, for the team to install.
+#
+#   apps/android/scripts/release
+#
+# The signing key lives outside the repo, in ~/.android-keys/worship-hub-release.jks; its password is the Keychain item
+# `worship-hub-android-signing` (account jssoriao). The first run creates the key. Back up the key file and its password
+# together (a password manager): phones only install an update signed with the same key.
+#
+# The build number is the number of commits on HEAD (so every build from main is higher than the last); the version is
+# 0.1.<build>. The APK is copied to ~/Downloads/worship-hub-<version>.apk.
+set -euo pipefail
+SERVICE=${WH_SIGNING_SERVICE:-worship-hub-android-signing}
+KEYSTORE=${WH_KEYSTORE_FILE:-$HOME/.android-keys/worship-hub-release.jks}
+here=$(cd "$(dirname "$0")/.." && pwd)
+export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}
+export ANDROID_HOME=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
+
+# the password goes into the environment of this script only, and is never printed
+if ! WH_KEYSTORE_PASSWORD=$(security find-generic-password -s "$SERVICE" -w 2>/dev/null); then
+  echo "No Keychain item '$SERVICE': add it with: security add-generic-password -U -a jssoriao -s $SERVICE -w" >&2
+  exit 1
+fi
+[ "${#WH_KEYSTORE_PASSWORD}" -ge 6 ] || { echo "The Keychain password is shorter than 6 characters." >&2; exit 1; }
+export WH_KEYSTORE_PASSWORD
+
+if [ ! -f "$KEYSTORE" ]; then
+  mkdir -p "$(dirname "$KEYSTORE")"
+  chmod 700 "$(dirname "$KEYSTORE")"
+  "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -alias worship-hub \
+    -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Worship Hub" \
+    -storepass:env WH_KEYSTORE_PASSWORD -keypass:env WH_KEYSTORE_PASSWORD >/dev/null
+  chmod 600 "$KEYSTORE"
+  echo "Created the signing key: $KEYSTORE. Back it up with its password now (a password manager)."
+fi
+export WH_KEYSTORE=$KEYSTORE
+
+build=$(git -C "$here" rev-list --count HEAD)
+version=0.1.$build
+cd "$here"
+./gradlew -q :app:assembleRelease -PversionCode="$build" -PversionName="$version"
+apk=app/build/outputs/apk/release/app-release.apk
+# a signed APK, by the key above
+"$ANDROID_HOME"/build-tools/*/apksigner verify "$apk" >/dev/null
+out=$HOME/Downloads/worship-hub-$version.apk
+cp "$apk" "$out"
+echo "Built $version (build $build): $out ($(du -h "$out" | cut -f1 | tr -d ' '))"

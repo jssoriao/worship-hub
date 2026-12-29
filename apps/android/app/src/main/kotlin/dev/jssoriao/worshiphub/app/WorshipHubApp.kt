@@ -20,7 +20,7 @@ class WorshipHubApp : Application() {
 }
 
 /**
- * Testing against the local Worker, in debug builds only (release builds ignore all of this):
+ * Testing against the local Worker, in the debug and minified builds only (release builds ignore all of this):
  *
  *     adb shell am start -n dev.jssoriao.worshiphub.debug/dev.jssoriao.worshiphub.app.MainActivity \
  *       --es apiUrl http://10.0.2.2:8787 --es token <set-auth-token from POST /api/auth/dev/sign-in> --es tab services
@@ -33,13 +33,13 @@ object DebugLaunch {
     private const val PREFS = "debug"
 
     fun apiUrl(context: Context): String {
-        if (!BuildConfig.DEBUG) return BuildConfig.API_URL
+        if (!BuildConfig.DEV_TOOLS) return BuildConfig.API_URL
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("apiUrl", null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_URL
     }
 
     /** Reads the extras; true when the API address changed (the app must start again to use it). */
     fun read(context: Context, intent: Intent?): Boolean {
-        if (!BuildConfig.DEBUG || intent == null) return false
+        if (!BuildConfig.DEV_TOOLS || intent == null) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         intent.getStringExtra("tab")?.let { prefs.edit { putString("tab", it) } }
         practice = intent.getStringExtra("practice")
@@ -63,5 +63,5 @@ object DebugLaunch {
     /** `checkseek 1`: logs how exactly each stem seeks (a straight decode against a seeked one) */
     var checkSeek = false
 
-    fun tab(context: Context): String? = if (BuildConfig.DEBUG) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tab", null) else null
+    fun tab(context: Context): String? = if (BuildConfig.DEV_TOOLS) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tab", null) else null
 }
