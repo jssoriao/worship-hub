@@ -2,6 +2,7 @@
 import { betterAuth } from 'better-auth'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authOptions } from '../src/api/auth-options.ts'
+import { mayRequestCode } from '../src/api/limits.ts'
 import type { Db } from '../src/db/client.ts'
 import { freshDb, seedChurch, seedMember, seedUser } from './helpers.ts'
 
@@ -25,6 +26,7 @@ const makeAuth = (turnstileSecret: string, baseURL = 'http://x.test') =>
       sendCode: (email) => sent.push(email),
       background: () => {},
       turnstileSecret,
+      mayRequestCode: (email) => mayRequestCode(db, email),
     }),
   )
 // a different client address each time, so Better Auth's own limit (3 a minute per address) stays out of the way
@@ -57,6 +59,21 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Turnstile before a sign-in code', () => {
+  const counters = async () => (await pg.query<{ key: string }>("select key from rate_limits where key like 'otp:%'")).rows.length
+  it('counts nothing against the address until the check has passed', async () => {
+    const auth = makeAuth(TEST_SECRET)
+    // no widget token: refused before the address's limits, so a script cannot use them up
+    expect((await askForCode(auth)).status).toBe(400)
+    verdict = { success: false, 'error-codes': ['invalid-input-response'] }
+    expect((await askForCode(auth, 'bad-token')).ok).toBe(false)
+    expect(await counters()).toBe(0)
+    expect(sent).toEqual([])
+    // the person's own request afterwards is sent as usual
+    verdict = { success: true, action: 'sign-in', hostname: 'example.com' }
+    expect((await askForCode(auth, 'good-token')).status).toBe(200)
+    expect(sent).toEqual([EMAIL])
+    expect(await counters()).toBeGreaterThan(0)
+  })
   it('sends the code when the check passes, and passes the token, secret and IP to Cloudflare', async () => {
     const res = await askForCode(makeAuth(TEST_SECRET), 'token-1')
     expect(res.status).toBe(200)

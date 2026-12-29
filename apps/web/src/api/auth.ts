@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { dbOver, type Db } from '../db/client.ts'
 import { users } from '../db/schema/index.ts'
 import { hasJoinRequest } from './data.ts'
-import { mayEmailToday } from './limits.ts'
+import { mayEmailToday, mayRequestCode } from './limits.ts'
 import { routeLocalDb } from '../shared/local-neon.ts'
 import { authOptions } from './auth-options.ts'
 import { devLoginEnabled } from './dev-login.ts'
@@ -66,13 +66,14 @@ function createAuth(env: Bindings) {
       devSignIn: devLoginEnabled(env),
       // missing in an environment = '' = no code can be requested there (fails closed)
       turnstileSecret: env.TURNSTILE_SECRET_KEY ?? '',
+      mayRequestCode: (email) => mayRequestCode(current().db, email),
       sendCode: (email, code) => {
         const { env: requestEnv, db } = current()
         // Always answer the same way and send in the background, so neither the response nor its
         // timing reveals whether the address belongs to a member.
         background(
           (async () => {
-            // the address's own limits were checked before the code was made (signin.ts, app.ts): a new code replaces the one
+            // the address's own limits were checked before the code was made (mayRequestCode, auth-options.ts): a new code replaces the one
             // already emailed, so a limited request must not make one at all. Here: only people with an account or a join
             // request get an email, and there is a cap for the day.
             if (!(await mayGetCode(db, email))) return

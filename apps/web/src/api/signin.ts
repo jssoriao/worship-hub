@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import * as z from 'zod'
 import { doc, json, tooMany } from './contract.ts'
 import { emailAddress } from './email.ts'
-import { limit, mayRequestCode } from './limits.ts'
+import { limit } from './limits.ts'
 import type { AppEnv } from './tenant.ts'
 import { body, only } from './validate.ts'
 
@@ -26,10 +26,8 @@ export const appSignIn = new Hono<AppEnv>({ strict: false })
     limit('otp:ip', 600, 30),
     body(z.object({ email: emailAddress })),
     async (c) => {
-      const { email } = c.req.valid('json')
-      // the address's limits before a code is made: a new code replaces the one already emailed, so a request that will
-      // not be emailed must not make one (the person's code keeps working)
-      if (await mayRequestCode(c.get('deps').db, email)) await c.get('deps').requestCode(email)
+      // the address's own limits are checked inside, before a code is made (mayRequestCode in auth-options.ts)
+      await c.get('deps').requestCode(c.req.valid('json').email)
       return c.json({ success: true as const })
     },
   )

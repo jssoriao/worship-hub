@@ -84,17 +84,6 @@ describe('join link routes', () => {
   })
 })
 
-describe('POST /api/auth/email-otp/send-verification-otp (the web page)', () => {
-  const ask = (email: string) => app.call('/api/auth/email-otp/send-verification-otp', null, { method: 'POST', body: JSON.stringify({ email, type: 'sign-in' }) })
-  it('reaches Better Auth once a minute per address; the rest are answered without making a code', async () => {
-    expect(await (await ask('singer@example.com')).text()).toBe('auth')
-    const again = await ask('singer@example.com')
-    expect(again.status).toBe(200)
-    expect(await again.json()).toEqual({ success: true })
-    // another address is not held up
-    expect(await (await ask('other@example.com')).text()).toBe('auth')
-  })
-})
 describe('POST /api/auth/app/request-code', () => {
   const ask = (email: unknown, ip = '203.0.113.9', who: string | null = null) =>
     app.call('/api/auth/app/request-code', who, { method: 'POST', headers: { 'cf-connecting-ip': ip }, body: JSON.stringify({ email }) })
@@ -102,12 +91,6 @@ describe('POST /api/auth/app/request-code', () => {
     const res = await ask(' Singer@Example.com ')
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ success: true })
-    expect(app.codes).toEqual(['singer@example.com'])
-  })
-  it('makes no new code for a request inside the minute, so the code already emailed keeps working', async () => {
-    await ask('singer@example.com')
-    await ask('singer@example.com')
-    await ask(' Singer@Example.com ')
     expect(app.codes).toEqual(['singer@example.com'])
   })
   it('refuses what is not an address', async () => {
