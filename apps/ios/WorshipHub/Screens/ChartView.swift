@@ -376,7 +376,7 @@ struct ChartView: View {
         Button("Normal Size", systemImage: "textformat.size") { scale = 1; SongPrefs.scale = 1 }.disabled(scale == 1)
       }
       // in the player, its own menu has it
-      if showsKeyBar { RefreshSongButton(song: song, note: $note) }
+      if showsKeyBar && !song.isOnDevice { RefreshSongButton(song: song, note: $note) }
     } label: {
       Label("View", systemImage: "textformat.size")
     }
@@ -422,6 +422,14 @@ struct ChartView: View {
   /// The saved copies at once, then the server's answers (nothing new: 304, nothing downloaded).
   private func load() async {
     problem = nil
+    if song.isOnDevice {
+      // only on this device: its chart (if it has one) is here, nothing to ask a server
+      chart = await app.device.chart(song.id).flatMap { Self.parse(Data($0.utf8)) }
+      analysis = nil
+      version += 1
+      loading = false
+      return
+    }
     if let data = await app.saved.file(song.id, "analysis.json") { analysis = Analysis.parse(data) }
     if let data = await app.saved.file(song.id, "chart.pro") { chart = Self.parse(data) }
     version += 1

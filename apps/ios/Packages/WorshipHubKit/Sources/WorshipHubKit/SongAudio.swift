@@ -174,6 +174,8 @@ public actor StemFiles {
   }
 
   public func saved(_ stem: SongStem, in audio: SongAudio) -> URL? {
+    // a song of this device's library: its stems are files here already, never downloaded
+    if stem.url.isFileURL { return FileManager.default.fileExists(atPath: stem.url.path) ? stem.url : nil }
     let url = place(of: stem, in: audio)
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
   }

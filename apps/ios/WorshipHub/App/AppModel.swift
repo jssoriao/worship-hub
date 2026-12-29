@@ -37,6 +37,16 @@ final class AppModel {
   /// the API's small answers, kept for showing at once and offline
   let saved = SavedStore()
   let files: StemFiles
+  /// songs on this device only: no account, outside every church
+  let device = DeviceLibrary()
+  /// a signed-in person chose this device's songs instead of a church
+  private(set) var onDevice = false
+  /// the sign-in screen, over the device's songs
+  var showingSignIn = false
+
+  /// The device's songs are on screen: nobody is signed in, or the person chose them.
+  var showingDevice: Bool { phase == .signedOut || onDevice }
+  var isSignedIn: Bool { account != nil }
   /// the open song, playing on every screen
   let player: PlayerModel
   private var preparing: Task<Void, Never>?
@@ -45,7 +55,45 @@ final class AppModel {
   init(api: WorshipHub) {
     self.api = api
     files = StemFiles(api: api)
-    player = PlayerModel(api: api, saved: saved, files: files)
+    player = PlayerModel(api: api, saved: saved, files: files, device: device)
+  }
+
+  // MARK: This device's songs
+
+  /// Shows the device's songs (and closes a church's open song).
+  func openDevice() async {
+    if player.song.map({ !$0.isOnDevice }) == true {
+      player.close()
+      showingPlayer = false
+    }
+    if isSignedIn { onDevice = true }
+    await reloadDevice()
+  }
+
+  private func reloadDevice() async {
+    songs = await device.list().map(\.song)
+    // the song that was open last time comes back to the dock, not playing
+    if player.song == nil, let last = PlayerModel.lastSongId, let song = songs.first(where: { $0.id == last }) { player.open(song) }
+  }
+
+  /// Imports stems as one song of this device: a folder (its subfolders are groups) or audio files.
+  func importSong(_ urls: [URL], title: String) async {
+    problem = nil
+    let scoped = urls.map { ($0, $0.startAccessingSecurityScopedResource()) }
+    defer { for (url, ok) in scoped where ok { url.stopAccessingSecurityScopedResource() } }
+    do {
+      let isFolder = urls.count == 1 && (try? urls[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+      _ = isFolder ? try await device.importFolder(urls[0], title: title) : try await device.importFiles(urls, title: title)
+      await reloadDevice()
+    } catch {
+      problem = error.localizedDescription
+    }
+  }
+
+  func removeDeviceSong(_ song: Song) async {
+    if player.song?.id == song.id { player.dismiss() }
+    await device.remove(song.id)
+    await reloadDevice()
   }
 
   /// Where an answer about the active church is saved (a church switch never shows another church's copy).
@@ -63,7 +111,7 @@ final class AppModel {
 
   /// The app came back to the screen: check what changed (the song list, the next service).
   func refresh() async {
-    guard phase == .ready, !loadingSongs, Date().timeIntervalSince(lastLoad) > 30 else { return }
+    guard phase == .ready, !onDevice, !loadingSongs, Date().timeIntervalSince(lastLoad) > 30 else { return }
     await loadSongs()
   }
 
@@ -86,7 +134,7 @@ final class AppModel {
     do {
       guard let found = try await api.account() else {
         await forgetSaved()
-        phase = .signedOut
+        await showSignedOut()
         return
       }
       account = found
@@ -101,7 +149,7 @@ final class AppModel {
       }
     } catch APIError.signedOut {
       await forgetSaved()
-      phase = .signedOut
+      await showSignedOut()
     } catch {
       if error.isOffline, phase == .ready {
         // the saved list, the open song back in the dock
@@ -110,8 +158,15 @@ final class AppModel {
       }
       // offline at launch with a stored session: show the library, which says what is wrong
       problem = error.message
-      phase = api.hasSession ? .ready : .signedOut
+      if api.hasSession { phase = .ready } else { await showSignedOut() }
     }
+  }
+
+  /// Nobody is signed in: the device's songs.
+  private func showSignedOut() async {
+    onDevice = false
+    phase = .signedOut
+    await reloadDevice()
   }
 
   func requestCode(email: String) async -> Bool {
@@ -129,6 +184,10 @@ final class AppModel {
     problem = nil
     do {
       try await api.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), code: code)
+      // a device song stays open only on the device's list
+      if player.song?.isOnDevice == true { player.close() }
+      onDevice = false
+      showingSignIn = false
       await start()
     } catch {
       problem = error.message
@@ -140,7 +199,7 @@ final class AppModel {
     await player.forgetEverything()
     await api.signOut()
     await forgetSaved()
-    phase = .signedOut
+    await showSignedOut()
   }
 
   /// Nothing of the church stays on the device.
@@ -164,6 +223,7 @@ final class AppModel {
       // songs belong to a church: the open one closes
       player.close()
       showingPlayer = false
+      onDevice = false
       account = try await api.account()
       if let account { await saved.save(account, for: "account") }
       songs = await savedValue([Song].self, "songs") ?? []
@@ -171,13 +231,17 @@ final class AppModel {
       phase = .ready
       await loadSongs()
     } catch APIError.signedOut {
-      phase = .signedOut
+      await showSignedOut()
     } catch {
       problem = error.message
     }
   }
 
   func loadSongs() async {
+    if showingDevice {
+      await reloadDevice()
+      return
+    }
     loadingSongs = true
     lastLoad = Date()
     defer { loadingSongs = false }
