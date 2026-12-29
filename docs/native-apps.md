@@ -157,10 +157,13 @@ a song lives and what the song has, not the app's mode.
   and beats. The screens unlock by what is there: beats give the click and bars, an analysis gives the analysis sheet
   with line and word highlights, cues give section follow; a song with only a chart and stems still plays, with Scroll or
   Pages to move through the chart by hand.
-- **Libraries** (the church switcher lists them):
-  - **On this device**: no account needed. The app opens on it when nobody is signed in.
+- **Libraries** (the church switcher lists them; one is open at a time, they are never mixed into one list):
+  - **On this device**: no account needed, outside every church. The app opens on it when nobody is signed in.
   - **My Songs**: a personal account, which is a church with one member on the server (see `docs/plan.md`).
   - **A church** the person belongs to, as today.
+
+  Songs belong to their library: a device song is not moved into a church, and joining or leaving a church moves no
+  songs (whether a device song can be copied into My Songs is open).
 - **Order of work**: the device library and import first, then personal accounts, then splitting.
 
 ### On this device (no account)
@@ -197,7 +200,8 @@ Most people only want a chart with lyrics and chords; the click and bars are ext
 A stem-splitting service splits a recording into stems for a price per minute, and its key must stay on a server, so
 splitting runs through our server with credits (see `docs/plan.md`). The result is an ordinary song in My Songs or a
 church: stems and a manifest, no analysis (the service gives stems only), so beats and the chart come from the person
-as for imported songs.
+as for imported songs. Its stems are M4A (AAC), never converted: the players stream M4A as well as MP3, and there are no
+drum parts.
 
 ## Platform look
 
