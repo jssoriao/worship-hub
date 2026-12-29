@@ -7,7 +7,7 @@ package dev.jssoriao.worshiphub.audio
  * before the wanted sample and drops the samples ahead of it. The same reading as the web's `decoders.ts` (Mp3Indexer).
  *
  * A song's sample 0 is the first real sample: decoder sample [delay] (the encoder's delay from the LAME tag plus the
- * standard decoder delay). `padding` samples at the end are the encoder's.
+ * decoder's own delay, which depends on the decoder: see [of]). `padding` samples at the end are the encoder's.
  */
 class Mp3Index(
     /** byte offset of each audio frame, plus where the last one ends */
@@ -81,7 +81,11 @@ class Mp3Index(
         }
 
         /** The index of a whole MP3 file, or null when it is not an MP3 that can be sliced (then the system decoder seeks). */
-        fun of(b: ByteArray): Mp3Index? {
+        /**
+         * `decoderDelay`: samples the decoder itself adds in front ([DECODER_DELAY] for a standard decoder; 0 for one that
+         * already leaves it out, as Android's does).
+         */
+        fun of(b: ByteArray, decoderDelay: Int = DECODER_DELAY): Mp3Index? {
             var p = 0
             if (b.size >= 10 && b[0] == 'I'.code.toByte() && b[1] == 'D'.code.toByte() && b[2] == '3'.code.toByte()) {
                 val size = ((u(b, 6) and 0x7f) shl 21) or ((u(b, 7) and 0x7f) shl 14) or ((u(b, 8) and 0x7f) shl 7) or (u(b, 9) and 0x7f)
@@ -127,7 +131,7 @@ class Mp3Index(
             val f = first ?: return null
             if (n < 2) return null
             val offsets = starts.copyOf(n + 1).also { it[n] = end }
-            return Mp3Index(offsets, f.sampleRate, f.spf, if (f.mono) 1 else 2, delay + DECODER_DELAY, padding)
+            return Mp3Index(offsets, f.sampleRate, f.spf, if (f.mono) 1 else 2, delay + decoderDelay, padding)
         }
     }
 }

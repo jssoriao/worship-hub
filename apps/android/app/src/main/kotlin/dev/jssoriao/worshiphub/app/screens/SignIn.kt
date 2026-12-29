@@ -18,10 +18,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -52,9 +54,12 @@ import kotlinx.coroutines.launch
 
 private const val CODE_LENGTH = 6
 
-/** Email, then the 6-digit code it receives, in the middle of the screen. Invite only: there is no sign-up. */
+/**
+ * Email, then the 6-digit code it receives, in the middle of the screen. Invite only: there is no sign-up. Opened over
+ * this device's songs; `cancel` goes back to them.
+ */
 @Composable
-fun SignInScreen(model: AppModel) {
+fun SignInScreen(model: AppModel, cancel: () -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var codeSent by rememberSaveable { mutableStateOf(false) }
@@ -85,7 +90,9 @@ fun SignInScreen(model: AppModel) {
         }
     }
 
+    androidx.activity.compose.BackHandler { cancel() }
     Surface(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
         // the middle of the screen, and above the keyboard when it shows (scrolls when it does not fit)
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             val height = maxHeight
@@ -144,6 +151,10 @@ fun SignInScreen(model: AppModel) {
                 model.problem?.let { Problem(it) }
             }
             }
+        }
+        IconButton(onClick = cancel, modifier = Modifier.safeDrawingPadding().padding(4.dp)) {
+            Icon(Icons.Outlined.Close, contentDescription = "Cancel")
+        }
         }
     }
 }

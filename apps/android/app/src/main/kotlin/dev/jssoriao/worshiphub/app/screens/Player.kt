@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
+import dev.jssoriao.worshiphub.kit.isOnDevice
 import dev.jssoriao.worshiphub.app.PlayerModel
 import dev.jssoriao.worshiphub.audio.KeyTempo
 import dev.jssoriao.worshiphub.audio.MixState
@@ -137,10 +138,12 @@ fun PlayerSheet(model: AppModel, showChart: () -> Unit) {
                             more = false
                             player.resetMix()
                         })
-                        DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
-                            more = false
-                            scope.launch { note = model.refreshSong(song) }
-                        })
+                        if (!song.isOnDevice) {
+                            DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
+                                more = false
+                                scope.launch { note = model.refreshSong(song) }
+                            })
+                        }
                         DropdownMenuItem(
                             text = { Text("Close the Song", color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Outlined.Close, null, tint = MaterialTheme.colorScheme.error) },

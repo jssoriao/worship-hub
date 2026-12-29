@@ -7,6 +7,9 @@ import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.PlayerModel
 import dev.jssoriao.worshiphub.kit.ApiError
 import dev.jssoriao.worshiphub.kit.Song
+import dev.jssoriao.worshiphub.kit.isOnDevice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.jssoriao.worshiphub.kit.shownMessage
 import dev.jssoriao.worshiphub.music.Analysis
 import dev.jssoriao.worshiphub.music.Chart
@@ -141,6 +144,13 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
     /** The saved copies at once, then the server's answers (nothing new: 304, nothing downloaded). */
     suspend fun load() {
         problem = null
+        if (song.isOnDevice) {
+            // only on this device: its chart (if it has one) is here, nothing to ask a server
+            chart = withContext(Dispatchers.IO) { model.device.chart(song.id) }?.let { parseChart(it.encodeToByteArray()) }
+            analysis = null
+            loading = false
+            return
+        }
         val saved = model.saved
         saved.file(song.id, "analysis.json")?.let { analysis = Analysis.parse(it.decodeToString()) }
         saved.file(song.id, "chart.pro")?.let { chart = parseChart(it) }

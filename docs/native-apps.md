@@ -169,7 +169,8 @@ a song lives and what the song has, not the app's mode.
 ### On this device (no account)
 
 - **Import** multitrack stems the person already has: a folder or a zip, or files picked from Files (iOS) / the system
-  file picker (Android), or shared to the app. WAV, MP3 and M4A first; other formats later. One song per import; the
+  file picker (Android), or shared to the app. WAV, MP3, M4A/AAC and FLAC on both; AIFF and CAF on iOS only (Android
+  has no decoder for them). A folder's subfolders are groups, as in a published song. One song per import; the
   stems take their names from the files and are put in band order. Copied into the app's own storage (iOS Application
   Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 1 GB) never removes
   them; Storage shows them apart and removes one only when asked.

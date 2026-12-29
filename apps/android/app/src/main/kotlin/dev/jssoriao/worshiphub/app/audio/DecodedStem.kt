@@ -27,7 +27,9 @@ import kotlin.math.roundToLong
  * the samples ahead of it are dropped. Other formats (WAV and the like) use the system's reader, which seeks them exactly.
  */
 class DecodedStem(file: File) : StemSource {
-    private val index: Mp3Index? = runCatching { Mp3Index.of(file.readBytes()) }.getOrNull()
+    // Android's MP3 decoder leaves out the standard decoder delay itself (a click track lands on the same sample as
+    // ffmpeg's decode only without it): only the encoder's delay is dropped here
+    private val index: Mp3Index? = runCatching { Mp3Index.of(file.readBytes(), decoderDelay = 0) }.getOrNull()
     private val mapped: MappedByteBuffer? = index?.let { RandomAccessFile(file, "r").use { f -> f.channel.map(FileChannel.MapMode.READ_ONLY, 0, f.length()) } }
     private val extractor: MediaExtractor? = if (index == null) MediaExtractor().apply { setDataSource(file.path) } else null
     private val codec: MediaCodec
@@ -35,6 +37,7 @@ class DecodedStem(file: File) : StemSource {
     private var channels: Int
     private var floatOutput = false
     override val frames: Long
+
 
     /** the next MP3 frame to feed the decoder */
     private var nextIn = 0
@@ -66,6 +69,11 @@ class DecodedStem(file: File) : StemSource {
             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             frames = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) * sampleRate / 1_000_000 else 0
+            // An AAC encoder's priming: the extractor's times already leave it out (they follow the file's edit list), and
+            // the decoder would trim it again, once at the start and again after every seek, so reading from the start and
+            // seeking would not agree. Told there is none, it trims nothing and the blocks' times place every sample.
+            if (format.containsKey(MediaFormat.KEY_ENCODER_DELAY)) format.setInteger(MediaFormat.KEY_ENCODER_DELAY, 0)
+            if (format.containsKey(MediaFormat.KEY_ENCODER_PADDING)) format.setInteger(MediaFormat.KEY_ENCODER_PADDING, 0)
         }
         codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         codec.configure(format, null, null, 0)
@@ -86,7 +94,9 @@ class DecodedStem(file: File) : StemSource {
             // a few frames ahead of the wanted one rebuild the decoder's state (bit reservoir, overlap); they are dropped
             nextIn = max(0, ix.frameOf(target) - WARM_UP)
         } else {
-            extractor!!.seekTo(target * 1_000_000 / sampleRate, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            // from a little before (an AAC block needs the one before it, its overlap); those samples are dropped
+            val from = max(0, target - PRE_ROLL)
+            extractor!!.seekTo(from * 1_000_000 / sampleRate, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         }
     }
 
@@ -212,11 +222,23 @@ class DecodedStem(file: File) : StemSource {
         private const val TAG = "DecodedStem"
         private const val WARM_UP = 4
 
+        /** samples decoded ahead of a seek in other formats (two AAC blocks) */
+        private const val PRE_ROLL = 2048L
+
         /**
          * Testing (debug builds): decodes `file` straight from the start to `at` seconds, then seeks a second decoder
          * there, and gives the largest difference between the two over a second (0, or nearly, means seeking is exact) and
          * the loudest sample there (so a silent passage does not pass for a match).
          */
+        /** the frame of the loudest sample after the last [seekError], read straight and seeked (testing click tracks) */
+        var lastLoudest: Pair<Int, Int> = 0 to 0
+
+        private fun loudestFrame(x: FloatArray): Int {
+            var best = 0
+            for (k in x.indices) if (abs(x[k]) > abs(x[best])) best = k
+            return best / 2
+        }
+
         fun seekError(file: File, at: Double): Pair<Float, Float> {
             val straight = DecodedStem(file)
             val seeked = DecodedStem(file)
@@ -238,6 +260,7 @@ class DecodedStem(file: File) : StemSource {
                     worst = max(worst, abs(a[k] - b[k]))
                     peak = max(peak, abs(a[k]))
                 }
+                lastLoudest = loudestFrame(a) to loudestFrame(b)
                 return worst to peak
             } finally {
                 straight.close()

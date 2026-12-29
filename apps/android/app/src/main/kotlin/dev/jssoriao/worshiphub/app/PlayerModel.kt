@@ -25,6 +25,8 @@ import dev.jssoriao.worshiphub.audio.Mix
 import dev.jssoriao.worshiphub.audio.MixState
 import dev.jssoriao.worshiphub.audio.StemLayout
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.DeviceLibrary
+import dev.jssoriao.worshiphub.kit.isOnDevice
 import dev.jssoriao.worshiphub.kit.SavedStore
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.SongAudio
@@ -54,6 +56,8 @@ class PlayerModel(
     private val api: WorshipHub,
     private val saved: SavedStore,
     val files: StemFiles,
+    /** songs on this device only (no account): their stems are files here */
+    private val device: DeviceLibrary,
     val prefs: SongPrefs,
     val offline: OfflinePrefs,
     private val connection: Connection,
@@ -224,19 +228,31 @@ class PlayerModel(
 
     private suspend fun load(song: Song) {
         try {
-            val audio = pickAudio(manifest(song.id), song.id)
+            val onDevice = song.isOnDevice
+            val audio = if (onDevice) {
+                withContext(Dispatchers.IO) { device.audio(song.id) } ?: throw ApiError.Refused("This song is no longer on this device.")
+            } else {
+                pickAudio(manifest(song.id), song.id)
+            }
             val first = firstStems(audio)
-            if (!mayDownload(song.id) && !files.has(first, audio)) {
+            if (!onDevice && !mayDownload(song.id) && !files.has(first, audio)) {
                 phase = Phase.AskingMobileData(audio.bytes)
                 return
             }
-            files.touch(song.id)
+            if (!onDevice) files.touch(song.id)
             this.audio = audio
             stems = audio.stems
             layout = audio.stems.map { StemLayout(it.group, it.mix) }
             val lazy = Mix.lazyFlags(layout)
-            val urls = MutableList<File?>(audio.stems.size) { i -> if (lazy[i]) files.saved(audio.stems[i], audio) else null }
-            val needed = audio.stems.indices.filter { !lazy[it] }
+            // a device song's stems are all here already: nothing downloads
+            val urls = MutableList<File?>(audio.stems.size) { i ->
+                when {
+                    onDevice -> device.fileOf(song.id, audio.stems[i])
+                    lazy[i] -> files.saved(audio.stems[i], audio)
+                    else -> null
+                }
+            }
+            val needed = if (onDevice) emptyList() else audio.stems.indices.filter { !lazy[it] }
             var done = 0
             phase = Phase.Loading(0, needed.size)
             // three at a time: enough to fill the connection, few enough for the first ones to finish soon
@@ -275,7 +291,7 @@ class PlayerModel(
                     for (f in stemFiles) {
                         val at = 61.3
                         val (diff, peak) = DecodedStem.seekError(f, at)
-                        Log.d("player", "seek check ${f.name.substringAfter('-')} at $at s: largest difference $diff, loudest ${"%.3f".format(peak)}")
+                        Log.d("player", "seek check ${f.name.substringAfter('-')} at $at s: largest difference $diff, loudest ${"%.3f".format(peak)} at frame ${DecodedStem.lastLoudest}")
                     }
                 }
             }
@@ -360,7 +376,7 @@ class PlayerModel(
         if (!requestFocus()) return
         connectSession()
         engine.play()
-        song?.let { files.touch(it.id) }
+        song?.takeUnless { it.isOnDevice }?.let { files.touch(it.id) }
         sync()
         note("play")
         startTicking()

@@ -29,6 +29,7 @@ fun Empty(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     retry: (() -> Unit)? = null,
+    retryLabel: String = "Try Again",
 ) {
     Column(
         modifier.fillMaxSize().padding(32.dp),
@@ -38,7 +39,7 @@ fun Empty(
         icon?.let { Icon(it, contentDescription = null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
-        retry?.let { OutlinedButton(onClick = it) { Text("Try Again") } }
+        retry?.let { OutlinedButton(onClick = it) { Text(retryLabel) } }
     }
 }
 

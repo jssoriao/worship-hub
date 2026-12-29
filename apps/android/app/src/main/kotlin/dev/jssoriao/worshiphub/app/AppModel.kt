@@ -7,6 +7,10 @@ import androidx.compose.runtime.setValue
 import dev.jssoriao.worshiphub.kit.Account
 import dev.jssoriao.worshiphub.kit.ApiError
 import dev.jssoriao.worshiphub.kit.Church
+import dev.jssoriao.worshiphub.kit.DeviceLibrary
+import dev.jssoriao.worshiphub.kit.isOnDevice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.jssoriao.worshiphub.kit.ServiceSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -58,9 +62,27 @@ class AppModel(val api: WorshipHub, context: Context) {
     /** the API's small answers and song files, kept for showing at once and offline */
     val saved = SavedStore(File(context.filesDir, "saved"))
 
+    /** songs on this device only: no account, outside every church */
+    val device = DeviceLibrary(File(context.filesDir, "device"))
+
+    /** a signed-in person chose this device's songs instead of a church */
+    var onDevice by mutableStateOf(false)
+        private set
+
+    /** the sign-in screen, over the device's songs */
+    var showingSignIn by mutableStateOf(false)
+
+    /** stems are being copied in */
+    var importing by mutableStateOf(false)
+        private set
+
+    /** The device's songs are on screen: nobody is signed in, or the person chose them. */
+    val showingDevice: Boolean get() = phase == Phase.SignedOut || onDevice
+    val isSignedIn: Boolean get() = account != null
+
     /** the open song, docked on every screen */
     val player = PlayerModel(
-        context, api, saved, StemFiles(api, File(context.cacheDir, "stems")), SongPrefs(context), OfflinePrefs(context), Connection(context),
+        context, api, saved, StemFiles(api, File(context.cacheDir, "stems")), device, SongPrefs(context), OfflinePrefs(context), Connection(context),
     )
 
     private var lastLoad = 0L
@@ -83,6 +105,63 @@ class AppModel(val api: WorshipHub, context: Context) {
     suspend fun <T> fresh(serializer: KSerializer<T>, name: String, fetch: suspend () -> T): T =
         fetch().also { saved.save(serializer, savedKey(name), it) }
 
+    // This device's songs
+
+    /** Shows the device's songs (and closes a church's open song). */
+    suspend fun openDevice() {
+        if (player.song?.isOnDevice == false) {
+            player.close()
+            showingPlayer = false
+        }
+        if (isSignedIn) onDevice = true
+        reloadDevice()
+    }
+
+    private suspend fun reloadDevice() {
+        songs = withContext(Dispatchers.IO) { device.list().map { it.song } }
+        reopenSongs()
+    }
+
+    /** Imports stems as one song of this device (a folder's audio, its subfolders groups; or picked files). */
+    suspend fun importSong(found: List<DeviceLibrary.Found>, title: String) {
+        problem = null
+        importing = true
+        try {
+            withContext(Dispatchers.IO) { device.import(found, title) }
+            reloadDevice()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            problem = e.shownMessage
+        } finally {
+            importing = false
+        }
+    }
+
+    suspend fun removeDeviceSong(song: Song) {
+        if (player.song?.id == song.id) player.dismiss()
+        withContext(Dispatchers.IO) { device.remove(song.id) }
+        reloadDevice()
+    }
+
+    /** Nobody is signed in: the device's songs. */
+    private suspend fun showSignedOut() {
+        onDevice = false
+        phase = Phase.SignedOut
+        reloadDevice()
+    }
+
+    /** A debug launch's song, else the one open last time, back in the dock (not playing). */
+    private fun reopenSongs() {
+        DebugLaunch.practice?.let { id ->
+            DebugLaunch.practice = null
+            songs.firstOrNull { it.id == id || (id == "first" && it.hasStems) }?.let {
+                player.open(it)
+                showingPlayer = DebugLaunch.sheet
+            }
+        }
+        if (player.song == null) player.lastSongId?.let { last -> songs.firstOrNull { it.id == last && it.hasStems }?.let { player.open(it) } }
+    }
+
     // Start and sign-in
 
     suspend fun start() {
@@ -101,7 +180,7 @@ class AppModel(val api: WorshipHub, context: Context) {
             val found = api.account()
             if (found == null) {
                 forget()
-                phase = Phase.SignedOut
+                showSignedOut()
                 return
             }
             account = found
@@ -116,7 +195,7 @@ class AppModel(val api: WorshipHub, context: Context) {
             }
         } catch (_: ApiError.SignedOut) {
             forget()
-            phase = Phase.SignedOut
+            showSignedOut()
         } catch (e: Exception) {
             if (e is ApiError.Offline && phase == Phase.Ready) {
                 // no network: the saved list, and the open song back in the dock
@@ -124,14 +203,19 @@ class AppModel(val api: WorshipHub, context: Context) {
                 return
             }
             // offline at launch with nothing saved: the library says what is wrong
-            problem = e.shownMessage
-            phase = if (api.hasSession) Phase.Ready else Phase.SignedOut
+            if (api.hasSession) {
+                problem = e.shownMessage
+                phase = Phase.Ready
+            } else {
+                // nobody signed in: the device's songs need no network
+                showSignedOut()
+            }
         }
     }
 
     /** The app came back to the screen: check what changed (at most every 30 s). */
     suspend fun refresh() {
-        if (phase != Phase.Ready || loadingSongs || System.currentTimeMillis() - lastLoad < 30_000) return
+        if (phase != Phase.Ready || onDevice || loadingSongs || System.currentTimeMillis() - lastLoad < 30_000) return
         loadSongs()
     }
 
@@ -150,6 +234,10 @@ class AppModel(val api: WorshipHub, context: Context) {
         problem = null
         try {
             api.signIn(email.trim(), code)
+            // a device song stays open only on the device's list
+            if (player.song?.isOnDevice == true) player.close()
+            onDevice = false
+            showingSignIn = false
             start()
         } catch (e: Exception) {
             problem = e.shownMessage
@@ -160,7 +248,7 @@ class AppModel(val api: WorshipHub, context: Context) {
         showingPlayer = false
         api.signOut()
         forget()
-        phase = Phase.SignedOut
+        showSignedOut()
     }
 
     /** Nothing of the person stays on the device: saved answers, stems, per-song settings. */
@@ -183,6 +271,7 @@ class AppModel(val api: WorshipHub, context: Context) {
             // songs belong to a church: the open one closes
             player.close()
             showingPlayer = false
+            onDevice = false
             account = api.account()
             account?.let { saved.save(Account.serializer(), "account", it) }
             songs = savedValue(SONGS, "songs").orEmpty()
@@ -190,13 +279,17 @@ class AppModel(val api: WorshipHub, context: Context) {
             phase = Phase.Ready
             loadSongs()
         } catch (_: ApiError.SignedOut) {
-            phase = Phase.SignedOut
+            showSignedOut()
         } catch (e: Exception) {
             problem = e.shownMessage
         }
     }
 
     suspend fun loadSongs() {
+        if (showingDevice) {
+            reloadDevice()
+            return
+        }
         loadingSongs = true
         lastLoad = System.currentTimeMillis()
         if (songs.isEmpty()) songs = savedValue(SONGS, "songs").orEmpty()
@@ -215,15 +308,7 @@ class AppModel(val api: WorshipHub, context: Context) {
         } finally {
             loadingSongs = false
         }
-        DebugLaunch.practice?.let { id ->
-            DebugLaunch.practice = null
-            songs.firstOrNull { it.id == id || (id == "first" && it.hasStems) }?.let {
-                player.open(it)
-                showingPlayer = DebugLaunch.sheet
-            }
-        }
-        // the song that was open last time comes back to the dock, not playing
-        if (player.song == null) player.lastSongId?.let { last -> songs.firstOrNull { it.id == last && it.hasStems }?.let { player.open(it) } }
+        reopenSongs()
         loadNextService()
     }
 

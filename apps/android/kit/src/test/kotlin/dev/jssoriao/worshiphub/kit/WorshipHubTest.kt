@@ -45,6 +45,19 @@ class WorshipHubTest {
         "updatedAt":"2026-12-27T16:58:10.289Z"}}"""
 
     @Test
+    fun aRefusedSignInIsNotAWrongCode() = runTest {
+        server.enqueue(json("""{"error":"forbidden"}""", status = 403))
+        expect(ApiError.Unexpected(403)) { hub.signIn("ann@example.com", "123456") }
+    }
+
+    @Test
+    fun choosesAChurchByIdAlone() = runTest {
+        server.enqueue(json("""{"name":"A Church","slug":"a","logo":null,"createdAt":"2026-11-12T03:16:40.616Z","metadata":"{}","id":"org_1"}"""))
+        hub.setActiveChurch("org_1")
+        assertEquals("""{"organizationId":"org_1"}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
     fun asksForACodeWithoutACaptcha() = runTest {
         server.enqueue(json("""{"success":true}"""))
         hub.requestCode("ann@example.com")

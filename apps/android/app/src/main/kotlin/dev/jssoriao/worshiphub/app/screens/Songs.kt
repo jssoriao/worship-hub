@@ -55,14 +55,32 @@ import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.formatBpm
 import dev.jssoriao.worshiphub.kit.Song
+import dev.jssoriao.worshiphub.kit.isOnDevice
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import kotlinx.coroutines.launch
 
-/** The church's songs, with search and pull to refresh. A tap opens the song's page. */
+/**
+ * The songs of the library on screen: this device's (when nobody is signed in, or chosen) or the active church's, with
+ * search and pull to refresh. A tap opens the song's page. On the device, stems are imported here and swiped away.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var choosingChurch by rememberSaveable { mutableStateOf(false) }
+    val importer = remember { StemImport() }
+    var removing by remember { mutableStateOf<Song?>(null) }
+    val device = model.showingDevice
     val scope = rememberCoroutineScope()
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val words = search.trim()
@@ -81,8 +99,15 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(model.activeChurch?.name ?: "Songs", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                actions = { AccountMenu(model, switchChurch = { choosingChurch = true }, openStorage = openStorage) },
+                title = { Text(if (device) "On This Device" else model.activeChurch?.name ?: "Songs", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {
+                    if (device) {
+                        IconButton(onClick = { importer.choosing = true }, enabled = !model.importing) {
+                            Icon(Icons.Outlined.Add, contentDescription = "Import Stems")
+                        }
+                    }
+                    AccountMenu(model, switchChurch = { choosingChurch = true }, openStorage = openStorage)
+                },
                 scrollBehavior = scroll,
             )
         },
@@ -93,6 +118,9 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             LazyColumn(Modifier.fillMaxSize()) {
+                if (model.importing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                // a failed import, while there are songs (an empty list says it itself)
+                if (device && model.songs.isNotEmpty()) model.problem?.let { item { Note(it) { model.problem = null } } }
                 item {
                     OutlinedTextField(
                         value = search,
@@ -105,10 +133,20 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
                     )
                 }
                 items(shown, key = { it.id }) { song ->
-                    SongRow(song, playing = model.player.song?.id == song.id, onClick = { open(song) })
+                    if (song.isOnDevice) {
+                        RemovableRow(remove = { removing = song }) {
+                            SongRow(song, playing = model.player.song?.id == song.id, onClick = { open(song) })
+                        }
+                    } else {
+                        SongRow(song, playing = model.player.song?.id == song.id, onClick = { open(song) })
+                    }
                 }
             }
             when {
+                model.songs.isEmpty() && device -> Empty(
+                    "No Songs Yet", model.problem, icon = Icons.Outlined.MusicNote,
+                    retry = { importer.choosing = true }.takeUnless { model.importing }, retryLabel = "Import Stems",
+                )
                 model.songs.isEmpty() && model.loadingSongs -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 model.songs.isEmpty() && model.problem != null -> CantLoad("Songs", model.problem!!) { scope.launch { model.loadSongs() } }
                 model.songs.isEmpty() -> Empty("No Songs Yet", icon = Icons.Outlined.MusicNote)
@@ -116,9 +154,55 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
             }
         }
     }
+    StemImporter(model, importer)
+    removing?.let { song -> ConfirmRemove(model, song) { removing = null } }
 }
 
-/** The email, Switch Church (when there are several), Storage, Sign Out. */
+/** "Remove … and its stems from this device?" */
+@Composable
+fun ConfirmRemove(model: AppModel, song: Song, done: (removed: Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { done(false) },
+        text = { Text("Remove “${song.title}” and its stems from this device?") },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch { model.removeDeviceSong(song) }
+                done(true)
+            }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { done(false) }) { Text("Cancel") } },
+    )
+}
+
+/** A row swiped from the end shows Remove; letting go asks first (the row springs back). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemovableRow(remove: () -> Unit, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState()
+    val scope = rememberCoroutineScope()
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        onDismiss = {
+            remove()
+            scope.launch { state.reset() }
+        },
+        backgroundContent = {
+            // only while swiping (it would show at the row's edges otherwise)
+            if (state.dismissDirection == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) { Icon(Icons.Outlined.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onErrorContainer) }
+        },
+    ) { content() }
+}
+
+/**
+ * Signed in: the email, the libraries (this device, then the person's churches, one at a time, never mixed), Storage,
+ * Sign Out. Signed out: Sign In to a Church, Storage.
+ */
 @Composable
 private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: () -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -126,28 +210,51 @@ private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: 
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.AccountCircle, contentDescription = "Account") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            model.account?.let {
-                Text(it.email, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val account = model.account
+            if (account != null) {
+                Text(account.email, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider()
-            }
-            if (model.churches.size > 1) {
-                DropdownMenuItem(text = { Text("Switch Church") }, leadingIcon = { Icon(Icons.Outlined.Church, null) }, onClick = {
+                if (!model.onDevice) {
+                    DropdownMenuItem(text = { Text("On This Device") }, leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, null) }, onClick = {
+                        open = false
+                        scope.launch { model.openDevice() }
+                    })
+                }
+                val church = model.activeChurch
+                if (model.onDevice && church != null) {
+                    DropdownMenuItem(text = { Text(church.name) }, leadingIcon = { Icon(Icons.Outlined.Church, null) }, onClick = {
+                        open = false
+                        scope.launch { model.choose(church) }
+                    })
+                }
+                if (model.churches.size > 1 || (model.onDevice && church == null)) {
+                    DropdownMenuItem(text = { Text("Switch Church") }, leadingIcon = { Icon(Icons.Outlined.Church, null) }, onClick = {
+                        open = false
+                        switchChurch()
+                    })
+                }
+                HorizontalDivider()
+            } else {
+                DropdownMenuItem(text = { Text("Sign In to a Church") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Login, null) }, onClick = {
                     open = false
-                    switchChurch()
+                    model.problem = null
+                    model.showingSignIn = true
                 })
             }
             DropdownMenuItem(text = { Text("Storage") }, leadingIcon = { Icon(Icons.Outlined.SdStorage, null) }, onClick = {
                 open = false
                 openStorage()
             })
-            DropdownMenuItem(
-                text = { Text("Sign Out", color = MaterialTheme.colorScheme.error) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error) },
-                onClick = {
-                    open = false
-                    scope.launch { model.signOut() }
-                },
-            )
+            if (account != null) {
+                DropdownMenuItem(
+                    text = { Text("Sign Out", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        open = false
+                        scope.launch { model.signOut() }
+                    },
+                )
+            }
         }
     }
 }
@@ -172,6 +279,7 @@ fun SongRow(song: Song, playing: Boolean, onClick: () -> Unit) {
 @Composable
 fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) {
     var showingFacts by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     val chart = remember(song.id) { ChartState(model, song, serviceShift, tablet) }
@@ -209,8 +317,21 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
                 song.bpm?.let { Fact("Tempo", "${formatBpm(it)} bpm") }
                 song.meter?.let { Fact("Beats per Bar", "$it") }
                 Fact("Stems", if (song.hasStems) "Yes" else "None yet")
+                if (song.isOnDevice) {
+                    ListItem(
+                        onClick = {
+                            showingFacts = false
+                            removing = true
+                        },
+                        leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                    ) { Text("Remove from This Device", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
+    }
+    if (removing) ConfirmRemove(model, song) { removed ->
+        removing = false
+        if (removed) back()
     }
 }
 
