@@ -52,6 +52,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.jssoriao.worshiphub.BuildConfig
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.formatBpm
 import dev.jssoriao.worshiphub.kit.Song
@@ -255,6 +256,14 @@ private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: 
                     },
                 )
             }
+            // what someone has installed, when they ask whether they have the latest
+            HorizontalDivider()
+            Text(
+                "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

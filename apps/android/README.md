@@ -57,10 +57,14 @@ Otherwise the check is skipped (see `docs/native-apps.md`, "This Mac as the CI r
 
 An APK the team installs directly, for now (shared by a link; Google Play later).
 
-    apps/android/scripts/release
+    apps/android/scripts/release 0.2.0
 
-builds the signed, shrunk release APK into `~/Downloads/worship-hub-<version>.apk`. The version is `0.1.<build>`, the build
-the number of commits on HEAD, so build from an up-to-date `main`. The signing key is `~/.android-keys/worship-hub-release.jks`
+builds the signed, shrunk release APK from `main` as it is on GitHub (HEAD must be `origin/main`, nothing changed) into
+`~/Downloads/worship-hub/apks/worship-hub-<version>.apk`, writes a "What's new" draft next to it
+(`worship-hub-<version>.txt`, the app's commits since the last release) and tags HEAD `android-v<version>` (pushed by hand:
+`git push origin android-v<version>`). The version is chosen by hand (see `docs/native-apps.md`, "Versions") and must be
+higher than the last tag's; the build number is the number of commits on HEAD, which only goes up along `main`. The account
+menu shows both, "Version 0.2.0 (157)". The signing key is `~/.android-keys/worship-hub-release.jks`
 (outside the repo), its password the Keychain item `worship-hub-android-signing`; the first run creates the key. Keep a backup
 of both together: phones only install an update signed with the same key, so a lost key means everyone reinstalls.
 

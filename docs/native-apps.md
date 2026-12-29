@@ -254,3 +254,13 @@ scripts/runner setup                                                       # dow
 - iOS: a free Apple ID, installed from the Mac (an install lasts 7 days).
 - Android: an APK the team installs directly; Google Play later (the account is registered, not as a trader, and Play
   needs testing on real phones first).
+
+## Versions
+
+- One version for both apps, `major.minor.patch`, chosen by hand: the minor for new features, the patch for fixes, below
+  1.0 while the apps are in testing. Both apps carry the same number while they match in features. The first: `0.2.0`
+  (songs on this device).
+- Built only from `main` as it is on GitHub. The build number is the number of commits on `main`, so it only goes up.
+- Each release is a git tag, `android-v<version>` (and `ios-v<version>`), so any build traces back to its commit. The app
+  files and their "What's new" are shared privately (a link in the team chat), never as a GitHub release.
+- The app shows "Version <version> (<build>)" at the bottom of the account menu.
