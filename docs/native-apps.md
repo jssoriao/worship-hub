@@ -171,8 +171,27 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - CI: each app's workflow runs only when that app or what it builds on changed: its own folder, `contracts/`, and the
   web API (`apps/web/src/api`, `src/shared`, `src/db`), never for docs alone (`.github/workflows/ios.yml`; Android's
   `android.yml` does the same with `apps/android/**`, and runs only on the maintainer's Mac while `ANDROID_CI` is on,
-  else it is skipped). The web checks ("Lint, build and test", required to merge) always
+  else it is skipped; see "This Mac as the CI runner"). The web checks ("Lint, build and test", required to merge) always
   report, but only build and test when `apps/web/`, `contracts/` or `ci.yml` changed.
+
+## This Mac as the CI runner
+
+The iOS and Android checks can run on the maintainer's Mac, as a separate `ghrunner` macOS user (it uses the installed Xcode,
+JDK 21 and Android SDK, and keeps its own Gradle caches, so a check takes seconds, not minutes). Pull requests from forks
+never run there, and the repo asks for approval before any outside contributor's workflow runs. `scripts/runner`:
+
+- `setup`: once, after creating the user (below): downloads, checks and registers the runner.
+- `on`: starts it, and both checks run there. `off`: stops it; iOS goes back to GitHub's Mac runners, Android is skipped.
+- `ios on|off`, `android on|off`: one check at a time (repo variables `IOS_RUNNER`, `ANDROID_CI`). `status` says which.
+
+While it is on, the checks wait for this Mac: turn it off before you close the lid for long. Creating the user, once:
+
+```sh
+sudo sysadminctl -addUser ghrunner -fullName "GitHub runner"
+sudo dscl . -passwd /Users/ghrunner "$(openssl rand -base64 24)"         # a password nobody knows: nobody logs in as it
+sudo dscl . create /Users/ghrunner IsHidden 1                              # not on the login screen
+scripts/runner setup                                                       # downloads (87 MB), checks and registers it
+```
 
 ## Distribution (for now)
 

@@ -2,9 +2,8 @@ name: Android
 # The Android app (apps/android): its API client is generated from contracts/openapi.json and its chord, chart and sheet rules
 # are checked against contracts/golden/chords.json, so an API or rule change the Kotlin side cannot follow fails here.
 #
-# Runs only on the maintainer's Mac (the self-hosted runner the iOS check uses), and only while it is switched on: repo
-# variable ANDROID_CI = on (apps/android/scripts/ci on|off) and the runner running (IOS_RUNNER = on, set by
-# apps/ios/scripts/runner). Otherwise the check is skipped. The Mac keeps the JDK, the Android SDK and Gradle's caches between
+# Runs only on the maintainer's Mac (the self-hosted runner the iOS check uses), and only while repo variable
+# ANDROID_CI = on (scripts/runner on|off, or scripts/runner android on|off). Otherwise the check is skipped. The Mac keeps the JDK, the Android SDK and Gradle's caches between
 # runs, so nothing is downloaded each time. Pull requests from forks never run here.
 on:
   pull_request:
@@ -26,7 +25,7 @@ permissions:
 jobs:
   app:
     name: Build and unit tests
-    if: vars.ANDROID_CI == 'on' && vars.IOS_RUNNER == 'on' && github.event.pull_request.head.repo.full_name == github.repository
+    if: vars.ANDROID_CI == 'on' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, worship-hub-mac]
     timeout-minutes: 20
     env:

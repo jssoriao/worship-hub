@@ -1,0 +1,98 @@
+#!/bin/bash
+# This Mac as the runner of the iOS and Android checks (.github/workflows/ios.yml, android.yml) while you work. It runs as
+# the separate `ghrunner` macOS user. See docs/native-apps.md, "This Mac as the CI runner".
+#
+#   scripts/runner setup          once, after creating the ghrunner user: download, check and register the runner
+#   scripts/runner on             start it; the iOS and Android checks of this repo's pull requests run here
+#   scripts/runner off            stop it: iOS goes back to GitHub's Mac runners, Android is skipped
+#   scripts/runner status
+#   scripts/runner ios on|off     only the iOS check: here, or on GitHub's Mac runners
+#   scripts/runner android on|off only the Android check: here, or skipped
+#
+# The repo variables IOS_RUNNER and ANDROID_CI say where each check runs. `on` and `off` ask for your password (sudo) to act
+# as ghrunner. Pull requests from forks never run here.
+set -euo pipefail
+REPO=jssoriao/worship-hub
+RUNNER_USER=ghrunner
+DIR=/Users/$RUNNER_USER/actions-runner
+VERSION=2.339.1
+ARCHIVE=actions-runner-osx-arm64-$VERSION.tar.gz
+LABEL=worship-hub-mac
+LOG=/tmp/worship-hub-runner.log
+github() { GH_TOKEN=$(gh auth token --user jssoriao) gh "$@"; }
+as_runner() { sudo -u "$RUNNER_USER" -H "$@"; }
+running() { pgrep -u "$RUNNER_USER" -f Runner.Listener >/dev/null; }
+variable() { github variable get "$1" --repo "$REPO" 2>/dev/null || echo off; }
+switch() {
+  # switch <app> <variable> on|off
+  case "${3:-}" in
+    on)
+      running || echo "The runner is not running here: start it with '$0 on'." >&2
+      github variable set "$2" --repo "$REPO" --body on
+      echo "$1: on (runs on this Mac)."
+      ;;
+    off)
+      github variable delete "$2" --repo "$REPO" 2>/dev/null || true
+      if [ "$1" = ios ]; then echo "ios: off (GitHub's Mac runners)."; else echo "android: off (skipped)."; fi
+      ;;
+    *)
+      echo "usage: $0 $1 on|off" >&2
+      exit 2
+      ;;
+  esac
+}
+case "${1:-status}" in
+  setup)
+    id "$RUNNER_USER" >/dev/null 2>&1 || { echo "No $RUNNER_USER user yet: create it first (docs/native-apps.md)." >&2; exit 1; }
+    sudo -v
+    if [ ! -x "$DIR/run.sh" ]; then
+      tmp=$(mktemp -d)
+      curl -fsSL -o "$tmp/$ARCHIVE" "https://github.com/actions/runner/releases/download/v$VERSION/$ARCHIVE"
+      # the release notes list each archive's SHA-256: refuse anything else
+      want=$(github api "repos/actions/runner/releases/tags/v$VERSION" --jq .body | sed -n 's/.*<!-- BEGIN SHA osx-arm64 -->\([0-9a-f]*\)<!-- END SHA osx-arm64 -->.*/\1/p')
+      have=$(shasum -a 256 "$tmp/$ARCHIVE" | cut -d' ' -f1)
+      [ -n "$want" ] && [ "$want" = "$have" ] || { echo "Checksum does not match ($have, expected $want)." >&2; exit 1; }
+      as_runner mkdir -p "$DIR"
+      # through a pipe: ghrunner cannot read your temp folder
+      as_runner tar xzf - -C "$DIR" <"$tmp/$ARCHIVE"
+      rm -rf "$tmp"
+    fi
+    token=$(github api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token)
+    as_runner bash -c "cd '$DIR' && ./config.sh --unattended --replace --url 'https://github.com/$REPO' --token '$token' --name '$(scutil --get LocalHostName)' --labels '$LABEL' --work _work"
+    # the Android check reads the JDK and the SDK installed for you
+    for p in /opt/homebrew/opt/openjdk@21 /opt/homebrew/share/android-commandlinetools; do
+      as_runner test -r "$p" || echo "Note: $RUNNER_USER cannot read $p, so the Android check will fail." >&2
+    done
+    echo "Registered. Start it with: $0 on"
+    ;;
+  on)
+    [ -x "$DIR/run.sh" ] || { echo "Run '$0 setup' first." >&2; exit 1; }
+    sudo -v
+    if ! running; then
+      # nohup on your side: macOS will not let ghrunner detach from your session (sudo -v above keeps sudo from asking)
+      nohup sudo -u "$RUNNER_USER" -H "$DIR/run.sh" >"$LOG" 2>&1 &
+      sleep 5
+    fi
+    running || { echo "The runner did not start; see $LOG" >&2; exit 1; }
+    github variable set IOS_RUNNER --repo "$REPO" --body on
+    github variable set ANDROID_CI --repo "$REPO" --body on
+    echo "On: the iOS and Android checks of this repo's pull requests run on this Mac (log: $LOG). '$0 off' when you're done."
+    ;;
+  off)
+    github variable delete IOS_RUNNER --repo "$REPO" 2>/dev/null || true
+    github variable delete ANDROID_CI --repo "$REPO" 2>/dev/null || true
+    if running; then sudo pkill -u "$RUNNER_USER" -f 'Runner.Listener|run.sh' || true; fi
+    echo "Off: iOS checks run on GitHub's Mac runners again; Android checks are skipped."
+    ;;
+  status)
+    printf 'runner:  %s\n' "$(running && echo running || echo stopped)"
+    printf 'ios:     %s\n' "$(variable IOS_RUNNER)"
+    printf 'android: %s\n' "$(variable ANDROID_CI)"
+    ;;
+  ios) switch ios IOS_RUNNER "${2:-}" ;;
+  android) switch android ANDROID_CI "${2:-}" ;;
+  *)
+    echo "usage: $0 setup|on|off|status, or $0 ios|android on|off" >&2
+    exit 2
+    ;;
+esac
