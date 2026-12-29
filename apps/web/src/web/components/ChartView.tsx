@@ -36,7 +36,7 @@ export default function ChartView({ chart, active = -1, onJump, sectionRef, show
                     <button
                       type="button"
                       onClick={() => onJump(section.t!)}
-                      className="rounded-full border border-input px-2 py-0.5 font-mono normal-case tracking-normal text-slate-300 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                      className="rounded-full border border-input px-2 py-0.5 font-mono normal-case tracking-normal text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                       aria-label={`Play from ${section.label || 'here'} at ${formatTime(section.t)}`}
                     >
                       ▶ {formatTime(section.t)}

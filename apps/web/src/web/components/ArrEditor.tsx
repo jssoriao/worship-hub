@@ -109,7 +109,7 @@ export function ArrEditor({ arr, stems, music, current, readOnly, onChange, onPl
                       aria-pressed={on}
                       disabled={readOnly}
                       onClick={() => toggle(i, s.id)}
-                      className={`rounded-full px-2 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-slate-700 text-foreground' : 'bg-card text-muted-foreground line-through ring-1 ring-slate-800'}`}
+                      className={`rounded-full px-2 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-muted text-foreground' : 'bg-card text-muted-foreground line-through ring-1 ring-border'}`}
                     >
                       {s.name}
                     </button>

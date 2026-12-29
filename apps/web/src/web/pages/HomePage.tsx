@@ -23,7 +23,7 @@ const ABOUT: Record<string, string> = {
 function Shortcut({ to, title, icon: Icon, children }: { to: string; title: string; icon: LucideIcon; children: string }) {
   return (
     <Link to={to} className="group rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <Card className="h-full flex-row items-start gap-4 p-4 transition-colors group-hover:border-white/20">
+      <Card className="h-full flex-row items-start gap-4 p-4 transition-colors group-hover:border-ring/50">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</p>
           <p className="mt-1 text-sm text-secondary-foreground">{children}</p>

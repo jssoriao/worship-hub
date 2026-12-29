@@ -127,7 +127,7 @@ export function ChordFinder({ press, release, onShow }: { press: (pitch: number)
                 onDoubleClick={() => setEditing(chord.id)}
                 className={cn(
                   'flex h-10 min-w-12 items-start justify-center gap-0.5 rounded-md border-l-2 px-3 pt-1.5 text-lg font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                  !keys ? 'border-destructive bg-destructive/10 text-destructive line-through' : isShown ? 'border-highlight/70 bg-primary text-white' : 'border-slate-500 bg-accent',
+                  !keys ? 'border-destructive bg-destructive/10 text-destructive line-through' : isShown ? 'border-highlight/70 bg-primary text-primary-foreground' : 'border-input bg-accent',
                   chord.id === hearingId && 'ring-2 ring-highlight/60',
                 )}
               >

@@ -85,7 +85,7 @@ export function MobileTransport({ title, playing, buffering, position, duration,
       className={`bg-brand-gradient ${size} grid shrink-0 place-items-center rounded-full text-primary-foreground shadow-[0_6px_18px_-6px_var(--brand)] outline-none focus-visible:ring-2 focus-visible:ring-ring`}
     >
       {playing && buffering ? (
-        <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+        <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-foreground/30 border-t-foreground" />
       ) : playing ? (
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-6" fill="currentColor">
           <path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z" />
@@ -225,14 +225,14 @@ export function MobileTransport({ title, playing, buffering, position, duration,
       </MobileSheet>
       <MobileSheet open={sheet === 'settings'} onClose={close} title="Settings">
         <div className="space-y-5">
-          <label className="block text-slate-300">
+          <label className="block text-muted-foreground">
             <span className="flex justify-between text-xs text-muted-foreground">
               <span>Volume</span>
               <span>{Math.round(volume * 100)}%</span>
             </span>
             <Range max={1} step={0.01} value={volume} onChange={(e) => onVolume(Number(e.target.value))} className="mt-1 h-8 w-full" />
           </label>
-          <div className="flex items-center justify-between gap-3 text-slate-300">
+          <div className="flex items-center justify-between gap-3 text-muted-foreground">
             <span>Repeat the song</span>
             <Toggle on={loop} onChange={onLoop} label="Repeat the song" />
           </div>

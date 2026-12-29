@@ -97,7 +97,7 @@ export function JoinPage({ token }: { token: string }) {
           {busy ? 'Joining…' : `Join ${info.church}`}
         </Button>
         {error && (
-          <p role="alert" className="mt-3 text-sm text-red-300">
+          <p role="alert" className="mt-3 text-sm text-destructive">
             {error}
           </p>
         )}

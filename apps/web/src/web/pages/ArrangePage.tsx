@@ -352,7 +352,7 @@ export default function ArrangePage() {
               >
                 {playing ? '❚❚' : '▶'}
               </button>
-              <span className="font-mono text-sm tabular-nums text-slate-300">
+              <span className="font-mono text-sm tabular-nums text-muted-foreground">
                 {formatTime(pos)} / {formatTime(duration)}
               </span>
               <div role="group" aria-label="Click" className="ml-auto flex rounded-lg border border-input p-0.5 text-xs">
@@ -363,7 +363,7 @@ export default function ArrangePage() {
                     ['on', 'Click'],
                   ] as const
                 ).map(([m, text]) => (
-                  <button key={m} type="button" aria-pressed={clickMode === m} onClick={() => setClickMode(m)} className={`rounded-md px-2 py-1 ${clickMode === m ? 'bg-primary text-white' : 'text-slate-300'}`}>
+                  <button key={m} type="button" aria-pressed={clickMode === m} onClick={() => setClickMode(m)} className={`rounded-md px-2 py-1 ${clickMode === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>
                     {text}
                   </button>
                 ))}

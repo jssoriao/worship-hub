@@ -46,7 +46,7 @@ export function EditPopover({ title, initial, placeholder, suggestions = [], act
     return () => document.removeEventListener('pointerdown', onDown)
   }, [onCancel])
   return (
-    <div ref={box} role="dialog" aria-label={title} className="mt-1 rounded-xl border border-primary/40 bg-card p-2 shadow-xl shadow-black/50">
+    <div ref={box} role="dialog" aria-label={title} className="mt-1 rounded-xl border border-primary/40 bg-card p-2 shadow-xl shadow-scrim">
       <p className="mb-1 text-xs text-muted-foreground">{title}</p>
       {!hideField && (
       <form
@@ -77,7 +77,7 @@ export function EditPopover({ title, initial, placeholder, suggestions = [], act
       {!hideField && suggestions.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {suggestions.map((s) => (
-            <button key={s} type="button" onClick={() => onSave(s)} className="rounded-md bg-accent px-2 py-0.5 text-xs text-slate-200 outline-none hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-ring">
+            <button key={s} type="button" onClick={() => onSave(s)} className="rounded-md bg-accent px-2 py-0.5 text-xs text-muted-foreground outline-none hover:bg-foreground/25 focus-visible:ring-2 focus-visible:ring-ring">
               {s}
             </button>
           ))}

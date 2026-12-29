@@ -4,11 +4,14 @@
  * `organizations.metadata` (`{ "theme": { "brand": "#2563eb", "brand2": "#6366f1", "appName": "..." } }`,
  * set with `pnpm churches theme`), the logo in `organizations.logo`.
  *
- * The page is always dark, so the only checks needed are contrast ones: text on the brand colour is
- * white or near-black, whichever reads better, and brand-coloured text and focus rings on the dark
- * page are lightened when the brand colour is too dark to read there.
+ * The app has two themes, Dark and Light (a person's choice, see src/web/lib/theme-mode.ts). Without a church theme the CSS
+ * palette in src/web/index.css applies as it is. With one, the colour maths here keeps it readable on the page of the theme
+ * in use: text on the brand colour is light or near-black, whichever reads better, and brand-coloured text and focus rings
+ * are lightened on the dark page and darkened on the light one until they pass WCAG contrast.
  */
-
+export type ThemeName = 'light' | 'dark'
+/** The page colour of each theme (the default palette's `--background`), which brand-coloured text must read on. */
+export const PAGE: Record<ThemeName, string> = { dark: '#0a162c', light: '#fbf3e6' }
 export interface ChurchTheme {
   /** main colour: buttons, focus, the selected thing (#rrggbb) */
   brand?: string
@@ -18,7 +21,8 @@ export interface ChurchTheme {
   appName?: string
 }
 
-export const DEFAULT_THEME = { brand: '#2563eb', brand2: '#7c3aed', appName: 'Worship Hub' } as const
+/** The default palette (navy, amber gold, copper): the same values as the defaults in src/web/index.css. */
+export const DEFAULT_THEME = { brand: '#f1b070', brand2: '#b06e4f', appName: 'Worship Hub' } as const
 
 const HEX = /^#[0-9a-f]{6}$/i
 export const isHexColour = (value: unknown): value is string => typeof value === 'string' && HEX.test(value)
@@ -59,7 +63,7 @@ export function luminance(hex: string): number {
 }
 
 /** WCAG contrast ratio between two luminances. */
-const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+export const contrastOf = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 
 /** OKLCH lightness, chroma and hue of a colour. */
 export function oklchOf(hex: string): { l: number; c: number; h: number } {
@@ -74,27 +78,66 @@ export function oklchOf(hex: string): { l: number; c: number; h: number } {
   return { l: L, c: Math.hypot(A, B), h: h < 0 ? h + 360 : h }
 }
 
-const NEAR_BLACK = '#0b1020'
-
+/** sRGB hex of an OKLCH colour (chroma is reduced until it fits the screen's colours). */
+export function hexOfOklch(l: number, c: number, h: number): string {
+  const rad = (h * Math.PI) / 180
+  const encode = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
+  for (let chroma = c; ; chroma -= 0.005) {
+    const A = Math.max(chroma, 0) * Math.cos(rad)
+    const B = Math.max(chroma, 0) * Math.sin(rad)
+    const l_ = (l + 0.3963377774 * A + 0.2158037573 * B) ** 3
+    const m_ = (l - 0.1055613458 * A - 0.0638541728 * B) ** 3
+    const s_ = (l - 0.0894841775 * A - 1.291485548 * B) ** 3
+    const rgb = [
+      4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+      -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+      -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+    ]
+    if (chroma <= 0 || rgb.every((v) => v >= -0.0005 && v <= 1.0005)) {
+      const hex = rgb.map((v) => Math.round(Math.min(1, Math.max(0, encode(Math.min(1, Math.max(0, v))))) * 255).toString(16).padStart(2, '0'))
+      return `#${hex.join('')}`
+    }
+  }
+}
+export const NEAR_BLACK = '#0a162c'
 /** Text colour on the brand colour: white unless near-black reads clearly better. */
 export function foregroundOn(hex: string): string {
   const bg = luminance(hex)
-  return contrast(bg, 1) >= 4.5 || contrast(bg, 1) >= contrast(bg, luminance(NEAR_BLACK)) ? '#ffffff' : NEAR_BLACK
+  return contrastOf(bg, 1) >= 4.5 || contrastOf(bg, 1) >= contrastOf(bg, luminance(NEAR_BLACK)) ? '#ffffff' : NEAR_BLACK
 }
-
-/** The CSS variables for a theme (missing colours fall back to the default). */
-export function themeVariables(theme: ChurchTheme): Record<string, string> {
-  const brand = theme.brand ?? DEFAULT_THEME.brand
-  const brand2 = theme.brand2 ?? DEFAULT_THEME.brand2
-  const { c, h } = oklchOf(brand)
-  // brand-coloured text and rings sit on a dark page: keep them light enough to read
-  const lift = (l: number) => `oklch(${l.toFixed(3)} ${Math.min(c, 0.2).toFixed(3)} ${h.toFixed(1)})`
-  return {
-    '--brand': brand,
-    '--brand-2': brand2,
-    '--brand-foreground': foregroundOn(brand),
-    '--brand-hue': h.toFixed(1),
-    '--highlight': lift(Math.max(oklchOf(brand).l, 0.8)),
-    '--ring': lift(Math.max(oklchOf(brand).l, 0.7)),
+/**
+ * The brand-coloured text (`--highlight`) and focus ring (`--ring`) for a brand colour on the page of a theme. Dark: lifted to
+ * at least 0.8 and 0.7 lightness. Light: darkened until the text has contrast 4.5 and the ring 3 on the parchment page.
+ */
+export function readableOn(brand: string, theme: ThemeName): { highlight: string; ring: string } {
+  const { l, c, h } = oklchOf(brand)
+  const chroma = Math.min(c, 0.2)
+  const css = (lightness: number) => `oklch(${lightness.toFixed(3)} ${chroma.toFixed(3)} ${h.toFixed(1)})`
+  if (theme === 'dark') return { highlight: css(Math.max(l, 0.8)), ring: css(Math.max(l, 0.7)) }
+  const page = luminance(PAGE.light)
+  const darken = (target: number) => {
+    let lightness = Math.min(l, 0.6)
+    while (lightness > 0.05 && contrastOf(luminance(hexOfOklch(lightness, chroma, h)), page) < target) lightness -= 0.01
+    return css(lightness)
   }
+  return { highlight: darken(4.5), ring: darken(3) }
+}
+/**
+ * The CSS variables a church's theme changes on top of the palette in index.css (for the theme in use). A church with no
+ * brand colour changes nothing here; one with a brand colour also tints the surfaces with its hue.
+ */
+export function themeVariables(theme: ChurchTheme, mode: ThemeName = 'dark'): Record<string, string> {
+  const vars: Record<string, string> = {}
+  if (theme.brand2) vars['--brand-2'] = theme.brand2
+  if (theme.brand) {
+    const { h } = oklchOf(theme.brand)
+    const { highlight, ring } = readableOn(theme.brand, mode)
+    vars['--brand'] = theme.brand
+    vars['--brand-foreground'] = foregroundOn(theme.brand)
+    vars['--brand-hue'] = h.toFixed(1)
+    vars['--surface-hue'] = h.toFixed(1)
+    vars['--highlight'] = highlight
+    vars['--ring'] = ring
+  }
+  return vars
 }

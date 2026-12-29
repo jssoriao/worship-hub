@@ -23,3 +23,16 @@ and tablet specifics are in `mobile.md`.
 - Compact: tight spacing, small corners, glass cards (`surface-glass`), the brand gradient only for the main action.
 - Dropdowns, inputs, dialogs, sheets and popovers come from `components/ui/` and look the same on every page.
 - Destructive or leaving actions ask once ("Save your changes?"), and Esc closes the top box first.
+
+## Themes (Light and Dark, one palette)
+Every screen works in both themes and in both layouts; look at both before you call it done.
+- Tokens only. No `slate-*`, `red-*`, `amber-*` or other palette classes, no `text-white`/`bg-black`/`bg-white`, no hex, `rgb()` or `oklch()` literals and no
+  white/black alpha in components. Use `bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`, `ring-ring`,
+  and `bg-foreground/10` style alphas of a token for a tint.
+- Brand-coloured text is `text-highlight`, never the gold (`text-primary`) on a page: gold on Light fails contrast. Gold is for fills with `text-primary-foreground`.
+- Status: `destructive`, `success`, `warning`, `solo`, `accent-2` (and `-foreground` where a fill has text). Icons come from lucide, coloured with these.
+- Sheets of music and chord diagrams are `paper*` tokens (always cream); the stem timeline is `night*`. Overlays are `bg-scrim`, shadows `shadow-scrim`.
+- Canvas and SVG read colours from CSS variables at draw time (`getComputedStyle`) and redraw when `data-theme` changes (see `Waveform.tsx`).
+- New token pair: add it to `PAIRS` in `apps/web/test/theme.test.ts` for both themes (text 4.5, non-text 3).
+- Allowed hard-coded colours (listed with reasons in the theme audit): the video box `bg-black` in `MiniPlayer.tsx`; the page and brand-foreground hex in `shared/theme.ts`,
+  `theme-mode.ts`, `index.html` and `vite.config.ts` (the browser frame colour, before CSS exists); the fallbacks in `Waveform.tsx`; token definitions in `index.css`.

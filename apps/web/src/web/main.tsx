@@ -1,12 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
+import '@fontsource/cormorant/latin-600.css'
+import '@fontsource/cormorant/latin-700.css'
 import './index.css'
 import App from './App.tsx'
 import { AuthGate } from './components/AuthGate.tsx'
 import { ChurchGate } from './lib/church.tsx'
 import { LayoutProvider } from './lib/layout-provider.tsx'
 import { NowPlayingProvider } from './lib/now-playing.tsx'
+import { ThemeProvider } from './lib/theme-provider.tsx'
 import { JoinPage } from './pages/JoinPage.tsx'
 
 // a join link (/join/<token>) opens its own page instead of the app, signed in or not
@@ -34,6 +37,8 @@ const app = joinToken !== undefined ? (
 )
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LayoutProvider>{app}</LayoutProvider>
+    <LayoutProvider>
+      <ThemeProvider>{app}</ThemeProvider>
+    </LayoutProvider>
   </StrictMode>,
 )

@@ -8,7 +8,7 @@ export function ChordShape({ name, instrument, size = 'md', dim = false }: { nam
   return (
     <figure className={`flex flex-col items-center gap-1 ${dim ? 'opacity-60' : ''}`}>
       <figcaption className={`font-semibold tracking-tight text-foreground ${size === 'sm' ? 'text-lg' : 'text-2xl sm:text-3xl'}`}>{name}</figcaption>
-      <div className={`${w} rounded-xl bg-slate-100 p-2 text-slate-900 shadow-lg shadow-black/40`}>
+      <div className={`${w} rounded-xl bg-paper p-2 text-paper-foreground shadow-lg shadow-scrim`}>
         {instrument === 'guitar' ? <Guitar name={name} /> : <Piano name={name} />}
       </div>
     </figure>
@@ -59,15 +59,15 @@ function Guitar({ name }: { name: string }) {
           width={sx(shape.barre.to) - sx(shape.barre.from) + 10}
           height={10}
           rx={5}
-          fill="#1e293b"
+          fill="var(--paper-foreground)"
         />
       )}
       {shape.frets.map((f, s) =>
         f > 0 ? (
           <g key={`d${s}`}>
-            <circle cx={sx(s)} cy={y0 + fretH * (f - shape.baseFret) + fretH / 2} r={6} fill="#1e293b" />
+            <circle cx={sx(s)} cy={y0 + fretH * (f - shape.baseFret) + fretH / 2} r={6} fill="var(--paper-foreground)" />
             {shape.fingers[s] > 0 && (
-              <text x={sx(s)} y={y0 + fretH * (f - shape.baseFret) + fretH / 2 + 3} fontSize={8} fontWeight={700} textAnchor="middle" fill="white">
+              <text x={sx(s)} y={y0 + fretH * (f - shape.baseFret) + fretH / 2 + 3} fontSize={8} fontWeight={700} textAnchor="middle" fill="var(--paper)">
                 {shape.fingers[s]}
               </text>
             )}
@@ -97,18 +97,18 @@ function Piano({ name }: { name: string }) {
     <svg viewBox="0 0 100 52" role="img" aria-label={`${name} on piano: ${noteName(chord.bass, chord.flats)} in the bass, ${chord.notes.map((n) => noteName(n, chord.flats)).join(' ')}`} className="block h-auto w-full">
       {keys.flatMap((oct, o) =>
         WHITE.map((pc, i) => (
-          <rect key={`w${o}${pc}`} x={(o * 7 + i) * ww} y={0} width={ww - 0.6} height={40} rx={1} fill={lit.has(oct + pc) ? 'var(--brand)' : 'white'} stroke="#94a3b8" strokeWidth={0.4} />
+          <rect key={`w${o}${pc}`} x={(o * 7 + i) * ww} y={0} width={ww - 0.6} height={40} rx={1} fill={lit.has(oct + pc) ? 'var(--brand)' : 'var(--paper)'} stroke="var(--paper-muted)" strokeWidth={0.4} />
         )),
       )}
       {keys.flatMap((oct, o) =>
         BLACK.map(([pc, after]) => (
-          <rect key={`b${o}${pc}`} x={(o * 7 + after) * ww - ww * 0.3} y={0} width={ww * 0.6} height={25} rx={0.8} fill={lit.has(oct + pc) ? 'color-mix(in oklch, var(--brand) 70%, black)' : '#1e293b'} />
+          <rect key={`b${o}${pc}`} x={(o * 7 + after) * ww - ww * 0.3} y={0} width={ww * 0.6} height={25} rx={0.8} fill={lit.has(oct + pc) ? 'color-mix(in oklch, var(--brand) 70%, var(--paper-foreground))' : 'var(--paper-foreground)'} />
         )),
       )}
-      <text x={25} y={50} fontSize={6} textAnchor="middle" fill="#475569">
+      <text x={25} y={50} fontSize={6} textAnchor="middle" fill="var(--paper-muted)">
         {noteName(chord.bass, chord.flats)}
       </text>
-      <text x={75} y={50} fontSize={6} textAnchor="middle" fill="#475569">
+      <text x={75} y={50} fontSize={6} textAnchor="middle" fill="var(--paper-muted)">
         {chord.notes.map((n) => noteName(n, chord.flats)).join(' ')}
       </text>
     </svg>

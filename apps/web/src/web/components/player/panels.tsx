@@ -14,9 +14,9 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: bo
       aria-checked={on}
       aria-label={label}
       onClick={() => onChange(!on)}
-      className={`relative h-5 w-9 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-primary' : 'bg-slate-700'}`}
+      className={`relative h-5 w-9 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${on ? 'bg-primary' : 'bg-foreground/25'}`}
     >
-      <span className={`absolute top-0.5 size-4 rounded-full bg-white transition-all ${on ? 'left-4.5' : 'left-0.5'}`} />
+      <span className={`absolute top-0.5 size-4 rounded-full bg-background transition-all ${on ? 'left-4.5' : 'left-0.5'}`} />
     </button>
   )
 }
@@ -54,7 +54,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
           type="button"
           aria-pressed={value === v}
           onClick={() => onChange(v)}
-          className={`rounded-md px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring ${size === 'sm' ? 'h-7 mobile:h-10' : 'py-1 mobile:flex-1 mobile:py-2.5'} ${value === v ? 'bg-primary text-white' : 'text-slate-300'}`}
+          className={`rounded-md px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring ${size === 'sm' ? 'h-7 mobile:h-10' : 'py-1 mobile:flex-1 mobile:py-2.5'} ${value === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
         >
           {text}
         </button>
@@ -67,11 +67,11 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
 export function ClickPanel({ on, volume, onOn, onVolume }: { on: boolean; volume: number; onOn: (on: boolean) => void; onVolume: (volume: number) => void }) {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3 text-slate-300">
+      <div className="flex items-center justify-between gap-3 text-muted-foreground">
         <span>Play the click</span>
         <Toggle on={on} onChange={onOn} label="Play the click" />
       </div>
-      <label className="block text-slate-300">
+      <label className="block text-muted-foreground">
         <span className="flex justify-between text-xs text-muted-foreground">
           <span>Volume</span>
           <span>{Math.round(volume * 100)}%</span>
@@ -97,7 +97,7 @@ export function TempoKeyPanel(props: {
   onReset: () => void
 }) {
   return (
-    <div className="space-y-3 text-slate-300">
+    <div className="space-y-3 text-muted-foreground">
       <Stepper label="Tempo" value={props.tempoText} changed={props.tempoChanged} onLower={() => props.onTempo(-1)} onHigher={() => props.onTempo(1)} lowerDisabled={props.tempoLowerDisabled} higherDisabled={props.tempoHigherDisabled} />
       <Stepper label="Key" value={props.keyText} changed={props.keyChanged} onLower={() => props.onKey(-1)} onHigher={() => props.onKey(1)} lowerDisabled={props.keyLowerDisabled} higherDisabled={props.keyHigherDisabled} />
       {(props.keyChanged || props.tempoChanged) && (
@@ -126,7 +126,7 @@ export function ViewPanel(props: {
   canNumber: boolean
 }) {
   return (
-    <div className="space-y-3 text-slate-300">
+    <div className="space-y-3 text-muted-foreground">
       <div>
         <p className="mb-1 text-xs text-muted-foreground">Chord detail</p>
         <Segmented

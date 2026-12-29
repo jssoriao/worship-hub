@@ -23,7 +23,7 @@ export function EditBar({ dirty, saving, error, onSave, onDiscard, onVersions, c
   children?: ReactNode
 }) {
   return (
-    <div role="region" aria-label="Editing" className="surface-glass sticky top-2 z-30 mx-auto w-fit max-w-full rounded-2xl border p-2 text-sm shadow-xl shadow-black/50">
+    <div role="region" aria-label="Editing" className="surface-glass sticky top-2 z-30 mx-auto w-fit max-w-full rounded-2xl border p-2 text-sm shadow-xl shadow-scrim">
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button size="sm" disabled={!dirty || saving} onClick={onSave}>
           {saving ? 'Saving…' : 'Save changes'}
@@ -50,7 +50,7 @@ export function EditBar({ dirty, saving, error, onSave, onDiscard, onVersions, c
       </div>
       {children && <div className="mt-2 border-t border-border pt-2">{children}</div>}
       {error && (
-        <p role="alert" className="mt-1.5 max-w-prose px-1 text-xs text-red-300">
+        <p role="alert" className="mt-1.5 max-w-prose px-1 text-xs text-destructive">
           {error}
         </p>
       )}
@@ -96,7 +96,7 @@ export function VersionsDialog({ open, versions, error, onOpenVersion, onClose }
           </ul>
         )}
         {error && (
-          <p role="alert" className="text-xs text-red-300">
+          <p role="alert" className="text-xs text-destructive">
             {error}
           </p>
         )}
@@ -122,7 +122,7 @@ export function UnsavedDialog({ open, saving, error, onSave, onDiscard, onCancel
           <DialogDescription>You have changes that are not saved yet.</DialogDescription>
         </DialogHeader>
         {error && (
-          <p role="alert" className="text-xs text-red-300">
+          <p role="alert" className="text-xs text-destructive">
             {error}
           </p>
         )}

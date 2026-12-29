@@ -203,7 +203,7 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
                 type="button"
                 onClick={() => onPasteBars(i)}
                 aria-label={`Paste the copied bars at bar ${i + 1}`}
-                className={`w-6 shrink-0 self-stretch rounded text-xs font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring mobile:w-9 ${i >= clipboard.from && i < clipboard.from + clipboard.count ? 'bg-highlight/30 text-white' : 'bg-primary/25 text-highlight hover:bg-primary/40'}`}
+                className={`w-6 shrink-0 self-stretch rounded text-xs font-semibold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring mobile:w-9 ${i >= clipboard.from && i < clipboard.from + clipboard.count ? 'bg-highlight/30 text-foreground' : 'bg-primary/25 text-highlight hover:bg-primary/40'}`}
               >
                 {i + 1}
               </button>
@@ -222,7 +222,7 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
             <div className={`grid flex-1 gap-1 ${i === bar ? '' : i < bar ? 'opacity-50' : ''}`} style={{ gridTemplateColumns: `repeat(${beats.length === 6 ? 6 : Math.min(beats.length, 4)}, minmax(0, 1fr))` }}>
               {beats.map((b, k) => {
                 const now = i === bar && k === beat
-                const tone = now ? 'border-highlight/70 bg-primary text-white' : k === 0 ? 'border-slate-500 bg-accent' : 'border-transparent bg-accent/70'
+                const tone = now ? 'border-highlight/70 bg-primary text-primary-foreground' : k === 0 ? 'border-muted-foreground bg-accent' : 'border-transparent bg-accent/70'
                 // a beat lasts until the next one (the last until the song ends)
                 const beatEnd = beats[k + 1]?.t ?? bars[i + 1]?.[0].t ?? Math.max(end, b.t + 0.5)
                 const pickThis = () => onPick?.({ a: b.t, b: beatEnd, label: k === 0 ? `Bar ${i + 1}` : `Bar ${i + 1} beat ${k + 1}` })
@@ -249,7 +249,7 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
                         type="button"
                         onClick={() => press(true)}
                         aria-label={`Bar ${i + 1}, beat ${k + 1} and, ${b.half.name}${editing ? ': edit chord' : ''}`}
-                        className={`flex min-w-0 flex-1 items-center justify-center border-l border-white/15 px-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring ${now ? '' : 'text-highlight'}`}
+                        className={`flex min-w-0 flex-1 items-center justify-center border-l border-foreground/15 px-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring ${now ? '' : 'text-highlight'}`}
                       >
                         <span className="truncate">{b.half.name}</span>
                       </button>

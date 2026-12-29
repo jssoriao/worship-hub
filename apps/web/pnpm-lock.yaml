@@ -11,6 +11,9 @@ importers:
 
   .:
     dependencies:
+      '@fontsource/cormorant':
+        specifier: 6.0.1
+        version: 6.0.1
       '@neondatabase/serverless':
         specifier: 1.2.2
         version: 1.2.2
@@ -90,6 +93,9 @@ importers:
       oxlint:
         specifier: ^1.99.0
         version: 1.99.0
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@24.19.5)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -1250,6 +1256,9 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource/cormorant@6.0.1':
+    resolution: {integrity: sha512-ijsYRRIn8lctLyqKtyzUVL8FWJFH3QFGU7crkcgbmptm70moO2OdV8M6EP2XNCpLo+d5FBO88ZnMJGiYMhd1PQ==}
 
   '@hono/standard-validator@0.4.3':
     resolution: {integrity: sha512-JwGs2ScQ8sVurnvbw++wFdcH9uC/+P+cAeCf4UpBzov8eOUSi+HIFROT/drOfKm2q1y3mxpB0oLEwi7mTL5h+Q==}
@@ -5580,6 +5589,8 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@fontsource/cormorant@6.0.1': {}
 
   '@hono/standard-validator@0.4.3(@standard-schema/spec@1.1.0)(hono@5.0.5)':
     dependencies:

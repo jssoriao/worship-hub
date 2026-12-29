@@ -10,9 +10,9 @@ const alertVariants = cva(
     variants: {
       variant: {
         default: "bg-card text-card-foreground",
-        // adapted: red-200 on a dark red surface stays readable (red-600 text on slate does not)
+        // adapted: the destructive colour on a faint tint of itself stays readable in both themes
         destructive:
-          "border-red-900 bg-red-950/60 text-red-200 *:data-[slot=alert-description]:text-red-200/90 [&>svg]:text-current",
+          "border-destructive/40 bg-destructive/10 text-destructive *:data-[slot=alert-description]:text-destructive/90 [&>svg]:text-current",
       },
     },
     defaultVariants: {

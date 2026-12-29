@@ -198,7 +198,7 @@ export default function ChartsPage() {
             Cancel
           </Button>
           {addError && (
-            <p role="alert" className="w-full text-sm text-red-300">
+            <p role="alert" className="w-full text-sm text-destructive">
               {addError}
             </p>
           )}
@@ -229,7 +229,7 @@ export default function ChartsPage() {
       )}
       {blank && (
         <div className="mx-auto mt-[18dvh] flex max-w-md flex-col items-center gap-3 text-center">
-          <p className="text-lg font-medium text-slate-200">Which chart?</p>
+          <p className="text-lg font-medium text-foreground">Which chart?</p>
           <SongPicker songs={library ?? []} value={songId} onPick={pick} loading={library === null} className="w-full" />
           {mayAdd && (adding ? addForm : (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">

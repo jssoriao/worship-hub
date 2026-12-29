@@ -40,18 +40,19 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg'],
+        includeAssets: ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'],
         manifest: {
           name: 'Worship Hub',
           short_name: 'Worship Hub',
           description: 'Play stems together with mute and solo.',
-          theme_color: '#020617',
-          background_color: '#020617',
+          // the default (Dark) page colour; index.html changes the browser's theme colour with the theme in use
+          theme_color: '#0a162c',
+          background_color: '#0a162c',
           display: 'standalone',
           icons: [
             { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-            { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
         workbox: {

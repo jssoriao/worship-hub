@@ -183,7 +183,7 @@ export default function ChartEditor({ initial, syncing, onSave, onCancel, build,
         </div>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-300">
+        <p role="alert" className="mt-2 text-sm text-destructive">
           Could not save: {error}
         </p>
       )}

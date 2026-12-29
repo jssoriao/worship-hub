@@ -30,7 +30,7 @@ function Segmented<T extends string | number | boolean>({ label, value, options,
           type="button"
           aria-pressed={value === v}
           onClick={() => onChange(v)}
-          className={`rounded-md px-2.5 ${mobile ? 'py-2.5' : 'py-1'} text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === v ? 'bg-primary text-white' : 'text-slate-300'}`}
+          className={`rounded-md px-2.5 ${mobile ? 'py-2.5' : 'py-1'} text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${value === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
         >
           {text}
         </button>
@@ -79,7 +79,7 @@ export function ChartSettings({ fitScale, view, song, original, onView, onSong, 
 
   const tap = mobile ? 'h-11 w-11' : 'h-8 w-8'
   const panel = (
-    <div className={mobile ? 'divide-y divide-border text-sm' : 'absolute right-0 top-full z-50 mt-1 w-72 divide-y divide-border rounded-xl border border-input bg-card text-sm shadow-xl shadow-black/50'}>
+    <div className={mobile ? 'divide-y divide-border text-sm' : 'absolute right-0 top-full z-50 mt-1 w-72 divide-y divide-border rounded-xl border border-input bg-card text-sm shadow-xl shadow-scrim'}>
       <div className={row}>
         <span>Key</span>
         <Select value={String(song.transpose)} onValueChange={(v) => onSong({ ...song, transpose: Number(v) })}>
@@ -151,7 +151,7 @@ export function ChartSettings({ fitScale, view, song, original, onView, onSong, 
               type="button"
               aria-pressed={view.scale === 'fit'}
               onClick={() => onView({ ...view, scale: 'fit' })}
-              className={`ml-1 ${mobile ? 'h-11' : 'h-8'} rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring ${view.scale === 'fit' ? 'bg-primary text-white' : 'border border-input'}`}
+              className={`ml-1 ${mobile ? 'h-11' : 'h-8'} rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring ${view.scale === 'fit' ? 'bg-primary text-primary-foreground' : 'border border-input'}`}
             >
               Fit
             </button>

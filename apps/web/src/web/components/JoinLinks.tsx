@@ -124,7 +124,7 @@ export function JoinLinks() {
       )}
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-300">
+        <p role="alert" className="mt-3 text-sm text-destructive">
           {error}
         </p>
       )}

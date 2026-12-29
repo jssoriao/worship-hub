@@ -27,15 +27,15 @@ export function AiCredits({ churchId }: { churchId: string }) {
           AI credits <span className="font-normal text-muted-foreground">· {credits.plan.name} plan</span>
         </h2>
         <p className="text-sm tabular-nums">
-          <span className={out ? 'text-red-300' : ''}>{dollars(credits.usedCents)}</span>
+          <span className={out ? 'text-destructive' : ''}>{dollars(credits.usedCents)}</span>
           <span className="text-muted-foreground"> of {dollars(credits.limitCents)}</span>
         </p>
       </div>
-      <div role="progressbar" aria-label="AI credits used this month" aria-valuemin={0} aria-valuemax={credits.limitCents} aria-valuenow={credits.usedCents} className="h-1.5 overflow-hidden rounded-full bg-white/10">
-        <div className={`h-full rounded-full ${out ? 'bg-red-400' : 'bg-brand-gradient'}`} style={{ width: `${share}%` }} />
+      <div role="progressbar" aria-label="AI credits used this month" aria-valuemin={0} aria-valuemax={credits.limitCents} aria-valuenow={credits.usedCents} className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={`h-full rounded-full ${out ? 'bg-destructive' : 'bg-brand-gradient'}`} style={{ width: `${share}%` }} />
       </div>
       {none && <p className="text-xs text-muted-foreground">AI is not part of this plan.</p>}
-      {credits.platform.paused && <p className="text-xs text-amber-200">Paused: the limit for all churches is reached. It resets next month.</p>}
+      {credits.platform.paused && <p className="text-xs text-warning">Paused: the limit for all churches is reached. It resets next month.</p>}
     </Card>
   )
 }

@@ -28,7 +28,15 @@ interface Props {
   level: ChordLevel
 }
 
-const LANE_COLOURS = ['bg-primary/60', 'bg-sky-800/70', 'bg-indigo-800/70', 'bg-violet-800/70', 'bg-fuchsia-900/70', 'bg-amber-800/70']
+// brand and accent colours mixed into the navy sheet colour, with cream text, so they read the same in both themes
+const LANE_COLOURS = [
+  'bg-[color-mix(in_oklch,var(--brand)_45%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--accent-2)_60%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--brand-2)_55%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--accent-2)_35%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--brand)_28%,var(--night))]',
+  'bg-[color-mix(in_oklch,var(--brand-2)_35%,var(--night))]',
+]
 
 /**
  * The stems on one shared timeline, as in a DAW: a strip of the coming chords as beat boxes, a bar
@@ -106,7 +114,7 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
             aria-pressed={r.mix.muted}
             aria-label={`Mute ${r.stem.name}`}
             onClick={() => onPatch(r.index, { muted: !r.mix.muted })}
-            className={`size-7 shrink-0 rounded text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:rounded-lg pointer-coarse:text-sm ${r.mix.muted ? 'bg-red-600 text-white' : 'bg-accent text-slate-300'}`}
+            className={`size-7 shrink-0 rounded text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:rounded-lg pointer-coarse:text-sm ${r.mix.muted ? 'bg-destructive text-destructive-foreground' : 'bg-accent text-muted-foreground'}`}
           >
             M
           </button>
@@ -115,7 +123,7 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
             aria-pressed={r.mix.solo}
             aria-label={`Solo ${r.stem.name}`}
             onClick={() => onPatch(r.index, { solo: !r.mix.solo })}
-            className={`size-7 shrink-0 rounded text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:rounded-lg pointer-coarse:text-sm ${r.mix.solo ? 'bg-amber-500 text-slate-950' : 'bg-accent text-slate-300'}`}
+            className={`size-7 shrink-0 rounded text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:rounded-lg pointer-coarse:text-sm ${r.mix.solo ? 'bg-solo text-solo-foreground' : 'bg-accent text-muted-foreground'}`}
           >
             S
           </button>
@@ -134,7 +142,7 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
   // the playhead, drawn over the lanes and again over the stems
   const playhead = (
     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-56 right-0">
-      <div className="absolute inset-y-0 w-0.5 bg-white/90" style={{ left: pct(position) }} />
+      <div className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: pct(position) }} />
     </div>
   )
 
@@ -162,7 +170,7 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
                   prev = name || prev
                   const now = i === 0 && position >= b.t && position < (beats[k + 1]?.t ?? strip[1]?.[0].t ?? b.t + 1)
                   return (
-                    <div key={k} className={`flex h-12 items-center rounded px-2 text-lg font-semibold ${now ? 'bg-primary text-white' : k === 0 ? 'border-l-2 border-slate-500 bg-accent' : 'bg-accent/70'} ${held && !now ? 'text-muted-foreground' : ''}`}>
+                    <div key={k} className={`flex h-12 items-center rounded px-2 text-lg font-semibold ${now ? 'bg-primary text-primary-foreground' : k === 0 ? 'border-l-2 border-muted-foreground bg-accent' : 'bg-accent/70'} ${held && !now ? 'text-muted-foreground' : ''}`}>
                       {show}
                     </div>
                   )
@@ -181,7 +189,7 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
               'Bars',
               bars.map((b, i) =>
                 i % 8 === 0 ? (
-                  <span key={i} className="absolute top-0 h-full border-l border-slate-600 pl-0.5 text-[10px] leading-6 text-muted-foreground" style={{ left: pct(b[0].t) }}>
+                  <span key={i} className="absolute top-0 h-full border-l border-foreground/30 pl-0.5 text-[10px] leading-6 text-muted-foreground" style={{ left: pct(b[0].t) }}>
                     {i + 1}
                   </span>
                 ) : null,
@@ -194,7 +202,7 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
                 <span
                   key={i}
                   title={s.label}
-                  className={`absolute top-0.5 bottom-0.5 truncate rounded-sm border-r border-slate-950 px-1 text-[11px] leading-5 text-white ${LANE_COLOURS[i % LANE_COLOURS.length]}`}
+                  className={`absolute top-0.5 bottom-0.5 truncate rounded-sm border-r border-background px-1 text-[11px] leading-5 text-night-foreground ${LANE_COLOURS[i % LANE_COLOURS.length]}`}
                   style={{ left: pct(s.t), width: `calc(${pct(s.end - s.t)} - 1px)` }}
                 >
                   {s.label}
@@ -211,7 +219,7 @@ export function StemTimeline({ rows, byIndex, duration, position, onSeek, onPatc
             {lane(
               'Lyrics',
               analysis.lines.map((l, i) => (
-                <span key={i} title={l.words.map((w) => w.w).join(' ')} className="absolute top-1.5 h-3 rounded-sm bg-slate-500/60" style={{ left: pct(l.t), width: pct(l.end - l.t) }} />
+                <span key={i} title={l.words.map((w) => w.w).join(' ')} className="absolute top-1.5 h-3 rounded-sm bg-foreground/35" style={{ left: pct(l.t), width: pct(l.end - l.t) }} />
               )),
             )}
             {playhead}

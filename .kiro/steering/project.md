@@ -19,8 +19,8 @@ Native apps (what iOS and Android must do the same way: `docs/native-apps.md`, r
 - Vite 8 + React 19 + TypeScript 7, Tailwind v4, shadcn/ui (Radix, lucide icons), react-router, vite-plugin-pwa, JSZip. pnpm, Node 22 via fnm.
 - Design system: tokens in `apps/web/src/web/index.css` (`bg-background`, `bg-card`, `text-muted-foreground`,
   `bg-primary`, `ring-ring`, `text-highlight`, ...) all derived from four brand variables (`--brand`, `--brand-2`,
-  `--brand-foreground`, `--brand-hue`); utilities `bg-app` (navy page with brand glows), `surface-glass` (cards),
-  `bg-brand-gradient` (main action). Dark only. White label: a church's colours, app name and logo live in
+  `--brand-foreground`, `--brand-hue`); utilities `bg-app` (page with brand glows), `surface-glass` (cards),
+  `bg-brand-gradient` (main action). Two themes, Light and Dark, one palette (see Themes below). White label: a church's colours, app name and logo live in
   `organizations.metadata` (`{ theme: { brand, brand2, appName } }`) and `organizations.logo`, set with
   `pnpm churches theme <slug> ...`; `apps/web/src/shared/theme.ts` validates them and fixes contrast, `apps/web/src/web/lib/theme.ts`
   applies them. shadcn components in `apps/web/src/web/components/ui/` (`components.json`, alias `@/` = `apps/web/src/web`; the
@@ -28,6 +28,19 @@ Native apps (what iOS and Android must do the same way: `docs/native-apps.md`, r
   `pnpm dlx shadcn@<pinned> view <name>` and point the import there). Local changes to ui/ files are marked
   "adapted" (pill buttons with the brand gradient, `type="button"` by default, glass cards, readable destructive
   alert). Copied code is listed in `THIRD_PARTY_NOTICES.md`. Player visuals stay custom, on the tokens.
+- Themes: Light, Dark or System, chosen in the account menu (`components/ThemeSwitch.tsx`, next to the Mobile/Desktop view switch), for everyone, remembered
+  per device (`worship-hub:theme`); the default is Dark (stage use in dim rooms), System follows `prefers-color-scheme` live.
+  `apps/web/src/web/lib/theme-mode.ts` (rules, tested), `theme-provider.tsx` / `theme-context.ts` (`useThemeMode()`), and an inline script in
+  `src/web/index.html` that sets `data-theme` and the `theme-color` meta before the first paint (same rules: keep the two in step). Tokens live in
+  `index.css` in `:root[data-theme='dark']` and `:root[data-theme='light']` (shared tokens in `:root`); `color-scheme` follows; `dark:` follows `data-theme`.
+  Palette (sampled from the brand icon and poster, both themes): navy `#0a162c` page, `#122a4c` raised, cream text `#fbf0dc`, gold `#f1b070` (brand), copper
+  `#b06e4f` (brand-2), teal `accent-2`; Light is warm parchment `#fbf3e6` with brown ink `#281910`. Gold is never text on Light: brand-coloured text is
+  `text-highlight` (lifted in Dark, darkened in Light), focus is `ring-ring`. Status tokens: `destructive`, `success`, `warning`, `solo`, `accent-2`.
+  Chart sheets and chord-shape cards use `paper*` tokens (cream in both themes); the stem timeline lanes use `night*` tokens. A church's white label
+  (`themeVariables(theme, mode)` in `shared/theme.ts`) overrides brand colours in both themes and keeps text, highlight and ring readable on each page colour.
+  Contrast (WCAG AA: text 4.5, rings and icons 3) of every token pair in both themes is tested in `apps/web/test/theme.test.ts`: a new token pair joins `PAIRS`.
+  The wordmark ("Worship Hub", sign-in card and sidebar header only) is Cormorant (`@fontsource/cormorant`, SIL OFL, listed in `THIRD_PARTY_NOTICES.md`),
+  `components/Wordmark.tsx`. Web icons are made from `brand/app-icon-master.png` by `apps/web/scripts/make-icons.mjs`.
 - UI principle: compact first. The people using it are not technical, so desktop pages stay dense and simple (small controls, one-line rows, few
   clicks). Phones will get their own design later (larger text and controls, not a shrunk copy of desktop); until then work targets desktop.
 - MIDI (`/midi`, `apps/web/src/web/pages/MidiPage.tsx`), for everyone, in the sidebar after Services: play a MIDI keyboard (Web MIDI, `apps/web/src/web/lib/midi-input.ts`;

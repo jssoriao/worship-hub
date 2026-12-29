@@ -101,12 +101,12 @@ function DesktopTransport(props: Props) {
         {/* the seek line along the top edge; a taller invisible slider on it takes the drags and arrow keys. On a touch
             screen the area a finger hits is taller and a handle shows where the song is, larger while it is dragged */}
         <div className="group absolute inset-x-0 -top-1.5 h-3 focus-within:[&>div]:h-1 pointer-coarse:-top-4 pointer-coarse:h-8">
-          <div aria-hidden="true" className="absolute inset-x-0 top-1.5 h-0.5 bg-white/10 transition-[height] group-hover:h-1 pointer-coarse:top-4 pointer-coarse:h-1">
+          <div aria-hidden="true" className="absolute inset-x-0 top-1.5 h-0.5 bg-foreground/20 transition-[height] group-hover:h-1 pointer-coarse:top-4 pointer-coarse:h-1">
             <div className="bg-brand-gradient h-full" style={{ width: `${duration > 0 ? (Math.min(shownPos, duration) / duration) * 100 : 0}%` }} />
           </div>
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute top-[18px] hidden -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1px_oklch(0_0_0/0.25)] transition-[width,height] motion-reduce:transition-none pointer-coarse:block ${seekDrag.props['data-dragging'] === '' ? 'size-8' : 'size-5'}`}
+            className={`pointer-events-none absolute top-[18px] hidden -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground shadow-[0_0_0_1px_var(--thumb-edge)] transition-[width,height] motion-reduce:transition-none pointer-coarse:block ${seekDrag.props['data-dragging'] === '' ? 'size-8' : 'size-5'}`}
             style={{ left: `${duration > 0 ? (Math.min(shownPos, duration) / duration) * 100 : 0}%` }}
           />
           <input
@@ -158,7 +158,7 @@ function DesktopTransport(props: Props) {
                 className="size-9 rounded-full px-0"
                 button={<VolumeIcon level={volume} />}
               >
-                <label className="flex items-center gap-3 text-slate-300">
+                <label className="flex items-center gap-3 text-muted-foreground">
                   <span className="sr-only">Volume</span>
                   <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => onVolume(Number(e.target.value))} className="w-full accent-primary" />
                   <span className="w-9 text-right text-xs tabular-nums text-muted-foreground">{Math.round(volume * 100)}%</span>
@@ -185,7 +185,7 @@ function DesktopTransport(props: Props) {
                 className="bg-brand-gradient flex size-10 items-center justify-center rounded-full text-primary-foreground shadow-[0_6px_18px_-6px_var(--brand)] outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {playing && buffering ? (
-                  <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-foreground/30 border-t-foreground" />
                 ) : playing ? (
                   <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="currentColor">
                     <path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z" />

@@ -1,80 +1,165 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-
 /*
  * Design tokens. Components (src/web/components/ui, from shadcn/ui) and pages use these names
  * (bg-background, bg-card, text-muted-foreground, bg-primary, ring-ring, text-highlight, ...) rather
  * than raw colours, so the whole app changes together.
  *
- * Everything follows from the brand variables at the top, which a church can set (white label:
- * src/web/lib/theme.ts puts them on <html> at run time). The page is always dark: a deep navy tinted
- * with the brand's hue, glass cards, and the brand colour for action and focus.
+ * Two themes, Dark and Light, share one palette: navy, amber gold and copper. `data-theme` on <html> picks the set
+ * (src/web/lib/theme-provider.tsx, and the script in index.html before the first paint). Dark is the default: navy
+ * surfaces, cream text, gold for action and focus. Light is warm parchment with dark brown text and the same gold.
+ * Surfaces take their hue from --surface-hue (navy or parchment; a church's own brand colour sets it, see
+ * src/shared/theme.ts); the brand variables a church can set are --brand, --brand-2 (and --highlight, --ring, which
+ * theme.ts keeps readable on the page of the theme in use).
+ * Contrast of the pairs is tested in test/theme.test.ts, which reads this file.
  */
-:root {
+:root,
+:root[data-theme='dark'] {
   color-scheme: dark;
-  /* brand: the default theme; theme.ts overrides these four (and --highlight, --ring) per church */
-  --brand: #2563eb;
-  --brand-2: #7c3aed;
-  --brand-foreground: #ffffff;
-  --brand-hue: 262.9;
-
-  --radius: 0.875rem;
-  --background: oklch(0.15 0.035 var(--brand-hue));
-  --foreground: oklch(0.97 0.01 var(--brand-hue));
+  --surface-hue: 260;
+  /* brand: the default theme; theme.ts overrides them per church */
+  --brand: #f1b070;
+  --brand-2: #b06e4f;
+  --brand-foreground: #0a162c;
+  --brand-hue: 64.7;
+  --accent-2: #508fac;
+  --background: oklch(0.203 0.047 var(--surface-hue));
+  --foreground: #fbf0dc;
   /* raised surfaces that must be solid: menus, popovers, fields; cards use the glass utility */
-  --card: oklch(0.21 0.045 var(--brand-hue));
+  --card: oklch(0.286 0.069 var(--surface-hue));
+  --popover: oklch(0.286 0.069 var(--surface-hue));
+  --secondary: oklch(0.329 0.077 var(--surface-hue));
+  --muted: oklch(0.329 0.077 var(--surface-hue));
+  /* secondary text: readable on the page and on cards */
+  --muted-foreground: oklch(0.812 0.026 var(--surface-hue));
+  /* hover and highlighted items: a touch of the brand */
+  --accent: color-mix(in oklch, var(--brand) 20%, oklch(0.3 0.06 var(--surface-hue)));
+  --accent-foreground: var(--foreground);
+  --destructive: #ff8a7a;
+  --destructive-foreground: #2a0d09;
+  /* status colours as text and thin fills (on the page and on cards) */
+  --success: #7ddba3;
+  --warning: #f5c15a;
+  --border: color-mix(in oklch, var(--foreground) 12%, transparent);
+  --input: color-mix(in oklch, var(--foreground) 18%, transparent);
+  /* brand-coloured text and focus rings on the page */
+  --ring: #f1b070;
+  --highlight: #f8d08e;
+  /* the product's logo mark (components/Wordmark.tsx): fixed colours, not a church's brand */
+  --mark-top: #f8d08e;
+  --mark-bottom: #cf8a52;
+  --mark-star: #fff3c8;
+  --mark-glow: #fff3c8;
+  /* solid: on phones it opens as a drawer over the page */
+  --sidebar: oklch(0.177 0.032 var(--surface-hue));
+  --sidebar-accent: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --sidebar-border: color-mix(in oklch, var(--foreground) 9%, transparent);
+  /* glass cards, the slider, the dimmed page behind a dialog */
+  --glass: oklch(0.27 0.06 var(--surface-hue) / 0.6);
+  --glass-shine: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --glass-edge: color-mix(in oklch, var(--foreground) 11%, transparent);
+  --glass-shadow: oklch(0.08 0.04 var(--surface-hue) / 0.5);
+  --track: color-mix(in oklch, var(--foreground) 20%, transparent);
+  --thumb: var(--foreground);
+  --thumb-edge: oklch(0.1 0.03 var(--surface-hue) / 0.5);
+  --scrim: oklch(0.1 0.03 var(--surface-hue) / 0.65);
+  /* the page: glows of the brand colours over the background (shares of the colour) */
+  --page-top: oklch(0.25 0.065 var(--surface-hue));
+  /* chord colour on a navy chart sheet: the church's highlight where the page is dark too */
+  --night-chord: var(--highlight);
+  --glow-1: 13%;
+  --glow-2: 14%;
+  --glow-3: 12%;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --surface-hue: 80;
+  --accent-2: #2c6482;
+  --background: oklch(0.967 0.019 var(--surface-hue));
+  --foreground: #281910;
+  --card: oklch(0.986 0.013 var(--surface-hue));
+  --popover: oklch(0.986 0.013 var(--surface-hue));
+  --secondary: oklch(0.925 0.036 var(--surface-hue));
+  --muted: oklch(0.925 0.036 var(--surface-hue));
+  --muted-foreground: oklch(0.452 0.05 var(--surface-hue));
+  --accent: color-mix(in oklch, var(--brand) 30%, oklch(0.97 0.02 var(--surface-hue)));
+  --accent-foreground: var(--foreground);
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --success: #17653f;
+  --warning: #84560a;
+  --border: color-mix(in oklch, var(--foreground) 14%, transparent);
+  --input: color-mix(in oklch, var(--foreground) 24%, transparent);
+  --ring: #9a5a2a;
+  --highlight: #8a4a22;
+  --mark-top: #d79a52;
+  --mark-bottom: #8f4f1e;
+  --mark-star: #b9741f;
+  --mark-glow: #f0c47a;
+  --sidebar: oklch(0.936 0.032 var(--surface-hue));
+  --sidebar-accent: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --sidebar-border: color-mix(in oklch, var(--foreground) 12%, transparent);
+  --glass: oklch(0.99 0.012 var(--surface-hue) / 0.72);
+  --glass-shine: oklch(1 0 0 / 0.5);
+  --glass-edge: color-mix(in oklch, var(--foreground) 14%, transparent);
+  --glass-shadow: oklch(0.4 0.06 var(--surface-hue) / 0.18);
+  --track: color-mix(in oklch, var(--foreground) 20%, transparent);
+  --thumb: var(--card);
+  --thumb-edge: color-mix(in oklch, var(--foreground) 45%, transparent);
+  --scrim: oklch(0.25 0.04 var(--surface-hue) / 0.45);
+  --night-chord: #f8d08e;
+  --page-top: oklch(0.99 0.02 var(--surface-hue));
+  --glow-1: 35%;
+  --glow-2: 20%;
+  --glow-3: 12%;
+}
+:root {
+  --radius: 0.875rem;
+  /* chart sheets keep their own colours in both themes: cream paper (light) and a navy sheet (night) */
+  --paper: #fffaf1;
+  --paper-foreground: #281910;
+  --paper-muted: #6b4f3a;
+  --paper-line: #e3d3b8;
+  --paper-hover: #f3e4cc;
+  --night: #0f2038;
+  --night-foreground: #fbf0dc;
+  --night-muted: #b9c2d3;
+  --night-line: #2c4466;
+  --night-hover: #1a355c;
+  /* a stem set to solo: amber fill with dark text */
+  --solo: #f5b942;
+  --solo-foreground: #281910;
   --card-foreground: var(--foreground);
-  --popover: oklch(0.21 0.045 var(--brand-hue));
   --popover-foreground: var(--foreground);
   --primary: var(--brand);
   --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.27 0.045 var(--brand-hue));
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.25 0.04 var(--brand-hue));
-  /* secondary text: readable on the page and on cards */
-  --muted-foreground: oklch(0.74 0.03 var(--brand-hue));
-  /* hover and highlighted items: a touch of the brand */
-  --accent: color-mix(in oklch, var(--brand) 22%, oklch(0.23 0.045 var(--brand-hue)));
-  --accent-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.6 0.21 25);
-  --border: oklch(1 0 0 / 0.1);
-  --input: oklch(1 0 0 / 0.16);
-  --ring: oklch(0.7 0.16 var(--brand-hue));
-  /* brand-coloured text on the dark page (links, active items, toggles that are on) */
-  --highlight: oklch(0.8 0.12 var(--brand-hue));
-
-  /* solid: on phones it opens as a drawer over the page */
-  --sidebar: oklch(0.14 0.035 var(--brand-hue));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: var(--brand-foreground);
-  --sidebar-accent: oklch(1 0 0 / 0.07);
-  --sidebar-accent-foreground: oklch(0.99 0 0);
-  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-accent-foreground: var(--foreground);
   --sidebar-ring: var(--ring);
 }
-
-/* the page: deep navy with soft glows of the two brand colours */
+/* the page: the background with soft glows of the brand colours and the teal accent */
 @utility bg-app {
   background-color: var(--background);
   background-image:
-    radial-gradient(70rem 40rem at 0% -10%, color-mix(in oklch, var(--brand) 38%, transparent), transparent 60%),
-    radial-gradient(60rem 36rem at 100% 0%, color-mix(in oklch, var(--brand-2) 26%, transparent), transparent 60%),
-    linear-gradient(180deg, oklch(0.18 0.05 var(--brand-hue)) 0%, var(--background) 60%);
+    radial-gradient(70rem 40rem at 0% -10%, color-mix(in oklch, var(--brand) var(--glow-1), transparent), transparent 60%),
+    radial-gradient(60rem 36rem at 100% 0%, color-mix(in oklch, var(--brand-2) var(--glow-2), transparent), transparent 60%),
+    radial-gradient(70rem 30rem at 50% 115%, color-mix(in oklch, var(--accent-2) var(--glow-3), transparent), transparent 70%),
+    linear-gradient(180deg, var(--page-top) 0%, var(--background) 60%);
   background-attachment: fixed;
 }
-
 /* cards and panels: translucent, lit from the top edge */
 @utility surface-glass {
-  background-color: oklch(0.22 0.05 var(--brand-hue) / 0.55);
-  background-image: linear-gradient(160deg, oklch(1 0 0 / 0.07), oklch(1 0 0 / 0) 45%);
-  border-color: oklch(1 0 0 / 0.1);
+  background-color: var(--glass);
+  background-image: linear-gradient(160deg, var(--glass-shine), transparent 45%);
+  border-color: var(--glass-edge);
   backdrop-filter: blur(16px);
   box-shadow:
-    0 10px 30px oklch(0.08 0.04 var(--brand-hue) / 0.45),
-    inset 0 1px 0 oklch(1 0 0 / 0.06);
+    0 10px 30px var(--glass-shadow),
+    inset 0 1px 0 var(--glass-shine);
 }
-
 /*
  * A slim slider (components/Range.tsx sets --p, the share filled): a 4 px track in the brand colour up to the value and a
  * 12 px round handle. The element keeps the height it is given, which is the area a finger hits.
@@ -86,12 +171,12 @@
   &::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 9999px;
-    background: linear-gradient(to right, var(--primary) var(--p, 0%), oklch(1 0 0 / 0.18) var(--p, 0%));
+    background: linear-gradient(to right, var(--primary) var(--p, 0%), var(--track) var(--p, 0%));
   }
   &::-moz-range-track {
     height: 4px;
     border-radius: 9999px;
-    background: oklch(1 0 0 / 0.18);
+    background: var(--track);
   }
   &::-moz-range-progress {
     height: 4px;
@@ -105,16 +190,16 @@
     margin-top: -4px;
     border: 0;
     border-radius: 9999px;
-    background: oklch(0.98 0 0);
-    box-shadow: 0 0 0 1px oklch(0 0 0 / 0.25);
+    background: var(--thumb);
+    box-shadow: 0 0 0 1px var(--thumb-edge);
   }
   &::-moz-range-thumb {
     width: 12px;
     height: 12px;
     border: 0;
     border-radius: 9999px;
-    background: oklch(0.98 0 0);
-    box-shadow: 0 0 0 1px oklch(0 0 0 / 0.25);
+    background: var(--thumb);
+    box-shadow: 0 0 0 1px var(--thumb-edge);
   }
 }
 /* the main action: the brand colour into the second one */
@@ -122,8 +207,9 @@
   background-color: var(--brand);
   background-image: linear-gradient(135deg, var(--brand), color-mix(in oklch, var(--brand) 45%, var(--brand-2)));
 }
-
 @theme inline {
+  /* the wordmark only (components/Wordmark.tsx) */
+  --font-brand: 'Cormorant', 'Times New Roman', serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -143,6 +229,23 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-accent-2: var(--accent-2);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-solo: var(--solo);
+  --color-solo-foreground: var(--solo-foreground);
+  --color-paper: var(--paper);
+  --color-paper-foreground: var(--paper-foreground);
+  --color-night: var(--night);
+  --color-night-foreground: var(--night-foreground);
+  --color-night-hover: var(--night-hover);
+  --color-night-line: var(--night-line);
+  --color-night-muted: var(--night-muted);
+  --color-paper-muted: var(--paper-muted);
+  --color-paper-line: var(--paper-line);
+  --color-brand-2: var(--brand-2);
+  --color-scrim: var(--scrim);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -157,8 +260,8 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/* the shadcn components are written for light and dark; this app is always dark */
-@custom-variant dark (&:is(:root *));
+/* the shadcn components are written for light and dark: `dark:` follows the theme on <html> */
+@custom-variant dark (&:is([data-theme='dark'] *));
 /*
  * The layout and platform the app is in (src/web/lib/layout-provider.tsx writes them on <html>): `mobile:` and `desktop:`
  * pick a layout; `ios:` and `android:` follow the platform's own look, in the mobile layout only.

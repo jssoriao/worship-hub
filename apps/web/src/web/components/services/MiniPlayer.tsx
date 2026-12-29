@@ -50,7 +50,7 @@ export function MiniPlayer({ video, onClose }: { video: { id: string; title: str
       ref={box}
       role="group"
       aria-label={`Video: ${video.title}`}
-      className={`fixed z-30 w-80 overflow-hidden rounded-xl border border-border bg-card shadow-xl shadow-black/50 ${pos ? '' : `transition-[left] duration-200 ease-linear ${now.title ? 'bottom-24 md:bottom-20' : 'bottom-3'}`}`}
+      className={`fixed z-30 w-80 overflow-hidden rounded-xl border border-border bg-card shadow-xl shadow-scrim ${pos ? '' : `transition-[left] duration-200 ease-linear ${now.title ? 'bottom-24 md:bottom-20' : 'bottom-3'}`}`}
       style={pos ? { left: pos.left, top: pos.top } : { left: corner }}
     >
       <Hint text="Drag to move, double-click to put it back">

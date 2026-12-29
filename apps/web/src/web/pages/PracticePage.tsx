@@ -986,7 +986,7 @@ export default function PracticePage() {
       )}
       {chartLink && (
         <Hint text="Open this song's chart">
-          <Link to={chartLink} className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-300 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+          <Link to={chartLink} className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
             <FileMusicIcon aria-hidden="true" className="size-4" />
             Chart
           </Link>
@@ -997,7 +997,7 @@ export default function PracticePage() {
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-slate-300 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
               <path d="M13.5 3.5l3 3L7 16H4v-3z" />
@@ -1183,7 +1183,7 @@ export default function PracticePage() {
         {/* nothing open yet: just the search, centred, with the zip as a quiet alternative */}
         {blank && (
           <div className="mx-auto mt-[18dvh] flex max-w-md flex-col items-center gap-3 text-center">
-            <p className="text-lg font-medium text-slate-200">What are we practising?</p>
+            <p className="text-lg font-medium text-muted-foreground">What are we practising?</p>
             {library.length > 0 && <SongPicker songs={library} value={songId} onPick={pickSong} className="w-full" />}
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               {library.length > 0 && <span>or</span>}
@@ -1252,8 +1252,8 @@ export default function PracticePage() {
             />
             {savingEdit && (
               <div role="status" aria-live="polite" className="fixed inset-0 z-[100] grid place-items-center bg-background/50 backdrop-blur-sm">
-                <div className="flex items-center gap-3 rounded-2xl border bg-card px-5 py-3 text-sm shadow-xl shadow-black/50">
-                  <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                <div className="flex items-center gap-3 rounded-2xl border bg-card px-5 py-3 text-sm shadow-xl shadow-scrim">
+                  <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-foreground/30 border-t-foreground" />
                   Saving…
                 </div>
               </div>

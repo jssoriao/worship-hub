@@ -13,7 +13,7 @@ export function MobileSheet({ open, onClose, title, children }: { open: boolean;
       <SheetContent
         side="bottom"
         showCloseButton={false}
-        className="max-h-[85dvh] gap-3 overflow-y-auto rounded-t-2xl border-x-0 border-b-0 border-white/10 bg-card/85 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-xl"
+        className="max-h-[85dvh] gap-3 overflow-y-auto rounded-t-2xl border-x-0 border-b-0 border-border bg-card/85 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-xl"
       >
         <div className="flex items-center justify-between gap-3">
           <SheetTitle className="text-base">{title}</SheetTitle>

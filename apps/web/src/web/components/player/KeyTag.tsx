@@ -7,6 +7,6 @@ export function KeyTag({ marker, className = '', tone = 'player' }: { marker?: {
   const look =
     tone === 'sheet'
       ? 'mr-[0.4em] bg-(--chord)/15 px-[0.4em] text-[0.8em] font-bold leading-tight text-(--chord)'
-      : 'bg-primary/25 px-1 text-[11px] font-medium leading-4 text-white'
+      : 'bg-primary/25 px-1 text-[11px] font-medium leading-4 text-foreground'
   return <span className={`rounded ${look} ${className}`}>Key {marker.key}</span>
 }

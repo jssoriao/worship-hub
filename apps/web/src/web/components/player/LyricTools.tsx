@@ -131,7 +131,7 @@ export function LyricTools({ position, lines, blocked, onRetimeLines, onRetimeWo
         </Hint>
       </div>
       {show && (
-        <div role="dialog" aria-label="Tap" className="w-[min(36rem,calc(100vw-2rem))] space-y-2 rounded-xl border border-primary/40 bg-card p-3 text-left shadow-xl shadow-black/50">
+        <div role="dialog" aria-label="Tap" className="w-[min(36rem,calc(100vw-2rem))] space-y-2 rounded-xl border border-primary/40 bg-card p-3 text-left shadow-xl shadow-scrim">
           <Segmented label="Tap" size="sm" value={what} options={[['words', 'Words'], ['lines', 'Lines']]} onChange={setWhat} />
           <RunTap key={what} unit={what} position={position} lines={lines} onLines={onRetimeLines} onWords={onRetimeWords} onPlayFrom={onPlayFrom} onPause={onPause} onClose={() => setOpen(false)} />
         </div>
@@ -233,7 +233,7 @@ function RunTap({
               {lines[now].words.map((w, k) => {
                 const n = offset + k
                 return (
-                  <span key={k} className={`inline-flex flex-col ${n === done ? 'text-white underline decoration-highlight decoration-2 underline-offset-4' : n < done ? 'text-highlight' : 'text-muted-foreground'}`}>
+                  <span key={k} className={`inline-flex flex-col ${n === done ? 'text-foreground underline decoration-highlight decoration-2 underline-offset-4' : n < done ? 'text-highlight' : 'text-muted-foreground'}`}>
                     <span>{w}</span>
                     <span className="text-[11px] tabular-nums text-muted-foreground">{taps && n < done ? tapClock(taps[n]) : '\u00a0'}</span>
                   </span>
@@ -241,7 +241,7 @@ function RunTap({
               })}
             </p>
           ) : (
-            <p className="text-2xl font-semibold leading-snug text-white">{lines[now].words.join(' ')}</p>
+            <p className="text-2xl font-semibold leading-snug text-foreground">{lines[now].words.join(' ')}</p>
           )}
           {lines[now + 1] && <p className="truncate text-sm text-muted-foreground">{lines[now + 1].words.join(' ')}</p>}
         </>
