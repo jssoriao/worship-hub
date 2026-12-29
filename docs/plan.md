@@ -103,8 +103,14 @@ So that anyone can install the apps and use them (see `docs/native-apps.md`, "Wh
   permissions, offline saving and credits then work unchanged; the switcher shows it as "My Songs".
 - **Open sign-up for personal accounts only** (churches are still added by the CLI and joined by invite or link). The
   emailed code as today, with the existing per-address, per-IP and daily limits, plus limits on how many personal
-  accounts are made per IP and per day. Apps that let people sign up must let them delete their account in the app
-  (App Store rule): deleting removes the person and their personal church.
+  accounts are made per IP and per day.
+- **Deleting your account**, in the apps and on the web (the App Store requires it in the app once people can sign up):
+  - your personal church (My Songs) and everything in it go with you;
+  - in a church where you are the only member, the church is deleted too;
+  - in a church with other members where you are the only owner, you must first make someone else an owner;
+  - in a church that has another owner (or where you are not an owner), you leave and the church stays.
+- **Songs belong to a church, never to a person.** Joining a church does not bring your songs into it, and leaving one
+  does not take its songs with you; My Songs stays yours, apart from every church.
 - **Nothing is shared into a new personal account or church.** Only the platform admin shares songs between churches
   (`pnpm songs:share`), as today.
 - **Splitting** with a stem-splitting service: the server holds the key, creates the job, hands the app the private
@@ -114,11 +120,13 @@ So that anyone can install the apps and use them (see `docs/native-apps.md`, "Wh
   - Stems only: no beats, chords, key or tempo. A split song has no analysis; beats and the chart come from the person.
   - Six stems (vocals, drums, bass, guitar, piano, other), each as AAC in M4A (44.1 kHz stereo, about 180 kbps, about 7.5
     MB for that song) and 24-bit WAV (about 89 MB each). Links last 5 minutes (ask for the job again), files 24 hours.
-  - No drum parts (kick, snare, toms, cymbals): practice and rehearsal use the combined drums; parts matter for
-    recording work. Guitar parts are still wanted (different players), but this service gives one guitar stem.
-  - Keep the M4A, never the WAV (ten times the space). Our tiers are MP3 and the web streams MP3 in chunks; M4A means
-    either converting it to MP3 somewhere ffmpeg runs (not in a Worker) or teaching the players to stream M4A (iOS
-    already plays AAC). To decide before building.
+  - No drum parts (kick, snare, toms, cymbals), ever (decided Dec 2026; production's were deleted): practice and
+    rehearsal use the combined drums; parts matter for recording work. Guitar parts are still wanted (different
+    players), but this service gives one guitar stem.
+  - Keep the M4A as the song's audio, never the WAV (ten times the space), and do not convert it: no server runs ffmpeg.
+    The players learn to stream M4A (AAC) as they stream MP3 (the web indexes MP4 sample tables as it indexes MP3
+    frames; iOS plays AAC already; Android the same as the web). MP3 tiers stay for songs published from the maintainer's
+    Mac, where ffmpeg runs.
 - **Open**: how much a personal account may store on the server (stems cost R2 space; the budget is about $5 a month),
   and how people buy credits (no billing provider yet).
 
