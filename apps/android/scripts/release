@@ -1,27 +1,56 @@
 #!/bin/bash
 # Builds the signed release APK of the Android app, for the team to install.
 #
-#   apps/android/scripts/release
+#   apps/android/scripts/release <version>        e.g. apps/android/scripts/release 0.2.0
+#
+# Only from main as it is on GitHub: HEAD must be origin/main (a checkout of main, or a detached worktree there) with no
+# changes to tracked files. The version is major.minor.patch, chosen by hand and shared with the iOS app (see
+# docs/native-apps.md, "Versions"); it must be higher than the last release's. The build number is the number of commits
+# on HEAD, so it only goes up along main (Android installs an update only over a lower one).
+#
+# It makes, in ~/Downloads/worship-hub/apks (or $WH_APK_DIR):
+#   worship-hub-<version>.apk   the APK
+#   worship-hub-<version>.txt   "What's new": the commits about the app since the last release, to edit before sharing
+# and the git tag android-v<version> on HEAD (local; push it with: git push origin android-v<version>).
 #
 # The signing key lives outside the repo, in ~/.android-keys/worship-hub-release.jks; its password is the Keychain item
 # `worship-hub-android-signing` (account jssoriao). The first run creates the key. Back up the key file and its password
 # together (a password manager): phones only install an update signed with the same key.
-#
-# The build number is the number of commits on HEAD (so every build from main is higher than the last); the version is
-# 0.1.<build>. The APK is copied to ~/Downloads/worship-hub-<version>.apk.
 set -euo pipefail
 SERVICE=${WH_SIGNING_SERVICE:-worship-hub-android-signing}
 KEYSTORE=${WH_KEYSTORE_FILE:-$HOME/.android-keys/worship-hub-release.jks}
+OUT_DIR=${WH_APK_DIR:-$HOME/Downloads/worship-hub/apks}
 here=$(cd "$(dirname "$0")/.." && pwd)
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}
 export ANDROID_HOME=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
+fail() { echo "$*" >&2; exit 1; }
+
+version=${1:-}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Usage: $0 <major.minor.patch>, e.g. $0 0.2.0"
+tag=android-v$version
+
+# main as it is on GitHub, nothing changed
+git -C "$here" fetch -q origin main --tags
+[ "$(git -C "$here" rev-parse HEAD)" = "$(git -C "$here" rev-parse origin/main)" ] ||
+  fail "HEAD is not origin/main: release from main as it is on GitHub (git switch main && git pull, or a worktree at origin/main)."
+[ -z "$(git -C "$here" status --porcelain --untracked-files=no)" ] || fail "There are uncommitted changes."
+git -C "$here" rev-parse -q --verify "refs/tags/$tag" >/dev/null && fail "$tag already exists."
+
+# higher than the last release, in version and build
+last=$(git -C "$here" tag --list 'android-v*' --sort=-v:refname | head -1)
+build=$(git -C "$here" rev-list --count HEAD)
+if [ -n "$last" ]; then
+  newest=$(printf '%s\n%s\n' "${last#android-v}" "$version" | sort -V | tail -1)
+  [ "$newest" = "$version" ] && [ "${last#android-v}" != "$version" ] || fail "$version is not higher than the last release, ${last#android-v}."
+  lastBuild=$(git -C "$here" rev-list --count "$last")
+  [ "$build" -gt "$lastBuild" ] || fail "Build $build is not higher than $last's ($lastBuild): nothing new on main?"
+fi
 
 # the password goes into the environment of this script only, and is never printed
 if ! WH_KEYSTORE_PASSWORD=$(security find-generic-password -s "$SERVICE" -w 2>/dev/null); then
-  echo "No Keychain item '$SERVICE': add it with: security add-generic-password -U -a jssoriao -s $SERVICE -w" >&2
-  exit 1
+  fail "No Keychain item '$SERVICE': add it with: security add-generic-password -U -a jssoriao -s $SERVICE -w"
 fi
-[ "${#WH_KEYSTORE_PASSWORD}" -ge 6 ] || { echo "The Keychain password is shorter than 6 characters." >&2; exit 1; }
+[ "${#WH_KEYSTORE_PASSWORD}" -ge 6 ] || fail "The Keychain password is shorter than 6 characters."
 export WH_KEYSTORE_PASSWORD
 
 if [ ! -f "$KEYSTORE" ]; then
@@ -35,13 +64,26 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 export WH_KEYSTORE=$KEYSTORE
 
-build=$(git -C "$here" rev-list --count HEAD)
-version=0.1.$build
 cd "$here"
 ./gradlew -q :app:assembleRelease -PversionCode="$build" -PversionName="$version"
 apk=app/build/outputs/apk/release/app-release.apk
 # a signed APK, by the key above
 "$ANDROID_HOME"/build-tools/*/apksigner verify "$apk" >/dev/null
-out=$HOME/Downloads/worship-hub-$version.apk
+
+mkdir -p "$OUT_DIR"
+out=$OUT_DIR/worship-hub-$version.apk
 cp "$apk" "$out"
+notes=$OUT_DIR/worship-hub-$version.txt
+{
+  echo "Worship Hub $version for Android (build $build)"
+  echo
+  echo "What's new:"
+  # since the last release (the first one: the last 10)
+  if [ -n "$last" ]; then range=("$last..HEAD"); else range=(-n 10 HEAD); fi
+  git log --no-merges --format='- %s' "${range[@]}" -- apps/android contracts | sed -E 's/ \(#[0-9]+\)$//'
+} > "$notes"
+git tag -a "$tag" -m "Worship Hub $version for Android (build $build)"
+
 echo "Built $version (build $build): $out ($(du -h "$out" | cut -f1 | tr -d ' '))"
+echo "What's new (edit before sharing): $notes"
+echo "Tagged $tag; push it with: git push origin $tag"
