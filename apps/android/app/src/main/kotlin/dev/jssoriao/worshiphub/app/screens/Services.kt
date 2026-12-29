@@ -1,6 +1,11 @@
 package dev.jssoriao.worshiphub.app.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -10,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -29,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,7 +176,14 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
 
 @Composable
 private fun OrderLine(model: AppModel, item: ServiceItem, openSong: (Song, Int?) -> Unit) {
-    val notes: (@Composable () -> Unit)? = item.notes?.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
+    val notes: (@Composable () -> Unit)? = if (item.notes.isNullOrEmpty() && item.links.isEmpty()) null else {
+        {
+            Column {
+                item.notes?.takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                if (item.links.isNotEmpty()) Links(item.links)
+            }
+        }
+    }
     when (item.kind) {
         ServiceItem.Kind.Header -> Text(
             item.title.uppercase(),
@@ -190,5 +205,27 @@ private fun OrderLine(model: AppModel, item: ServiceItem, openSong: (Song, Int?)
             }
         }
         ServiceItem.Kind.Item, ServiceItem.Kind.Assignment -> ListItem(supportingContent = notes) { Text(item.title) }
+    }
+}
+
+/** A line's links (a video, the lyrics): each opens in the browser. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Links(links: List<ServiceItem.Link>) {
+    val uri = LocalUriHandler.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (link in links) {
+            // only web addresses open; anything else is shown, not followed
+            val web = link.url.startsWith("https://") || link.url.startsWith("http://")
+            AssistChip(
+                onClick = {
+                    // no browser on the phone: nothing happens
+                    if (web) dev.jssoriao.worshiphub.app.audio.quietly { uri.openUri(link.url) }
+                },
+                enabled = web,
+                label = { Text(link.label.ifBlank { link.url.removePrefix("https://").removePrefix("http://").substringBefore('/') }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null, Modifier.size(18.dp)) },
+            )
+        }
     }
 }
