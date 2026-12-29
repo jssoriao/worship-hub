@@ -43,7 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.ServiceText
+import dev.jssoriao.worshiphub.kit.ApiError
 import dev.jssoriao.worshiphub.kit.Service
+import kotlinx.serialization.builtins.ListSerializer
 import dev.jssoriao.worshiphub.kit.ServiceItem
 import dev.jssoriao.worshiphub.kit.ServiceSummary
 import dev.jssoriao.worshiphub.kit.Song
@@ -62,11 +64,14 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     suspend fun load() {
         loading = true
+        if (services.isEmpty()) model.savedValue(SUMMARIES, "services")?.let { services = it }
         try {
-            services = model.api.services()
+            services = model.fresh(SUMMARIES, "services") { model.api.services() }
             problem = null
         } catch (e: Exception) {
-            problem = e.shownMessage
+            if (e is ApiError.SignedOut) model.signOut()
+            // offline with a saved list: show it, quietly
+            problem = if (e is ApiError.Offline && services.isNotEmpty()) null else e.shownMessage
         }
         loading = false
     }
@@ -127,11 +132,21 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
     val scope = rememberCoroutineScope()
     suspend fun load() {
         loading = true
+        val name = "service/$serviceId"
+        if (service == null) service = model.savedValue(Service.serializer(), name)
         try {
-            service = model.api.service(serviceId)
-            problem = if (service == null) "This service was deleted." else null
+            val found = model.api.service(serviceId)
+            if (found != null) {
+                service = model.fresh(Service.serializer(), name) { found }
+                problem = null
+            } else {
+                service = null
+                model.saved.remove(model.savedKey(name))
+                problem = "This service was deleted."
+            }
         } catch (e: Exception) {
-            problem = e.shownMessage
+            if (e is ApiError.SignedOut) model.signOut()
+            problem = if (e is ApiError.Offline && service != null) null else e.shownMessage
         }
         loading = false
     }
@@ -229,3 +244,5 @@ private fun Links(links: List<ServiceItem.Link>) {
         }
     }
 }
+
+private val SUMMARIES = ListSerializer(ServiceSummary.serializer())

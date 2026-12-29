@@ -58,7 +58,8 @@ fun MainTabs(model: AppModel, firstTab: String?) {
         val inner = Modifier.padding(padding)
         when (tab) {
             Tab.Songs -> NavHost(songsNav, startDestination = "songs", modifier = inner) {
-                composable("songs") { SongsScreen(model, open = { songsNav.navigate("song/${it.id}") }) }
+                composable("songs") { SongsScreen(model, open = { songsNav.navigate("song/${it.id}") }, openStorage = { songsNav.navigate("storage") }) }
+                composable("storage") { StorageScreen(model, back = { songsNav.popBackStack() }) }
                 composable("song/{id}") { entry -> SongRoute(model, entry.arguments?.getString("id"), null, songsNav) }
             }
             Tab.Services -> NavHost(servicesNav, startDestination = "services", modifier = inner) {

@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 /** The church's songs, with search and pull to refresh. A tap opens the song's page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongsScreen(model: AppModel, open: (Song) -> Unit) {
+fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var choosingChurch by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -82,7 +82,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(model.activeChurch?.name ?: "Songs", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                actions = { AccountMenu(model, switchChurch = { choosingChurch = true }) },
+                actions = { AccountMenu(model, switchChurch = { choosingChurch = true }, openStorage = openStorage) },
                 scrollBehavior = scroll,
             )
         },
@@ -120,7 +120,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit) {
 
 /** The email, Switch Church (when there are several), Storage, Sign Out. */
 @Composable
-private fun AccountMenu(model: AppModel, switchChurch: () -> Unit) {
+private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Box {
@@ -136,8 +136,10 @@ private fun AccountMenu(model: AppModel, switchChurch: () -> Unit) {
                     switchChurch()
                 })
             }
-            // the Storage screen comes with offline mode
-            DropdownMenuItem(text = { Text("Storage") }, leadingIcon = { Icon(Icons.Outlined.SdStorage, null) }, enabled = false, onClick = {})
+            DropdownMenuItem(text = { Text("Storage") }, leadingIcon = { Icon(Icons.Outlined.SdStorage, null) }, onClick = {
+                open = false
+                openStorage()
+            })
             DropdownMenuItem(
                 text = { Text("Sign Out", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error) },
