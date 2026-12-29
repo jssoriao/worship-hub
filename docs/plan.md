@@ -95,6 +95,26 @@ Existing stems were moved to the shared layout on 2026-12-03 by a temporary move
 4. Admin: member management page, then song upload (presigned PUT to R2, peaks precomputed).
 5. Church features: chord and lyric charts (done: ChordPro charts, Music.AI analysis with in-app editing); services, lineups, volunteer assignments (not started).
 
+## Personal accounts and splitting (planned, Dec 2026)
+
+So that anyone can install the apps and use them (see `docs/native-apps.md`, "Where songs come from"):
+
+- **A personal account is a church with one member** (an organization marked personal, the person its owner). Tenancy,
+  permissions, offline saving and credits then work unchanged; the switcher shows it as "My Songs".
+- **Open sign-up for personal accounts only** (churches are still added by the CLI and joined by invite or link). The
+  emailed code as today, with the existing per-address, per-IP and daily limits, plus limits on how many personal
+  accounts are made per IP and per day. Apps that let people sign up must let them delete their account in the app
+  (App Store rule): deleting removes the person and their personal church.
+- **Nothing is shared into a new personal account or church.** Only the platform admin shares songs between churches
+  (`pnpm songs:share`), as today.
+- **Splitting** with a stem-splitting service: the server holds the key, creates the job, hands the app the private
+  upload URL (the audio goes from the phone straight to the service, not through the Worker), polls it, and copies the
+  results into R2 inside Cloudflare (stems in the standard and saver tiers, a manifest; an `analysis.json` when the job
+  gives beats and chords). It is charged to the account's AI credits (`ai_jobs`, the monthly limit and the platform cap);
+  a failed job costs nothing. To check first: what the API's job answer includes beyond the stems.
+- **Open**: how much a personal account may store on the server (stems cost R2 space; the budget is about $5 a month),
+  and how people buy credits (no billing provider yet).
+
 ## Open items
 
 - DNS is on Cloudflare already (done). The old webapp records were removed and no email records exist.
