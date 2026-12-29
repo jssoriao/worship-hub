@@ -187,7 +187,8 @@ Most people only want a chart with lyrics and chords; the click and bars are ext
 
 A stem-splitting service splits a recording into stems for a price per minute, and its key must stay on a server, so
 splitting runs through our server with credits (see `docs/plan.md`). The result is an ordinary song in My Songs or a
-church (stems, manifest, and an analysis when the service gives beats and chords).
+church: stems and a manifest, no analysis (the service gives stems only), so beats and the chart come from the person
+as for imported songs.
 
 ## Platform look
 
