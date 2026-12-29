@@ -1,0 +1,31 @@
+#!/bin/bash
+# Switches the Android check of pull requests (.github/workflows/android.yml) on or off. It runs only on this Mac's runner
+# (the one the iOS check uses: start it with apps/ios/scripts/runner on); while it is off, the check is skipped.
+#
+#   apps/android/scripts/ci on       check this repo's Android pull requests on this Mac
+#   apps/android/scripts/ci off      skip the Android check
+#   apps/android/scripts/ci status
+set -euo pipefail
+REPO=jssoriao/worship-hub
+github() { GH_TOKEN=$(gh auth token --user jssoriao) gh "$@"; }
+runner_online() { github api "repos/$REPO/actions/runners" --jq '[.runners[] | select(.status == "online") | .labels[].name] | index("worship-hub-mac") != null' 2>/dev/null | grep -q true; }
+case "${1:-status}" in
+  on)
+    runner_online || echo "The Mac's runner is not online: the check stays skipped until 'apps/ios/scripts/runner on'." >&2
+    github variable set ANDROID_CI --repo "$REPO" --body on
+    echo "On: Android checks of this repo's pull requests run on this Mac while its runner is on. '$0 off' to skip them."
+    ;;
+  off)
+    github variable delete ANDROID_CI --repo "$REPO" 2>/dev/null || true
+    echo "Off: the Android check is skipped."
+    ;;
+  status)
+    printf 'ANDROID_CI: %s\n' "$(github variable get ANDROID_CI --repo "$REPO" 2>/dev/null || echo off)"
+    printf 'IOS_RUNNER: %s\n' "$(github variable get IOS_RUNNER --repo "$REPO" 2>/dev/null || echo off)"
+    printf 'runner: %s\n' "$(runner_online && echo online || echo offline)"
+    ;;
+  *)
+    echo "usage: $0 on|off|status" >&2
+    exit 2
+    ;;
+esac

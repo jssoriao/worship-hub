@@ -170,7 +170,8 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - Then a real device. Offline: airplane mode, close the app, open it again.
 - CI: each app's workflow runs only when that app or what it builds on changed: its own folder, `contracts/`, and the
   web API (`apps/web/src/api`, `src/shared`, `src/db`), never for docs alone (`.github/workflows/ios.yml`; Android's
-  `android.yml` does the same with `apps/android/**`). The web checks ("Lint, build and test", required to merge) always
+  `android.yml` does the same with `apps/android/**`, and runs only on the maintainer's Mac while `ANDROID_CI` is on,
+  else it is skipped). The web checks ("Lint, build and test", required to merge) always
   report, but only build and test when `apps/web/`, `contracts/` or `ci.yml` changed.
 
 ## Distribution (for now)

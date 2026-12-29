@@ -23,7 +23,11 @@ fetches Gradle itself.
     ./gradlew test                  # every unit test, golden cases included
     ./gradlew :app:assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
 
-CI (`.github/workflows/android.yml`) runs both on pull requests that touch `apps/android` or `contracts`.
+CI (`.github/workflows/android.yml`) runs both on pull requests that touch `apps/android`, `contracts` or the web API, on
+the maintainer's Mac only (the self-hosted runner of the iOS check, which keeps the SDK and Gradle's caches), and only while it
+is switched on: `apps/android/scripts/ci on|off|status` sets the repo variable `ANDROID_CI`, and the runner must be running
+(`apps/ios/scripts/runner on`). Otherwise the check is skipped. The runner's user reads the JDK and the SDK from
+`/opt/homebrew/opt/openjdk@21` and `/opt/homebrew/share/android-commandlinetools`.
 
 ## Against the local Worker (emulator)
 
