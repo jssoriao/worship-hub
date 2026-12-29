@@ -26,6 +26,7 @@ import { links } from './links.ts'
 import { members } from './members.ts'
 import { platform } from './platform.ts'
 import { servicesApp } from './services.ts'
+import { mayRequestCode } from './limits.ts'
 import { appSignIn } from './signin.ts'
 import { songs } from './songs.ts'
 import { authPathAllowed, fail, platformAdmin, type AppEnv, type Deps, type Tenant } from './tenant.ts'
@@ -43,6 +44,17 @@ export function createApp(provide: Provide) {
       })
       // before the catch-all below, which would answer it
       .route('/api/auth/app', appSignIn)
+      // the web page's code request: the address's limits come first, as for the apps (signin.ts). A new code replaces the
+      // one already emailed, so a request that will not be emailed is answered here and never reaches Better Auth.
+      .use('/api/auth/email-otp/send-verification-otp', async (c, next) => {
+        if (c.req.method !== 'POST') return next()
+        const body = (await c.req.raw
+          .clone()
+          .json()
+          .catch(() => null)) as { email?: unknown } | null
+        if (typeof body?.email === 'string' && !(await mayRequestCode(c.get('deps').db, body.email))) return c.json({ success: true })
+        await next()
+      })
       // churches and members are made with the CLI; the organization plugin's other endpoints stay closed
       .on(['GET', 'POST'], '/api/auth/*', async (c) => (authPathAllowed(c.req.path) ? await c.get('deps').authHandler(c.req.raw) : c.json({ error: 'not found' }, 404)))
       .route('/api/church/members', members)

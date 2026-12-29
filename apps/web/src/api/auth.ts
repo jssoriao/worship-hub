@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { dbOver, type Db } from '../db/client.ts'
 import { users } from '../db/schema/index.ts'
 import { hasJoinRequest } from './data.ts'
-import { mayEmailToday, mayRequestCode } from './limits.ts'
+import { mayEmailToday } from './limits.ts'
 import { routeLocalDb } from '../shared/local-neon.ts'
 import { authOptions } from './auth-options.ts'
 import { devLoginEnabled } from './dev-login.ts'
@@ -72,8 +72,9 @@ function createAuth(env: Bindings) {
         // timing reveals whether the address belongs to a member.
         background(
           (async () => {
-            // limits first, and for every address, so a limited answer looks the same for members and strangers (limits.ts)
-            if (!(await mayRequestCode(db, email))) return
+            // the address's own limits were checked before the code was made (signin.ts, app.ts): a new code replaces the one
+            // already emailed, so a limited request must not make one at all. Here: only people with an account or a join
+            // request get an email, and there is a cap for the day.
             if (!(await mayGetCode(db, email))) return
             if (!(await mayEmailToday(db))) {
               console.warn('daily limit of sign-in emails reached')
