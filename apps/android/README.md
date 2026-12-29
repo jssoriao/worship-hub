@@ -46,6 +46,16 @@ Otherwise the check is skipped (see `docs/native-apps.md`, "This Mac as the CI r
    straight one (it must be 0). The player logs what it does: `adb logcat -s player`. Release builds ignore these extras and always use the live site. Only debug builds may use plain HTTP, and
    only to `10.0.2.2`, `127.0.0.1` and `localhost`.
 
-## Distribution
+## Releases
 
-An APK the team installs directly, for now.
+An APK the team installs directly, for now (shared by a link; Google Play later).
+
+    apps/android/scripts/release
+
+builds the signed, shrunk release APK into `~/Downloads/worship-hub-<version>.apk`. The version is `0.1.<build>`, the build
+the number of commits on HEAD, so build from an up-to-date `main`. The signing key is `~/.android-keys/worship-hub-release.jks`
+(outside the repo), its password the Keychain item `worship-hub-android-signing`; the first run creates the key. Keep a backup
+of both together: phones only install an update signed with the same key, so a lost key means everyone reinstalls.
+
+`./gradlew :app:assembleMinified` is the release build shrunk the same way but with the debug launch options and the debug key,
+to check against the local Worker that R8 left nothing out (it installs next to the others as `dev.jssoriao.worshiphub.minified`).

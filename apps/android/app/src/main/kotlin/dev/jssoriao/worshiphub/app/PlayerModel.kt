@@ -481,7 +481,7 @@ class PlayerModel(
 
     /** Testing (debug builds): what happened, in the log (`adb logcat -s player`). */
     private fun note(what: String) {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEV_TOOLS) return
         if (what == "play" || what == "seek" || what.startsWith("mix")) checkStep()
         val heard = stems.indices.filter { (gains.getOrNull(it) ?: 0f) > 0f }.map { stems[it].name }
         Log.d("player", "$what at ${"%.2f".format(engine.position)} key ${engine.key} tempo ${"%.3f".format(engine.tempo)} playing ${engine.isPlaying} heard $heard")

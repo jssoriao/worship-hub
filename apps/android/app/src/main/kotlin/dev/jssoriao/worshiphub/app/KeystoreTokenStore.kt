@@ -57,7 +57,8 @@ class KeystoreTokenStore(context: Context) : TokenStore {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val sealed = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(TOKEN, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+        // written at once (not in the background): a debug launch restarts the app right after it saves a token
+        prefs.edit().putString(TOKEN, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
     }
 
     private companion object {
