@@ -219,7 +219,7 @@ export function ChordGrid({ analysis, level, position, onSeek, follow, editing =
             ) : (
               <span className="w-6 shrink-0 self-center text-right text-xs tabular-nums text-muted-foreground">{i + 1}</span>
             )}
-            <div className={`grid flex-1 gap-1 ${i === bar ? '' : i < bar ? 'opacity-50' : ''}`} style={{ gridTemplateColumns: `repeat(${Math.min(beats.length, 4)}, minmax(0, 1fr))` }}>
+            <div className={`grid flex-1 gap-1 ${i === bar ? '' : i < bar ? 'opacity-50' : ''}`} style={{ gridTemplateColumns: `repeat(${beats.length === 6 ? 6 : Math.min(beats.length, 4)}, minmax(0, 1fr))` }}>
               {beats.map((b, k) => {
                 const now = i === bar && k === beat
                 const tone = now ? 'border-highlight/70 bg-primary text-white' : k === 0 ? 'border-slate-500 bg-accent' : 'border-transparent bg-accent/70'
