@@ -175,7 +175,7 @@ fun PlayerSheet(model: AppModel, showChart: () -> Unit) {
 
 /** A short note under the toolbar ("Updated", "You're offline."); a tap hides it. */
 @Composable
-private fun Note(text: String, dismiss: () -> Unit) {
+fun Note(text: String, dismiss: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(50),

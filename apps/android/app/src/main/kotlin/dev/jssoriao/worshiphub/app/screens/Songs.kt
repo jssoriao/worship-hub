@@ -163,13 +163,16 @@ fun SongRow(song: Song, playing: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * A song: its title (all of it, on two lines when long), Play into the dock, and its facts. The chart comes with the
- * charts step. `serviceShift`: semitones a service plays it from the recording.
+ * A song: its chart (with the key bar at the bottom), its title (all of it, on two lines when long), Play into the dock,
+ * Follow and View, and its facts. `serviceShift`: semitones a service plays it from the recording.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) {
     var showingFacts by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val chart = remember(song.id) { ChartState(model, song, serviceShift, tablet) }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
@@ -184,12 +187,16 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
                             model.showingPlayer = true
                         }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Play") }
                     }
+                    ChartActions(model, chart) { note = it }
                     IconButton(onClick = { showingFacts = true }) { Icon(Icons.Outlined.Info, contentDescription = "About") }
                 },
             )
         },
     ) { padding ->
-        Empty("No Chart Yet", modifier = Modifier.padding(padding), icon = Icons.Outlined.MusicNote)
+        Column(Modifier.padding(padding)) {
+            note?.let { Note(it) { note = null } }
+            ChartPane(model, chart)
+        }
     }
     if (showingFacts) {
         ModalBottomSheet(onDismissRequest = { showingFacts = false }) {
