@@ -40,7 +40,7 @@ Native apps (what iOS and Android must do the same way: `docs/native-apps.md`, r
   (`themeVariables(theme, mode)` in `shared/theme.ts`) overrides brand colours in both themes and keeps text, highlight and ring readable on each page colour.
   Contrast (WCAG AA: text 4.5, rings and icons 3) of every token pair in both themes is tested in `apps/web/test/theme.test.ts`: a new token pair joins `PAIRS`.
   The wordmark ("Worship Hub", sign-in card and sidebar header only) is Cormorant (`@fontsource/cormorant`, SIL OFL, listed in `THIRD_PARTY_NOTICES.md`),
-  `components/Wordmark.tsx`. Web icons are made from `brand/app-icon-master.png` by `apps/web/scripts/make-icons.mjs`.
+  `components/Wordmark.tsx`. The app icon on every platform is the logo mark on a navy tile: `brand/mark.svg` is the one source and `node apps/web/scripts/make-icons.mjs` (in `apps/web`) writes every icon from it (web favicon and PWA icons, the iOS `AppIcon.icon` foreground layer, the Android adaptive icon layers including the one-colour layer for themed icons); a new icon means a new `mark.svg`, then run the script and rebuild both apps.
   The native apps take the same colours from `contracts/theme-tokens.json` (every colour token of both themes as hex plus alpha, made from `index.css` by
   `src/shared/theme-tokens.ts`): after changing a colour in `index.css`, run `pnpm theme-tokens`; `test/theme-tokens.test.ts` fails when the file is out of date.
 - UI principle: compact first. The people using it are not technical, so desktop pages stay dense and simple (small controls, one-line rows, few
