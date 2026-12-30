@@ -10,20 +10,24 @@ object ChartText {
     /** An inserted piece of text and where the cursor goes. */
     data class Edit(val text: String, val cursor: Int)
 
-    /** Shown for a song with no chart yet. */
-    val template = """
-        {title: }
-        {artist: }
-        {key: }
-        {comment: Intro}
-        [C] [G] [Am] [F]
-        {start_of_verse: Verse 1}
-        [C]Lyrics with [G]chords in brackets
-        {end_of_verse}
-        {start_of_chorus: Chorus}
-        [F]Lyrics with [C]chords in brackets
-        {end_of_chorus}
-    """.trimIndent()
+    /** Shown for a song with no chart yet: the same text as the web's and iOS's template, blank lines and final line break included. */
+    val template: String = listOf(
+        "{title: }",
+        "{artist: }",
+        "{key: }",
+        "",
+        "{comment: Intro}",
+        "[C] [G] [Am] [F]",
+        "",
+        "{start_of_verse: Verse 1}",
+        "[C]Lyrics with [G]chords in brackets",
+        "{end_of_verse}",
+        "",
+        "{start_of_chorus: Chorus}",
+        "[F]Lyrics with [C]chords in brackets",
+        "{end_of_chorus}",
+        "",
+    ).joinToString("\n")
 
     /** The sections the editor offers, in the order a song usually has them. */
     val sectionNames = listOf("Intro", "Verse", "Pre-Chorus", "Chorus", "Bridge", "Tag", "Instrumental", "Outro")

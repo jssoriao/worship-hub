@@ -13,6 +13,7 @@ import dev.jssoriao.worshiphub.kit.Church
 import dev.jssoriao.worshiphub.kit.ChurchScope
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.DisplayName
+import dev.jssoriao.worshiphub.kit.EditorExit
 import dev.jssoriao.worshiphub.kit.ImportRules
 import dev.jssoriao.worshiphub.kit.Library
 import dev.jssoriao.worshiphub.kit.LibrarySwitch
@@ -154,6 +155,49 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         saved.save(serializer, savedKey(name, scope.churchId), value)
     }
 
+    // The chart editor: every way out asks first while there are unsaved changes
+    private class Exit(val action: suspend () -> Unit, val cancelled: (() -> Unit)?)
+    private val exits = EditorExit<Exit>()
+    /** The chart editor is on screen: the tab bar and the dock are hidden, the editor's own transport is the only one. */
+    var editing by mutableStateOf(false)
+        private set
+    /** "Save your changes?" is waiting for an answer (the editor shows it). */
+    var exitQuestion by mutableStateOf(false)
+        private set
+    fun editorOpened() {
+        exits.opened()
+        editing = true
+        exitQuestion = false
+    }
+    fun editorClosed() {
+        exits.pending?.cancelled?.invoke()
+        exits.closed()
+        editing = false
+        exitQuestion = false
+    }
+    fun editorChanged(dirty: Boolean) = exits.changed(dirty)
+    /**
+     * Runs `action` (a way out of the editor, or a switch of library, a sign-in, a shared file) at once when nothing is
+     * unsaved; else keeps it while "Save your changes?" shows. `cancelled` runs if the person cancels.
+     */
+    suspend fun requestEditorExit(cancelled: (() -> Unit)? = null, action: suspend () -> Unit) {
+        val exit = Exit(action, cancelled)
+        if (exits.request(exit)) action() else exitQuestion = true
+    }
+    /** The editor saved: the waiting way out goes ahead. */
+    fun exitSaved() = resolve(exits.saved())
+    /** Don't Save: the waiting way out goes ahead and the changes are given up. */
+    fun exitDiscarded() = resolve(exits.discarded())
+    fun exitCancelled() {
+        val waiting = exits.pending
+        exits.cancelled()
+        exitQuestion = false
+        waiting?.cancelled?.invoke()
+    }
+    private fun resolve(exit: Exit?) {
+        exitQuestion = false
+        if (exit != null) scope.launch { exit.action() }
+    }
     // Library switches: asked first when the open song would close
 
     private val switches = LibrarySwitch<suspend () -> Unit>()
@@ -190,14 +234,18 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         onCancelSwitch = null
     }
 
-    suspend fun requestOpenDevice() = switchTo(Library.Device) { openDevice() }
+    suspend fun requestOpenDevice() = requestEditorExit { switchTo(Library.Device) { openDevice() } }
 
-    suspend fun requestChoose(church: Church) = switchTo(Library.Church(church.id)) { choose(church) }
+    suspend fun requestChoose(church: Church) = requestEditorExit { switchTo(Library.Church(church.id)) { choose(church) } }
 
-    suspend fun requestSignIn() = switchTo(Library.Church(null)) {
-        problem = null
-        showingSignIn = true
+    suspend fun requestSignIn() = requestEditorExit {
+        switchTo(Library.Church(null)) {
+            problem = null
+            showingSignIn = true
+        }
     }
+
+    suspend fun requestSignOut() = requestEditorExit { signOut() }
 
     // This device's songs
 
@@ -265,7 +313,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             importState.title = title
             importState.zip = copy
         }
-        switchTo(Library.Device, cancelled = { copy.delete() }, action = ready)
+        requestEditorExit(cancelled = { copy.delete() }) { switchTo(Library.Device, cancelled = { copy.delete() }, action = ready) }
     }
 
     /** A picked or shared zip, copied into the app's cache with the import's limits (null, with `problem` set, when it could not be). */
@@ -628,6 +676,18 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (song.isOnDevice) withContext(Dispatchers.IO) { device.chart(song.id) } else saved.file(song.id, "chart.pro")?.decodeToString()
 
     /**
+     * The chart text to edit. A church song's is asked of the server first (so an edit never starts from a stale or missing
+     * copy); offline it falls back to the saved copy, and null with a saved copy missing throws. Null result: no chart yet.
+     */
+    suspend fun chartTextForEdit(song: Song): String? {
+        if (song.isOnDevice) return chartText(song)
+        return try {
+            saved.refreshFile(api, song.id, "chart.pro")?.decodeToString()
+        } catch (e: ApiError.Offline) {
+            saved.file(song.id, "chart.pro")?.decodeToString() ?: throw e
+        }
+    }
+    /**
      * Saves a song's chart: a device song's to its folder, a church song's to the server (editors) and then to the saved
      * copy, so the page and offline agree. Throws the failure for the caller to show.
      */
@@ -635,7 +695,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (song.isOnDevice) {
             withContext(Dispatchers.IO) { device.saveChart(song.id, text) }
         } else {
-            check(!showingDevice) { "Not a church library" }
+            // the session ended or the library changed under the editor: the text stays on its screen, nothing is sent
+            if (showingDevice) throw ApiError.Refused("Sign in to save this chart.")
             if (!canEditCharts) throw ApiError.Refused("Only editors can change charts.")
             val scope = scopes.capture()
             try {

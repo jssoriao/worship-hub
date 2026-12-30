@@ -23,7 +23,7 @@ import dev.jssoriao.worshiphub.music.rows
  * A song's chart and how it is shown: the files it is drawn from, the key it is played in (shared with the player),
  * letters or numbers, text size, Follow, Scroll or Pages. One per song page.
  */
-class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?, tablet: Boolean) {
+class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?, tablet: Boolean, val preview: Boolean = false) {
     private val prefs = model.player.prefs
     private val player: PlayerModel get() = model.player
 
@@ -31,7 +31,7 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         private set
     var analysis by mutableStateOf<Analysis?>(null)
         private set
-    var loading by mutableStateOf(true)
+    var loading by mutableStateOf(!preview)
         private set
     var problem by mutableStateOf<String?>(null)
         private set
@@ -58,6 +58,12 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
 
     /** the key it is shown in: the player's while this song is open in it, so the two always agree */
     val shownKey: Int get() = if (player.song?.id == song.id) player.key else localKey
+
+    /** A preview shows this text's chart, nothing is loaded or saved (the editor's Preview, and a chart file before it is saved). */
+    fun showText(text: String) {
+        chart = text.takeIf { it.isNotBlank() }?.let { Chart.parse(it) }
+        analysis = null
+    }
 
     /** The file the chart is drawn from: the analysis once marked ready, else the ChordPro chart, else whatever the analysis has. */
     val source: Any?
@@ -143,6 +149,7 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
 
     /** The saved copies at once, then the server's answers (nothing new: 304, nothing downloaded). */
     suspend fun load() {
+        if (preview) return
         problem = null
         if (song.isOnDevice) {
             // only on this device: its chart (if it has one) is here, nothing to ask a server

@@ -169,7 +169,7 @@ private fun Choice(text: String, selected: Boolean, enabled: Boolean = true, cho
  * with Follow off); with Follow on each section's top goes to the top of the screen and the sung line is kept in sight.
  */
 @Composable
-fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier) {
+fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier, empty: (@Composable () -> Unit)? = null) {
     LaunchedEffect(state.song.id, model.chartRevision[state.song.id]) { state.load() }
     val source = state.source
     if (source == null) {
@@ -179,7 +179,7 @@ fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier)
                 val scope = rememberCoroutineScope()
                 CantLoad("the Chart", state.problem!!, modifier) { scope.launch { state.load() } }
             }
-            else -> Empty("No Chart Yet", modifier = modifier, icon = Icons.Outlined.TextFields)
+            else -> Empty("No Chart Yet", modifier = modifier, icon = Icons.Outlined.TextFields, actions = empty)
         }
         return
     }

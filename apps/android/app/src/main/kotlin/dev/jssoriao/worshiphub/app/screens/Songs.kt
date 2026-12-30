@@ -23,7 +23,10 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SdStorage
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +71,7 @@ import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
@@ -303,7 +307,7 @@ private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: 
                     leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error) },
                     onClick = {
                         open = false
-                        scope.launch { model.signOut() }
+                        scope.launch { model.requestSignOut() }
                     },
                 )
             }
@@ -337,7 +341,7 @@ fun SongRow(song: Song, playing: Boolean, onClick: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) {
+fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, edit: () -> Unit) {
     var showingFacts by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -368,7 +372,10 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
     ) { padding ->
         Column(Modifier.padding(padding)) {
             note?.let { Note(it) { note = null } }
-            ChartPane(model, chart)
+            ChartPane(model, chart, empty = if (!model.mayEdit(song)) null else ({
+                Button(onClick = edit, Modifier.heightIn(min = 48.dp)) { Text("Write a Chart") }
+                importChart?.let { import -> OutlinedButton(onClick = import, Modifier.heightIn(min = 48.dp)) { Text("Import a Chart File") } }
+            }))
         }
     }
     if (showingFacts) {
@@ -380,6 +387,15 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
                 song.bpm?.let { Fact("Tempo", "${formatBpm(it)} bpm") }
                 song.meter?.let { Fact("Beats per Bar", "$it") }
                 Fact("Stems", if (song.hasStems) "Yes" else "None yet")
+                if (model.mayEdit(song)) {
+                    ListItem(
+                        onClick = {
+                            showingFacts = false
+                            edit()
+                        },
+                        leadingContent = { Icon(Icons.Outlined.EditNote, null) },
+                    ) { Text("Edit Chart") }
+                }
                 if (song.isOnDevice) {
                     ListItem(
                         onClick = {

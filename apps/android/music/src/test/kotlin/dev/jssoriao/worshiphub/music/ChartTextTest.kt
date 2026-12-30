@@ -56,6 +56,15 @@ class ChartTextTest {
     }
 
     @Test
+    fun theTemplateIsTheWebAndIosText() {
+        // copied from the iOS ChartText.template (and the web's TEMPLATE): blank lines between the parts, one line break at the end
+        val golden = "{title: }\n{artist: }\n{key: }\n\n{comment: Intro}\n[C] [G] [Am] [F]\n\n{start_of_verse: Verse 1}\n" +
+            "[C]Lyrics with [G]chords in brackets\n{end_of_verse}\n\n{start_of_chorus: Chorus}\n" +
+            "[F]Lyrics with [C]chords in brackets\n{end_of_chorus}\n"
+        assertEquals(golden, ChartText.template)
+    }
+
+    @Test
     fun theTemplateReadsAsAChart() {
         val chart = Chart.parse(ChartText.template)
         assertEquals(listOf("Intro", "Verse 1", "Chorus"), chart.sections.map { it.label })

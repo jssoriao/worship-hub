@@ -31,6 +31,7 @@ fun Empty(
     icon: ImageVector? = null,
     retry: (() -> Unit)? = null,
     retryLabel: String = "Try Again",
+    actions: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier.fillMaxSize().padding(32.dp),
@@ -41,6 +42,7 @@ fun Empty(
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
         retry?.let { OutlinedButton(onClick = it) { Text(retryLabel) } }
+        actions?.invoke()
     }
 }
 

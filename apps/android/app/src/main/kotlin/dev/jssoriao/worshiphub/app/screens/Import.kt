@@ -5,7 +5,12 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
@@ -18,6 +23,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,7 +33,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
@@ -200,22 +210,15 @@ private fun ContentResolver.open(uri: Uri) = openInputStream(uri) ?: throw FileN
 
 /**
  * Picks a chart file for a device song: `.pro`, `.cho`, `.chordpro` or `.txt` (no MIME type is set for them, so any file
- * can be picked). Reads at most the limit, refuses what is not plain text, asks "Replace the chart?" when the song has one,
- * then saves. Returns what opens the picker; its failures go to `note`.
+ * can be picked). Reads at most the limit, refuses what is not plain text, then shows the chart as it will look with
+ * Cancel and Save (or Replace Chart when the song has one). Nothing is written before that is confirmed. Returns what
+ * opens the picker; its failures go to `note`.
  */
 @Composable
 fun rememberChartImport(model: AppModel, song: Song, note: (String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var replacing by remember { mutableStateOf<String?>(null) }
-    suspend fun save(text: String) {
-        try {
-            model.saveChart(song, text)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            note(e.shownMessage)
-        }
-    }
+    var staged by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -226,7 +229,7 @@ fun rememberChartImport(model: AppModel, song: Song, note: (String) -> Unit): ()
                         val bytes = stream.use { ChartFile.readBounded(it, ChartFile.DEVICE_MAX) } ?: throw IllegalArgumentException("This chart is too long.")
                         ChartFile.read(name, bytes)
                     }
-                    if (model.chartText(song) != null) replacing = text else save(text)
+                    staged = text to (model.chartText(song) != null)
                 } catch (e: IllegalArgumentException) {
                     note(e.message ?: "Can't use that file.")
                 } catch (e: Exception) {
@@ -236,18 +239,37 @@ fun rememberChartImport(model: AppModel, song: Song, note: (String) -> Unit): ()
             }
         }
     }
-    replacing?.let { text ->
-        AlertDialog(
-            onDismissRequest = { replacing = null },
-            title = { Text("Replace the chart?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    replacing = null
-                    scope.launch { save(text) }
-                }) { Text("Replace") }
-            },
-            dismissButton = { TextButton(onClick = { replacing = null }) { Text("Cancel") } },
-        )
+    staged?.let { (text, replaces) ->
+        ChartImportPreview(model, song, text, replaces, cancel = { staged = null }) {
+            staged = null
+            scope.launch {
+                try {
+                    model.saveChart(song, text)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    note(e.shownMessage)
+                }
+            }
+        }
     }
     return { picker.launch(arrayOf("*/*")) }
+}
+
+/** The picked chart file drawn as the song page will draw it, with Cancel and Save / Replace Chart. Nothing is written until the button. */
+@Composable
+private fun ChartImportPreview(model: AppModel, song: Song, text: String, replaces: Boolean, cancel: () -> Unit, confirm: () -> Unit) {
+    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val state = remember(text) { ChartState(model, song, null, tablet, preview = true).also { it.showText(text) } }
+    Dialog(onDismissRequest = cancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = cancel, Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
+                    Text("Preview", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    TextButton(onClick = confirm, Modifier.heightIn(min = 48.dp)) { Text(if (replaces) "Replace Chart" else "Save") }
+                }
+                Box(Modifier.weight(1f)) { ChartPane(model, state) }
+            }
+        }
+    }
 }
