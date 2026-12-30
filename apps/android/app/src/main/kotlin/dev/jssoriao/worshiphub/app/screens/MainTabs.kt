@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,8 +25,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.jssoriao.worshiphub.app.AppModel
+import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 
 enum class Tab { Songs, Services }
+
+/** The active item: the brand as readable text and icon (`highlight`) on the pill (`secondaryContainer`). */
+@Composable
+private fun navColors() = NavigationBarItemDefaults.colors(
+    selectedIconColor = WorshipHubTheme.colors.highlight,
+    selectedTextColor = WorshipHubTheme.colors.highlight,
+)
 
 /**
  * Songs and Services in a bottom navigation bar; the open song docked above it on every screen. This device's songs have
@@ -56,12 +65,14 @@ fun MainTabs(model: AppModel, firstTab: String?) {
                         onClick = { if (tab == Tab.Songs) songsNav.popBackStack("songs", inclusive = false) else tab = Tab.Songs },
                         icon = { Icon(Icons.AutoMirrored.Outlined.QueueMusic, contentDescription = null) },
                         label = { Text("Songs") },
+                        colors = navColors(),
                     )
                     NavigationBarItem(
                         selected = tab == Tab.Services,
                         onClick = { if (tab == Tab.Services) servicesNav.popBackStack("services", inclusive = false) else tab = Tab.Services },
                         icon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
                         label = { Text("Services") },
+                        colors = navColors(),
                     )
                 }
             }

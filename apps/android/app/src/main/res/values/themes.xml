@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- the window before Compose draws; Compose's MaterialTheme does the rest -->
-    <style name="Theme.WorshipHub" parent="android:Theme.Material.NoActionBar" />
+    <!-- the window before Compose draws: Dark is the default theme, so this is its page colour (the `background` token in
+         `ui/Palette.kt`; `ThemeTokensTest` fails when they differ). MainActivity then sets the window colour and the system
+         bars for the chosen theme. -->
+    <style name="Theme.WorshipHub" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

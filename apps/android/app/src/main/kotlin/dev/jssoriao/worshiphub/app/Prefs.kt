@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.core.content.edit
+import dev.jssoriao.worshiphub.app.ui.ThemeMode
 
 /**
  * What this device remembers per song, so the chart and the player agree: the key it is played in (semitones from the
@@ -61,6 +62,17 @@ class OfflinePrefs(context: Context) {
     fun forget() = store.edit { clear() }
 }
 
+/**
+ * The theme setting (Dark, Light, System). A device setting like the web's: sign-out does not clear it, so there is no
+ * `forget`.
+ */
+class ThemePrefs(context: Context) {
+    private val store = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var mode: ThemeMode
+        get() = ThemeMode.parse(store.getString("theme", null))
+        // written at once: a debug launch may restart the process right after
+        set(value) = store.edit(commit = true) { putString("theme", value.id) }
+}
 /** The network now: whether there is one and whether it costs (mobile data, a hotspot, Data Saver). */
 class Connection(context: Context) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)

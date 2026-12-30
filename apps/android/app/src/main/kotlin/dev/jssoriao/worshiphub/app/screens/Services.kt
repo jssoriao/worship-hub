@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.ServiceText
+import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 import dev.jssoriao.worshiphub.kit.ApiError
 import dev.jssoriao.worshiphub.kit.Service
 import kotlinx.serialization.builtins.ListSerializer
@@ -92,7 +93,7 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
             }
             if (services.isEmpty()) {
                 when {
-                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
                     problem != null -> CantLoad("Services", problem!!) { scope.launch { load() } }
                     else -> Empty("No Services Yet", icon = Icons.Outlined.CalendarMonth)
                 }
@@ -118,7 +119,7 @@ private fun SectionTitle(text: String) {
         text,
         Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = WorshipHubTheme.colors.highlight,
     )
 }
 
@@ -169,7 +170,7 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
             val s = service
             if (s == null) {
                 if (problem != null) CantLoad("the Service", problem!!) { scope.launch { load() } }
-                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
                 return@PullToRefreshBox
             }
             LazyColumn(Modifier.fillMaxSize()) {

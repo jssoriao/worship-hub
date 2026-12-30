@@ -53,6 +53,32 @@ Otherwise the check is skipped (see `docs/native-apps.md`, "This Mac as the CI r
    straight one (it must be 0). The player logs what it does: `adb logcat -s player`. Release builds ignore these extras and always use the live site. Only debug builds may use plain HTTP, and
    only to `10.0.2.2`, `127.0.0.1` and `localhost`.
 
+## Theme
+
+Dark (the default), Light and System, the same words and order as the web, chosen in the account menu (Appearance, a bottom
+sheet) and kept on the device (`SharedPreferences` `settings`/`theme`; sign-out does not clear it). The phone's wallpaper
+accent (dynamic colour) is not used on purpose: both themes are one shared brand palette (navy, gold, copper).
+
+- Tokens: `ui/Palette.kt` is the only file with colour literals, copied from `contracts/theme-tokens.json` (made from the web
+  `index.css`). `ThemeTokensTest` fails when they differ, runs the web's contrast pairs in both themes (text 4.5, non-text 3)
+  and checks the Material roles built from them (`ui/Roles.kt`, turned into a colour scheme by `ui/Theme.kt`).
+- Rules for a new screen: take colours only from `MaterialTheme.colorScheme` or `WorshipHubTheme.colors` (`ui/WorshipHubColors.kt`:
+  `highlight`, `ring`, `solo`, `success`, `warning`, sheet colours, mark colours). Brand text, chords and active icons use
+  `highlight` (gold `primary` fails as text on Light). Bottom-sheet rows use `sheetRowColors()`. Fixed bars use the
+  theme's surfaces; edge to edge and the system bar icons are set per theme in `ui/SystemBars.kt`.
+- Logo mark (`ui/LogoMark.kt`, the web's path and gradients, own mark colours per theme) and the serif wordmark
+  (`ui/Wordmark.kt`, Cormorant Bold in `res/font/`, SIL OFL, listed in `THIRD_PARTY_NOTICES.md`). The font is used only there. The
+  launcher icon is unchanged.
+- Check for raw colours (from `apps/android`); allowed: `ui/Palette.kt`, `res/values/colors.xml` (the Dark page colour for the window
+  before Compose draws, checked by the test), the launcher resources, hex masks in `Contrast.kt` and `StemEngine.kt`:
+
+      grep -rnE 'Color\(0x|Color\.(Red|Green|Blue|Yellow|White|Black|Gray|Cyan|Magenta|DarkGray|LightGray)|android\.graphics\.Color|#[0-9a-fA-F]{6,8}\b|0x[Ff][0-9A-Fa-f]{7}|colorResource|R\.color' app/src/main --include='*.kt' --include='*.xml'
+
+- Debug builds: `--es theme dark|light|system` on `am start` sets the setting. Screenshots: run the app on the emulator
+  (`adb exec-out screencap -p > shot.png`); a tablet is `adb shell wm size 1600x2560; adb shell wm density 320` (then `wm size reset;
+  wm density reset`).
+- Church colours are not used yet (see `docs/native-apps.md`).
+
 ## Releases
 
 An APK the team installs directly, for now (shared by a link; Google Play later).

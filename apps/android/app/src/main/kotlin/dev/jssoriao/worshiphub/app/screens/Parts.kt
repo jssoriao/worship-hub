@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.remember
 import androidx.compose.material3.Text
@@ -59,5 +60,16 @@ fun ValueSlider(
 ) {
     val state = remember(range) { SliderState(value, 0, range) }
     state.value = value
-    Slider(state, onValueChange = change, onValueChangeFinished = done, modifier = modifier)
+    val fill = fillColor()
+    Slider(
+        state, onValueChange = change, onValueChangeFinished = done, modifier = modifier,
+        colors = SliderDefaults.colors(thumbColor = fill, activeTrackColor = fill, inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant),
+    )
 }
+/** Rows on a bottom sheet take the sheet's colour (a row's own page-coloured container shows as a dark band on it). */
+@Composable
+fun sheetRowColors() = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+
+/** The colour of fills that must reach 3:1 against the page (sliders, progress, switches): the gold brand does not on Light, the focus colour does. */
+@Composable
+fun fillColor() = dev.jssoriao.worshiphub.app.ui.WorshipHubTheme.colors.ring
