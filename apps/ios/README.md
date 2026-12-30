@@ -85,3 +85,4 @@ variable `WORSHIPHUB_THEME=dark|light|system` (`SIMCTL_CHILD_WORSHIPHUB_THEME` t
 - Each release, from a worktree at `origin/main`: `apps/ios/scripts/release <version>` (same version as Android, see `docs/native-apps.md`).
   It archives, uploads to App Store Connect, writes a "What's new" draft (output folder: `$WH_IOS_DIR`) and tags `ios-v<version>` locally.
   Processing takes 5 to 30 minutes, then add the build to a TestFlight group. Builds expire after 90 days.
+- Forking: change `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` to your own, set your team id in `Config/Local.xcconfig`, then run `xcodegen`.
