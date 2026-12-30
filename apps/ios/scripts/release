@@ -1,0 +1,78 @@
+#!/bin/bash
+# Archives the iOS app and uploads it to App Store Connect, for TestFlight testers.
+#
+#   apps/ios/scripts/release <version>        e.g. apps/ios/scripts/release 0.2.0
+#
+# Only from main as it is on GitHub: HEAD must be origin/main (a checkout of main, or a detached worktree there) with no
+# changes to tracked files. The version is major.minor.patch, chosen by hand and shared with the Android app (see
+# docs/native-apps.md, "Versions"); it must be higher than the last release's. The build number is the number of commits
+# on HEAD, so it only goes up along main (App Store Connect refuses a build number it has seen for the version).
+#
+# Needs your paid team: DEVELOPMENT_TEAM in apps/ios/Config/Local.xcconfig (not committed), and Xcode signed in with the
+# Apple Account of that team (Xcode > Settings > Accounts). Signing is automatic; no key or password is handled here.
+#
+# It makes the archive in ~/Downloads/worship-hub/ios (or $WH_IOS_DIR), uploads it, writes a "What's new" draft next to
+# it for TestFlight's "What to Test", and makes the git tag ios-v<version> on HEAD (local; push it with: git push origin
+# ios-v<version>). After the upload, App Store Connect processes the build for 5 to 30 minutes, then it shows in TestFlight.
+set -euo pipefail
+OUT_DIR=${WH_IOS_DIR:-$HOME/Downloads/worship-hub/ios}
+here=$(cd "$(dirname "$0")/.." && pwd)
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+fail() { echo "$*" >&2; exit 1; }
+version=${1:-}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Usage: $0 <major.minor.patch>, e.g. $0 0.2.0"
+tag=ios-v$version
+command -v xcodegen >/dev/null || fail "xcodegen is not installed (brew install xcodegen)."
+# main as it is on GitHub, nothing changed
+git -C "$here" fetch -q origin main --tags
+[ "$(git -C "$here" rev-parse HEAD)" = "$(git -C "$here" rev-parse origin/main)" ] ||
+  fail "HEAD is not origin/main: release from main as it is on GitHub (git switch main && git pull, or a worktree at origin/main)."
+[ -z "$(git -C "$here" status --porcelain --untracked-files=no)" ] || fail "There are uncommitted changes."
+git -C "$here" rev-parse -q --verify "refs/tags/$tag" >/dev/null && fail "$tag already exists."
+# higher than the last release, in version and build
+last=$(git -C "$here" tag --list 'ios-v*' --sort=-v:refname | head -1)
+build=$(git -C "$here" rev-list --count HEAD)
+if [ -n "$last" ]; then
+  newest=$(printf '%s\n%s\n' "${last#ios-v}" "$version" | sort -V | tail -1)
+  [ "$newest" = "$version" ] && [ "${last#ios-v}" != "$version" ] || fail "$version is not higher than the last release, ${last#ios-v}."
+  lastBuild=$(git -C "$here" rev-list --count "$last")
+  [ "$build" -gt "$lastBuild" ] || fail "Build $build is not higher than $last's ($lastBuild): nothing new on main?"
+fi
+# the paid team id, from Local.xcconfig
+team=$(sed -nE 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*([A-Z0-9]+).*/\1/p' "$here/Config/Local.xcconfig" 2>/dev/null | head -1) || true
+[ -n "$team" ] || fail "Put your team id in $here/Config/Local.xcconfig: DEVELOPMENT_TEAM = <team id> (developer.apple.com > Membership details)."
+cd "$here"
+xcodegen generate -q
+mkdir -p "$OUT_DIR"
+archive=$OUT_DIR/WorshipHub-$version.xcarchive
+rm -rf "$archive"
+xcodebuild archive -quiet -project WorshipHub.xcodeproj -scheme WorshipHub -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates \
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build"
+# upload straight to App Store Connect (automatic signing makes the distribution certificate and profile)
+options=$(mktemp -t wh-export).plist
+trap 'rm -f "$options"' EXIT
+cat > "$options" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <key>teamID</key><string>$team</string>
+  <key>signingStyle</key><string>automatic</string>
+</dict></plist>
+PLIST
+xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" -allowProvisioningUpdates
+notes=$OUT_DIR/worship-hub-$version.txt
+{
+  echo "Worship Hub $version for iPhone and iPad (build $build)"
+  echo
+  echo "What's new:"
+  # since the last release (the first one: the last 10)
+  if [ -n "$last" ]; then range=("$last..HEAD"); else range=(-n 10 HEAD); fi
+  git log --no-merges --format='- %s' "${range[@]}" -- ':/apps/ios' ':/contracts' | sed -E 's/ \(#[0-9]+\)$//'
+} > "$notes"
+git tag -a "$tag" -m "Worship Hub $version for iOS (build $build)"
+echo "Uploaded $version (build $build). App Store Connect now processes it (5 to 30 minutes)."
+echo "What to Test (edit before pasting into TestFlight): $notes"
+echo "Tagged $tag; push it with: git push origin $tag"

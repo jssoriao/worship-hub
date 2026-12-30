@@ -77,3 +77,12 @@ variable `WORSHIPHUB_THEME=dark|light|system` (`SIMCTL_CHILD_WORSHIPHUB_THEME` t
 - Check for hard-coded colours (run in `apps/ios`; matches are allowed only in `WorshipHub/Theme/`, `Color.clear`, and the listed exceptions in the task notes):
   `grep -rnE '(^|[^A-Za-z.])Color[.(]|UIColor|\.(red|orange|yellow|green|blue|purple|pink|mint|teal|indigo|cyan|brown|white|black|gray)\b|\.(primary|secondary|tertiary|quaternary)\b|accentColor|\.tint\b|background\.secondary|#colorLiteral|Color\(red' WorshipHub --include='*.swift'`
 - Debug launch variables for screenshots: `WORSHIPHUB_SIGNIN=1`, `WORSHIPHUB_STORAGE=1`, plus the existing `WORSHIPHUB_TAB`, `WORSHIPHUB_PRACTICE`, `WORSHIPHUB_PAGE`, `WORSHIPHUB_SHEET`.
+
+## TestFlight release
+
+- One time: put your team id in `Config/Local.xcconfig` (`DEVELOPMENT_TEAM = <team id>`, not committed), sign in to Xcode with the
+  Apple Account of the paid team (Settings > Accounts), and create the app in App Store Connect with bundle ID `dev.jssoriao.worshiphub`.
+- Each release, from a worktree at `origin/main`: `apps/ios/scripts/release <version>` (same version as Android, see `docs/native-apps.md`).
+  It archives, uploads to App Store Connect and writes the "What's new" draft to `~/Downloads/worship-hub/ios`; it tags `ios-v<version>` locally
+  (push the tag separately). Processing takes 5 to 30 minutes, then add the build to a TestFlight group.
+- Testers install the TestFlight app and open the group's public link. Builds expire after 90 days. Share the link privately, like the Android file.
