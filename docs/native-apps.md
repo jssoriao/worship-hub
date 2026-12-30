@@ -5,8 +5,9 @@ it. This file holds the decisions both apps share, so they behave the same. Each
 system bars and Liquid Glass; Android: Material 3, see "Platform look"), but the screens, words, rules and behaviour are
 the ones below. When a decision changes, change it here in the same pull request.
 
-v1 is for the worship team: practise with the stems, read charts, see services, and use all of it offline. Editing
-(chords, sections, lyrics, charts, services, members) stays on the web.
+v1 is for the worship team: practise with the stems, read charts, see services, and use all of it offline. The apps edit
+only ChordPro charts (see "ChordPro editor on the phone") and the beats of a song on the device; the rest of editing (chords and
+lyrics from the analysis, sections, services, members) stays on the web.
 
 ## Building against the API
 
@@ -157,14 +158,18 @@ a song lives and what the song has, not the app's mode.
   and beats. The screens unlock by what is there: beats give the click and bars, an analysis gives the analysis sheet
   with line and word highlights, cues give section follow; a song with only a chart and stems still plays, with Scroll or
   Pages to move through the chart by hand.
-- **Libraries** (the church switcher lists them; one is open at a time, they are never mixed into one list):
-  - **On this device**: no account needed, outside every church. The app opens on it when nobody is signed in.
-  - **My Songs**: a personal account, which is a church with one member on the server (see `docs/plan.md`).
-  - **A church** the person belongs to, as today.
+- **Libraries** (one is open at a time, they are never mixed into one list):
+  - **On this device**: no account needed, outside every church. The app opens on it when nobody is signed in; signed in,
+    the account menu has "On This Device" next to the church.
+  - **A church** the person belongs to.
+  - **My Songs** (a personal account, which is a church with one member on the server, see `docs/plan.md`) is not
+    built yet.
 
   Songs belong to their library: a device song is not moved into a church, and joining or leaving a church moves no
-  songs (whether a device song can be copied into My Songs is open).
-- **Order of work**: the device library and import first, then personal accounts, then splitting.
+  songs (whether a device song can be copied into My Songs is open; the API has no route for it).
+  A device song never touches the network, and what only a church has (Services, Refresh Song, church actions) is not
+  shown for it, as what only a device has (rename, import, remove, beats) is not shown for a church song. Opening a
+  library closes the song open from the other one.
 
 ### On this device (no account)
 
@@ -174,6 +179,15 @@ a song lives and what the song has, not the app's mode.
   stems take their names from the files and are put in band order. Copied into the app's own storage (iOS Application
   Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 1 GB) never removes
   them; Storage shows them apart and removes one only when asked.
+- **Android import checks**: a zip is copied to a temporary file in the app's cache and read from its central directory
+  by the app's own reader (a name with `..`, an absolute name, a drive letter, a NUL, or a symlink refuses the whole
+  import; `__MACOSX`, dot files and non-audio entries are skipped; the first folder level groups the stems). At most 64
+  stems, 2 GiB per file, 8 GiB per song (the zip's copy and its inflated bytes share that budget) and 5000 zip entries; the phone must keep 1 GB free; a file must start like its extension says (WAV, MP3 frame or ID3, AAC
+  ADTS, M4A, FLAC). A song is written to a staging folder and moved into place when complete, so a failed import
+  leaves nothing. Android shares a zip to the app (`ACTION_VIEW`, `ACTION_SEND`; no other component is exported) and asks
+  before leaving the open library; loose audio files come through the picker only.
+- **Song details**: title (device songs may repeat a title), artist, key, BPM and meter; the About sheet has Edit Details,
+  Import Chart File, Edit Chart, Beats and Remove.
 - Nothing imported is uploaded anywhere. The person must have the right to use the audio (it stays on their device).
 - **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.txt`) or write one in the ChordPro editor.
 - **Services**: not needed here (setlists on the device may come later).
@@ -181,10 +195,16 @@ a song lives and what the song has, not the app's mode.
 ### ChordPro editor on the phone (everyone)
 
 The first editing tool in the apps, for device songs and for church songs (editors and up, saved with the API's
-`PUT chart.pro`, as on the web). It is the web's `ChartEditor` on a phone: the text with chords in brackets, sections
+`PUT chart.pro`, as on the web; the permission is the server's answer, never a role name, and with no network a church
+chart cannot be edited). It is the web's `ChartEditor` on a phone: the text with chords in brackets, sections
 (`{start_of_verse}`, `{comment}`), the key and key changes (`{key}`, the "Key change" list), and **Mark cue**, which puts
 `{cue: m:ss}` for the current playhead at the cursor (a cue per section, or per line for those who want finer follow).
-The web's Chords and Lyrics edit modes come to the apps later, not now.
+The editor is full screen, with the tab bar and the play bar hidden and its own mini transport; Save stores and closes it,
+Back or Cancel with unsaved text asks "Save your changes?" (Save, Don't Save, Cancel), and so does anything else that would
+leave (a library switch, a shared zip, sign-out). A chart is at most 512 KiB on the device and 200 KiB for a church; NUL
+and bidirectional control characters are refused; line endings are normalised. An imported chart file shows a preview
+first (Cancel, Save or Replace Chart) and is not applied until then. A blank chart deletes the chart of a device song and
+is refused for a church song. The web's Chords and Lyrics edit modes come to the apps later, not now.
 
 ### Beats (optional, off unless the person sets them)
 
@@ -193,8 +213,10 @@ Most people only want a chart with lyrics and chords; the click and bars are ext
 - **BPM and time signature**: typed, or the BPM tapped while listening ("Tap tempo"). The first beat is tapped (or the
   song's start is used), and a steady grid is made from it.
 - **Tap along** (optional): tap every beat through the song, for songs whose tempo changes; the taps become the grid.
-- Stored like the manifest's `music` (beats, downbeats, bpm, meter), so the click and the player work as they do for
-  church songs.
+- Stored like the manifest's `music` (beats, downbeats, bpm, meter) in `beats.json` next to `song.json` (bpm and meter
+  are also in `song.json`), so the click and the player work as they do for church songs. Tap Along needs at least 8
+  taps and carries the last tempo to the end of the song; typing a value after taps discards the taps. The click is
+  heard while editing and the saved grid comes back on Cancel. The Click button shows only for a song that has beats.
 
 ### Splitting a song (planned, needs an account)
 
