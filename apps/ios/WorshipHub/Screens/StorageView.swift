@@ -29,18 +29,18 @@ struct StorageView: View {
       DeviceStorageSection(rows: deviceRows, deleting: $deletingSong, deletingBroken: $deletingBroken)
       if !rows.isEmpty || model.isSignedIn {
       Section {
+        LabeledContent("Church downloads", value: "\(total.sizeText) of \(StemFiles.limit.sizeText)").themedRow()
         Picker("Quality", selection: $quality) {
           ForEach(OfflinePrefs.Quality.allCases) { Text($0.label).tag($0) }
         }
         .themedRow()
         Toggle("Stems on Mobile Data", isOn: $onMobileData).tint(Theme.brand).themedRow()
+      } header: {
+        Text("Downloaded from Churches")
       } footer: {
         Text("Auto: Data Saver on mobile data, Standard on Wi-Fi.").foregroundStyle(Theme.mutedForeground)
       }
-      Section {
-        LabeledContent("Used", value: "\(total.sizeText) of \(StemFiles.limit.sizeText)").themedRow()
-      }
-      Section("Songs") {
+      Section("Church Songs") {
         if rows.isEmpty { Text("Nothing saved").foregroundStyle(Theme.mutedForeground).themedRow() }
         ForEach(rows) { row in
           VStack(alignment: .leading, spacing: 2) {

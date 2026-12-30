@@ -35,7 +35,7 @@ struct BeatsSheet: View {
   @State private var draft = BeatDraft()
   @State private var message: String?
   /// this sheet started the playback now running (a preview or a tap along): only that is stopped when the sheet ends
-  @State private var startedPlayback = false
+  @State private var playback = SheetPlayback()
   @State private var previewing = false
   private var player: PlayerModel { model.player }
   private var normal: Bool { abs(player.tempo - 1) < 1e-6 && player.key == 0 }
@@ -178,7 +178,7 @@ struct BeatsSheet: View {
     message = nil
     draft.startAlong()
     endPreview()
-    startedPlayback = true
+    playback.begin(wasPlaying: player.isPlaying)
     player.playFromStart()
   }
   private func tapAlongBeat(_ timestamp: TimeInterval) {
@@ -196,22 +196,20 @@ struct BeatsSheet: View {
   }
   /// Stops playback only if this sheet started it.
   private func stopAlong() {
-    if startedPlayback, player.isPlaying { player.togglePlay() }
-    startedPlayback = false
+    if playback.shouldStop(isPlaying: player.isPlaying) { player.togglePlay() }
   }
   private func togglePreview() {
     if previewing {
       endPreview()
-      if startedPlayback, player.isPlaying { player.togglePlay() }
-      startedPlayback = false
+      if playback.shouldStop(isPlaying: player.isPlaying) { player.togglePlay() }
     } else if let set = result {
       previewing = true
       player.previewBeats(set)
       if !player.isPlaying {
         // from just before the first beat
         player.seekTo(max(0, Double(set.beats.first ?? 0) / 1000 - 1))
+        playback.begin(wasPlaying: false)
         player.togglePlay()
-        startedPlayback = true
       }
     }
   }

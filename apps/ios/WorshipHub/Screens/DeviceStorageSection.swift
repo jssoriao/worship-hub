@@ -6,8 +6,10 @@ struct DeviceStorageSection: View {
   @Binding var deleting: Song?
   @Binding var deletingBroken: DeviceID?
   var body: some View {
-    if !rows.isEmpty {
-      Section {
+    Section {
+      if rows.isEmpty {
+        Text("Nothing saved").foregroundStyle(Theme.mutedForeground).themedRow()
+      } else {
         LabeledContent("Total", value: rows.reduce(0) { $0 + $1.bytes }.sizeText).themedRow()
         ForEach(rows) { row in
           VStack(alignment: .leading, spacing: 2) {
@@ -25,11 +27,11 @@ struct DeviceStorageSection: View {
             }
           }
         }
-      } header: {
-        Text("On This Device")
-      } footer: {
-        Text("Songs on this device are never removed automatically.")
       }
+    } header: {
+      Text("On This Device")
+    } footer: {
+      Text("Songs on this device are never removed automatically.")
     }
   }
 }

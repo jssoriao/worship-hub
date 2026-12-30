@@ -213,6 +213,16 @@ public actor DeviceLibrary {
   }
   /// song.json of `id`: the folder's own id, the right schema, nothing else.
   private func readEntry(_ id: String) -> Entry? {
+    if let base = folder(id), Self.hasChartLeftovers(base) { recoverChart(in: base, id: id) }
+    return readEntryRaw(id)
+  }
+  private static func hasChartLeftovers(_ base: URL) -> Bool {
+    [chartMarker, chartTemp, chartTrash].contains { name in
+      var info = stat()
+      return lstat(base.appendingPathComponent(name).path, &info) == 0
+    }
+  }
+  private func readEntryRaw(_ id: String) -> Entry? {
     guard let base = folder(id), let data = try? Data(contentsOf: base.appendingPathComponent("song.json")),
       let entry = try? JSONDecoder().decode(Entry.self, from: data), entry.id == id, entry.schemaVersion <= Entry.currentSchema
     else { return nil }
@@ -322,30 +332,158 @@ public actor DeviceLibrary {
   }
   // MARK: Chart
   /// Keeps `data` as the song's chart (replacing one), after the one text rule. Returns the text kept.
+  ///
+  /// Journalled, so a crash or a failure at any point leaves the old chart or the new one, never neither, and the song's key and
+  /// the chart agree: the new text is written to `chart.pro.tmp` and read back, then `chart.op` (the operation and the key to
+  /// set) is written, then the temporary file is renamed over `chart.pro`, the key is saved, and the marker is removed. A marker
+  /// found later (`recoverChart`, before any read) is finished, never undone.
   @discardableResult
   public func importChart(_ id: String, _ data: Data) throws -> String {
     prepare()
     guard readEntry(id) != nil, let base = folder(id) else { throw ImportError.damaged }
     let text = try ChartFileText.validate(data, maxBytes: limits.maxChartBytes)
-    try replaceChart(Data(text.utf8), in: base)
-    try mutate(id) { entry in
-      if entry.key == nil, let key = ChartFileText.key(of: text) { entry.key = key }
+    let temporary = base.appendingPathComponent(Self.chartTemp)
+    let marker = base.appendingPathComponent(Self.chartMarker)
+    do {
+      try Data(text.utf8).write(to: temporary)
+      guard (try? Data(contentsOf: temporary)) == Data(text.utf8) else { throw ImportError.damaged }
+      try fault(.replaceTempWritten)
+    } catch {
+      if !(error is SimulatedCrash) { try? FileManager.default.removeItem(at: temporary) }
+      throw error
+    }
+    let journal = ChartJournal(op: .replace, key: ChartFileText.key(of: text))
+    do {
+      try JSONEncoder().encode(journal).write(to: marker, options: .atomic)
+      try fault(.replaceMarkerWritten)
+    } catch {
+      if !(error is SimulatedCrash) {
+        try? FileManager.default.removeItem(at: marker)
+        try? FileManager.default.removeItem(at: temporary)
+      }
+      throw error
+    }
+    do {
+      try finishChart(in: base, id: id, journal: journal)
+    } catch {
+      // the change is decided (the marker is down): finish it now if possible, else the next read does
+      if !(error is SimulatedCrash) {
+        // before the rename nothing has changed: undo it. After it the new chart is in place: finish.
+        if FileManager.default.fileExists(atPath: temporary.path) {
+          try? FileManager.default.removeItem(at: marker)
+          try? FileManager.default.removeItem(at: temporary)
+        } else {
+          recoverChart(in: base, id: id)
+          if !FileManager.default.fileExists(atPath: marker.path) { return text }
+        }
+      }
+      throw error
     }
     return text
-  }
-  private func replaceChart(_ data: Data, in base: URL) throws {
-    let temporary = base.appendingPathComponent("chart.pro.tmp")
-    try data.write(to: temporary)
-    guard (try? Data(contentsOf: temporary)) == data, Darwin.rename(temporary.path, base.appendingPathComponent("chart.pro").path) == 0 else {
-      try? FileManager.default.removeItem(at: temporary)
-      throw ImportError.damaged
-    }
   }
   public func removeChart(_ id: String) throws {
     prepare()
     guard readEntry(id) != nil, let base = folder(id) else { throw ImportError.damaged }
-    let file = base.appendingPathComponent("chart.pro")
-    if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+    let marker = base.appendingPathComponent(Self.chartMarker)
+    guard FileManager.default.fileExists(atPath: base.appendingPathComponent("chart.pro").path) else { return }
+    let journal = ChartJournal(op: .remove, key: nil)
+    do {
+      try JSONEncoder().encode(journal).write(to: marker, options: .atomic)
+      try fault(.removeMarkerWritten)
+    } catch {
+      if !(error is SimulatedCrash) { try? FileManager.default.removeItem(at: marker) }
+      throw error
+    }
+    do {
+      try finishChart(in: base, id: id, journal: journal)
+    } catch {
+      if !(error is SimulatedCrash) {
+        if FileManager.default.fileExists(atPath: base.appendingPathComponent("chart.pro").path) {
+          // still in place: undo the decision
+          try? FileManager.default.removeItem(at: marker)
+        } else {
+          recoverChart(in: base, id: id)
+          if !FileManager.default.fileExists(atPath: marker.path) { return }
+        }
+      }
+      throw error
+    }
+  }
+  // MARK: Chart journal
+  static let chartTemp = "chart.pro.tmp"
+  static let chartTrash = "chart.pro.trash"
+  static let chartMarker = "chart.op"
+  struct ChartJournal: Codable, Equatable {
+    enum Op: String, Codable { case replace, remove }
+    var op: Op
+    /// replace only: the key the new chart names, set on the song if it has none
+    var key: String?
+  }
+  /// The points where a test makes the operation stop, as a crash would (nothing after it runs, nothing is cleaned up).
+  enum ChartStep: Sendable, CaseIterable {
+    case replaceTempWritten, replaceMarkerWritten, replaceRenamed, replaceMetadataSaved
+    case removeMarkerWritten, removeRenamed, removeTrashDeleted
+  }
+  struct SimulatedCrash: Error {}
+  private var faults: (@Sendable (ChartStep) throws -> Void)?
+  func setFaults(_ faults: (@Sendable (ChartStep) throws -> Void)?) { self.faults = faults }
+  private func fault(_ step: ChartStep) throws { try faults?(step) }
+  /// Carries a decided operation to its end. Every step can be repeated, so it is also what recovery runs.
+  private func finishChart(in base: URL, id: String, journal: ChartJournal) throws {
+    let fm = FileManager.default
+    let temporary = base.appendingPathComponent(Self.chartTemp)
+    let live = base.appendingPathComponent("chart.pro")
+    let trashed = base.appendingPathComponent(Self.chartTrash)
+    let marker = base.appendingPathComponent(Self.chartMarker)
+    switch journal.op {
+    case .replace:
+      if fm.fileExists(atPath: temporary.path) {
+        // never put an unreadable file in place of the chart
+        guard let data = try? Data(contentsOf: temporary), (try? ChartFileText.validate(data, maxBytes: limits.maxChartBytes)) != nil else {
+          try? fm.removeItem(at: temporary)
+          try? fm.removeItem(at: marker)
+          return
+        }
+        guard Darwin.rename(temporary.path, live.path) == 0 else { throw ImportError.damaged }
+      }
+      try fault(.replaceRenamed)
+      if let key = journal.key, var entry = readEntryRaw(id), entry.key == nil {
+        entry.key = key
+        try writeEntry(entry, in: base)
+      }
+      try fault(.replaceMetadataSaved)
+    case .remove:
+      if fm.fileExists(atPath: live.path) {
+        try? fm.removeItem(at: trashed)
+        guard Darwin.rename(live.path, trashed.path) == 0 else { throw ImportError.damaged }
+      }
+      try fault(.removeRenamed)
+      try? fm.removeItem(at: trashed)
+      try fault(.removeTrashDeleted)
+    }
+    try? fm.removeItem(at: marker)
+  }
+  /// Before a song is read: finishes an operation a crash interrupted, and clears what no operation owns. A chart that is
+  /// the only valid copy is never deleted.
+  private func recoverChart(in base: URL, id: String) {
+    let fm = FileManager.default
+    let marker = base.appendingPathComponent(Self.chartMarker)
+    let temporary = base.appendingPathComponent(Self.chartTemp)
+    let trashed = base.appendingPathComponent(Self.chartTrash)
+    let live = base.appendingPathComponent("chart.pro")
+    if fm.fileExists(atPath: marker.path) {
+      if let data = try? Data(contentsOf: marker), let journal = try? JSONDecoder().decode(ChartJournal.self, from: data) {
+        if (try? finishChart(in: base, id: id, journal: journal)) != nil { return }
+        return  // could not finish now: left for the next read, the marker keeps the decision
+      }
+      // an unreadable marker decided nothing
+      try? fm.removeItem(at: marker)
+    }
+    try? fm.removeItem(at: temporary)
+    if fm.fileExists(atPath: trashed.path) {
+      // a removal's leftover with no marker: the chart goes back if nothing else is there
+      if fm.fileExists(atPath: live.path) { try? fm.removeItem(at: trashed) } else { _ = Darwin.rename(trashed.path, live.path) }
+    }
   }
   // MARK: Importing
   /// Reads a folder, zip or picked files without copying them.

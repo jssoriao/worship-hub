@@ -92,14 +92,18 @@ final class AppModel {
   }
   func cancelSwitch() {
     // the delivered zip is left where it is, but it no longer waits for the next import
-    if switchRequest == .openIn { pendingImport = nil }
+    if switchRequest == .openIn {
+      // an app-owned copy of the zip (Inbox or .incoming) goes; a file the person owns is never touched
+      if let copy = pendingImport?.cleanup { try? FileManager.default.removeItem(at: copy) }
+      pendingImport = nil
+    }
     switchRequest = nil
   }
   private func perform(_ request: SwitchRequest) async {
     switch request {
     case .device: await openDevice()
     case .church(let church):
-      if church.id == activeChurch?.id {
+      if church.id == activeChurch?.id, !serverOutOfStep {
         // the church already on the account: its saved copy shows at once, with or without signal
         if onDevice { await showSavedChurch() }
       } else {
@@ -122,7 +126,11 @@ final class AppModel {
       showingPlayer = false
     }
     songPageRequest = nil
-    if isSignedIn { onDevice = true }
+    if isSignedIn {
+      onDevice = true
+      // a signed-in person with no church yet leaves the church picker for their device songs
+      if phase == .choosingChurch { phase = .ready }
+    }
     await reloadDevice()
   }
   /// Leaves the device library for the active church, from its saved list; the list refreshes when there is signal.
@@ -289,8 +297,8 @@ final class AppModel {
     scanGeneration += 1
     importTask?.cancel()
     if importTask == nil {
-      // cancelled before copying: the delivered zip stays where it is and no other import can delete it
-      importCleanup = nil
+      // cancelled before copying: an app-owned copy of the zip goes, a file the person owns stays
+      removeImportCopy()
       releaseImport()
     }
   }
@@ -302,7 +310,11 @@ final class AppModel {
       url, inboxRoot: documents.appendingPathComponent("Inbox", isDirectory: true),
       incomingRoot: support.appendingPathComponent("device-library/.incoming", isDirectory: true)
     ) else { return }
-    guard importing == nil else { importResult = ImportError.busy.localizedDescription; return }
+    guard importing == nil else {
+      importResult = ImportError.busy.localizedDescription
+      if let copy = decision.cleanup { try? FileManager.default.removeItem(at: copy) }
+      return
+    }
     pendingImport = decision
     if SwitchPolicy.needsPrompt(open: openSongLibrary, destination: .device) {
       switchRequest = .openIn
@@ -472,6 +484,7 @@ final class AppModel {
         return
       }
       account = found
+      serverChurchId = nil
       await saved.save(found, for: "account")
       churches = try await api.churches()
       await saved.save(churches, for: "churches")
@@ -549,26 +562,48 @@ final class AppModel {
     churches = []
     songs = []
     nextService = nil
+    serverChurchId = nil
   }
 
   // MARK: Church and songs
 
-  private let switches = SerialRunner()
-  /// Church switches run one at a time, in the order asked: the server's active church and the screen end on the newest.
+  private let switches = ChoiceQueue()
+  /// The church the server believes is active, when the app could not confirm it matches the account on screen (a switch that
+  /// was overtaken after the server moved, or whose rollback failed). nil: they agree.
+  private var serverChurchId: String?
+  /// the server is on another church than the account on screen: church calls must first put it back
+  private var serverOutOfStep: Bool { serverChurchId != nil && serverChurchId != account?.activeChurchId }
+  /// Church switches run one at a time, in the order asked. The choice is counted when it is asked for (a later choice, church or
+  /// device, makes every earlier one write nothing, even one still waiting its turn).
   func choose(_ church: Church) async {
-    await switches.run { await self.switchChurch(church) }
-  }
-  private func switchChurch(_ church: Church) async {
     problem = nil
-    // one church switch at a time: the newest wins, an older one can no longer write
+    switchFailure = nil
     libraryToken.advance()
     let token = libraryToken
+    await switches.run(captured: token, current: { self.libraryToken }) { await self.switchChurch(church, token: token) }
+  }
+  private func switchChurch(_ church: Church, token: LibraryToken) async {
+    let previous = account?.activeChurchId
     do {
       try await api.setActiveChurch(church.id)
+      serverChurchId = church.id
+      // overtaken by a newer choice: it writes nothing, and the next church call puts the server back in step
       guard libraryToken.isCurrent(token) else { return }
       // the account answers before the screen leaves its library, so a failure keeps the one on screen
-      let found = try await api.account()
+      let found: Account?
+      do {
+        found = try await api.account()
+      } catch {
+        // the server moved but the app can't follow: put the server back where the screen is
+        if let previous, (try? await api.setActiveChurch(previous)) != nil { serverChurchId = nil }
+        throw error
+      }
       guard libraryToken.isCurrent(token) else { return }
+      guard let found else {
+        await forgetSaved()
+        await showSignedOut()
+        return
+      }
       // songs belong to a church: the open one closes
       player.close()
       showingPlayer = false
@@ -576,7 +611,8 @@ final class AppModel {
       onDevice = false
       songs = []
       account = found
-      if let account { await saved.save(account, for: "account") }
+      serverChurchId = nil
+      await saved.save(found, for: "account")
       let cached = Self.sorted(await savedValue([Song].self, "songs") ?? [])
       guard libraryToken.isCurrent(token) else { return }
       songs = cached
@@ -584,10 +620,12 @@ final class AppModel {
       phase = .ready
       await loadSongs()
     } catch APIError.signedOut {
+      guard libraryToken.isCurrent(token) else { return }
       await showSignedOut()
     } catch {
+      guard libraryToken.isCurrent(token) else { return }
       problem = error.message
-      if libraryToken.isCurrent(token) { switchFailure = error.isOffline ? "Can't reach the church without a connection. Try again when you're online." : error.message }
+      switchFailure = error.isOffline ? "Can't reach the church without a connection. Try again when you're online." : error.message
     }
   }
   /// why a switch to a church did not happen (shown on any library screen)
@@ -609,6 +647,10 @@ final class AppModel {
       songs = Self.sorted(cached)
     }
     do {
+      if serverOutOfStep, let id = account?.activeChurchId {
+        try await api.setActiveChurch(id)
+        serverChurchId = nil
+      }
       let fetched = try await fresh("songs", scope: scope) { try await api.songs() }
       guard libraryToken.isCurrent(token) else { return }
       songs = Self.sorted(fetched)

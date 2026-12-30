@@ -45,9 +45,11 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 ## Screens
 
 - Two tabs: **Songs** and **Services** (bottom navigation; a sidebar on tablets where the platform does that).
-- **Songs**: the active church's songs (title, then artist and key; a mark on the one open in the player), with search
-  and pull to refresh. The title bar is the church's name. Its account menu: the email, Switch Church (when there are
-  several), Storage, Sign Out.
+- **Songs**: the open library's songs (title, then artist and key; a mark on the one open in the player), with search
+  and pull to refresh. The title bar is the library's name (On This Device, or the church). Its account menu (the person icon):
+  signed in, the email and a Library section (On This Device, then each church, a check on the open one), Storage, Appearance,
+  Sign Out; signed out, "Sign In to a Church", Storage, Appearance. A signed-in person with no active church sees the church
+  picker, which also has On This Device.
 - **Song page** (from Songs or a service): the song's chart (see "Charts") with a key bar at the bottom, and Play. A song
   opened from a service starts in that service's key (`Chords.serviceShift(songKey:serviceKey:)` on iOS) unless a key is
   already saved for the song.
@@ -149,10 +151,11 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   saved before (same name, same size, same bytes). Tidying looks at the total again after each song it removes.
 - **The next service**: its songs' charts, analyses and manifests are saved ahead (small); their stems download only when
   a song is opened. Nobody is asked to download a service.
-- **Storage** (account menu, low key): Quality, Stems on Mobile Data, space used of 1 GB (a shared stem counts once), and
-  each song of any of the person's churches or of this device, by its real title ("Removed song" only for a song in none
-  of their saved lists), with its size, what it has (stems and qualities, chart, lyrics), when it was downloaded and last played. Swipe (or a
-  button) to remove one; Remove All.
+- **Storage** (account menu, low key): On This Device first (its songs, or "Nothing saved"), then, when signed in or
+  something is saved, Downloaded from Churches: "Church downloads" (used of the 1 GB limit, church downloads only; a stem two songs
+  share counts once), Quality, Stems on Mobile Data, and Church Songs: each song of any of the person's churches by its real title
+  ("Removed song" only for a song in none of their saved lists), with its size, what it has (stems and qualities, chart, lyrics),
+  when it was downloaded and last played. Swipe (or a button) to remove one; Remove All (church downloads only).
 
 ## Where songs come from (planned)
 
@@ -291,9 +294,15 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   Every library switch advances a library token. A church loader captures the church id and the token before its first await and
   writes the screen or the offline cache only while both still hold, under the captured church's key (a slow church A answer is
   never saved as church B's copy, nor written after switching to the device).
-- **Church switches run one at a time**, in the order asked (iOS `SerialRunner`), so the server's active church and the screen end on
-  the newest choice. The new church's account is fetched before the screen leaves its current library; if that fails the previous
-  library stays and the failure shows. The church's songs list is cleared when the switch lands, so no other library's rows show.
+- **One latest choice** (iOS `ChoiceQueue` over `LibraryToken`): every choice (a church, On This Device, sign-in, sign-out) advances the
+  token when it is asked for, not when it starts. Church switches run one at a time in the order asked, but a queued one that was
+  overtaken by a newer choice never starts, and one already running writes nothing to the screen or the cache. So church B, church C,
+  then On This Device ends on the device with nothing of B or C shown or saved. On This Device applies at once (it needs no network).
+- **A church switch is all or nothing.** The new church's account is fetched before the screen leaves its current library. If that
+  fails after the server already moved, the app asks the server to go back to the church still on screen and shows the failure; the
+  previous library and its offline copy stay. If the switch is overtaken after the server moved, the app remembers the server is out of
+  step and puts it back before the next church request (and before going back to the church on screen). The church's songs list is
+  cleared when the switch lands, so no other library's rows show. A signed-in person with no church can still choose On This Device.
 - **Beat draft** (iOS `BeatDraft`): the saved beats stay the draft while a tap along runs; Cancel brings them back untouched. Done
   applies the chosen downbeat once. A downbeat shift of 0 never rebuilds bar lines, so reopening and saving keeps them.
 - **Device songs stay out of church features**: never in services, the Home next-service card, live mode, church storage or any
@@ -322,10 +331,15 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   CRC-32; a failure refuses the whole import and removes staging. No compression-ratio rule (silence compresses extremely). A single
   wrapper folder is stripped, then the first folder level is the group. A chart at the top (`.pro .cho .chordpro .crd`) is the chart.
 - **Open in / share**: zips only. The app always imports into the device library (asks "Stop playing?" first when a church song is
-  open; Cancel leaves the delivered zip where it is and forgets it, so no later import deletes it). The app-owned copy is deleted
-  when its own import ends (imported, refused or failed); a scan cancelled before copying deletes nothing. Only a zip inside the
-  Documents Inbox or the app's `.incoming` folder is deleted afterwards (the exact canonical path); every other location is kept.
+  open). The app-owned copy is deleted when its import ends however it ends (imported, refused, failed, cancelled, or the
+  "Stop playing?" answer was Cancel, or another import was busy). Only a zip inside the Documents Inbox or the app's `.incoming`
+  folder is deleted (the exact canonical path); every other location is kept.
   Android: `ACTION_VIEW`/`SEND` with `application/zip`, copy the content URI to the cache, same importer, delete the cache copy.
+- **Chart changes are journalled** (`DeviceLibrary`): replace writes `chart.pro.tmp` and reads it back, writes `chart.op` (operation and the
+  key to set), renames over `chart.pro`, saves the key, removes the marker; remove renames to `chart.pro.trash`, deletes it, removes the
+  marker. Before any read of a song a leftover marker is finished (never undone once the rename happened), a temp file with no marker is
+  discarded, and a trashed chart with no live one and no marker is restored. A failure before the rename is undone and reported; the
+  only valid chart is never deleted. Android needs the same.
 - **Chart (stopgap, no editor yet)**: one `chart.pro` per song from Import a Chart File (`.pro .cho .chordpro .crd`, or `.txt` picked by
   hand) or Paste Lyrics & Chords, always through a preview with Save / Replace Chart. Text rule `ChartFileText.validate`: at most 512 KB
   before decoding, NUL refused, UTF-8, else UTF-16 with BOM, else Latin-1, control and format characters removed except newline, tab,
@@ -336,7 +350,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   About sheet: typed BPM 30-300 and time signature (labels `4/4`, `6/8`, `12/8`), first beat, tap tempo, and tap along (at least 8 taps).
   Tap tempo, tap along and Preview need tempo 100 % and key 0; the sheet shows "Reset Key and Tempo" when they are not. Preview plays
   the song with the unsaved beats as a click and puts the saved beats and the click back when it ends. Cancel stops only playback
-  the sheet started itself. A nudge earlier drops beats that would fall before 0 (spacing and bar lines of the rest stay); it never
+  the sheet started itself (`SheetPlayback`); a song already playing when tap along starts keeps playing. A nudge earlier drops beats that would fall before 0 (spacing and bar lines of the rest stay); it never
   stacks beats on 0. Heard position = `position - (now - eventTimestamp) - (outputLatency + ioBuffer)`.
   Storage is integer milliseconds; the player uses seconds.
 - **Partial restore**: a song whose `song.json` lists a stem that is missing has no audio at all (never a partial mix), shows as
@@ -346,7 +360,8 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   Delete never full-swipes (swipe order: Rename, Delete). A folder that can't be opened is deleted through the same confirmation
   ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
 - **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat" / "Chart only" / "Stems missing" / "Can't open
-  this song"); church downloads are a separate section ("Downloaded from Churches"); Remove All never touches device songs.
+  this song", or one "Nothing saved" row); church downloads are a separate section ("Downloaded from Churches", with "Church downloads"
+  = used of the 1 GB limit, so the limit never reads as the device's); Remove All never touches device songs.
 
 **Shared test vectors**: `BeatGrid(120 bpm, 4, first 1.5 s, duration 4 s)` = beats 1500, 2000, 2500, 3000, 3500 ms, downbeats at indices 0 and 4;
 `TapTempo([0, 0.5, 1.0, 1.5])` = 120 bpm; `[0, 0.5, 1.0, 3.5]` restarts at the 2 s gap; gaps 0.5, 0.5, 0.6, 0.6 give median 0.55 = 109.1 bpm;

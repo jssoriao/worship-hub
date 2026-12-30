@@ -14,6 +14,17 @@ struct ChurchPickerView: View {
         .frame(maxWidth: .infinity)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+      Button {
+        model.requestSwitch(.device)
+        if inSheet { dismiss() }
+      } label: {
+        HStack {
+          Label("On This Device", systemImage: "iphone").foregroundStyle(Theme.foreground)
+          Spacer()
+          if model.showingDevice { Image(systemName: "checkmark").foregroundStyle(Theme.highlight) }
+        }
+      }
+      .themedRow()
       ForEach(model.churches) { church in
         Button {
           Task {
@@ -33,9 +44,9 @@ struct ChurchPickerView: View {
         Label(problem, systemImage: "exclamationmark.triangle").problemText().themedRow()
       }
     }
-    .overlay {
+    .overlay(alignment: .bottom) {
       if model.churches.isEmpty {
-        ContentUnavailableView("No Churches", systemImage: "building.2", description: Text("Ask a church admin to add you."))
+        Text("No churches yet. Ask a church admin to add you.").font(.footnote).foregroundStyle(Theme.mutedForeground).padding()
       }
     }
     .appList()
