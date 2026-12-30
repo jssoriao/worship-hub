@@ -20,6 +20,7 @@
 #   - the app already exists in App Store Connect with the bundle ID of project.yml; scheme and project are named WorshipHub
 #   - MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml are placeholders: this script sets both on the command line
 #   - the "What's new" file is only the commit subjects of apps/ios and contracts since the last tag: rewrite it for testers
+#   - -skipPackagePluginValidation lets the OpenAPI generator plug-in (pinned in Package.resolved) run without Xcode's approval prompt
 #   - it never runs in CI and handles no key or password; Xcode's own login signs and uploads
 set -euo pipefail
 OUT_DIR=${WH_IOS_DIR:-$HOME/Downloads/worship-hub/ios}
@@ -54,7 +55,7 @@ mkdir -p "$OUT_DIR"
 archive=$OUT_DIR/WorshipHub-$version.xcarchive
 rm -rf "$archive"
 xcodebuild archive -quiet -project WorshipHub.xcodeproj -scheme WorshipHub -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates \
+  -destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates -skipPackagePluginValidation \
   MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build"
 # upload straight to App Store Connect (automatic signing makes the distribution certificate and profile)
 options=$(mktemp "${TMPDIR:-/tmp}/wh-export.XXXXXX")
