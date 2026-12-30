@@ -1,19 +1,14 @@
 # Brand
-
-The app icon: two raised hands that form a W, a light between them, and a cross, painted in warm gold on deep blue.
-
-- `icon.png`: the icon as a tile on a transparent background (docs, the web).
-- `app-icon-master.png`: the full-bleed master (1024 x 1024, no frame and no white corners) the web icons are cut from.
-  Rebuild them with `node apps/web/scripts/make-icons.mjs <source picture>` (writes this file and `apps/web/src/web/public/`:
-  `favicon-32.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (art inside the central 80%), `apple-touch-icon.png`).
-  `favicon.svg` and the logo mark (`apps/web/src/web/components/Wordmark.tsx`) are drawn by hand. The source picture stays outside the repo.
-- `app-icon.png`: the square art (1024 x 1024) the apps use. The tile's frame is left out (iOS and Android give icons their
-  own shape); the art keeps its full width, and the room above and below is a blurred copy of it.
-
-Where the apps take it from:
-
-- iOS: `apps/ios/WorshipHub/AppIcon.icon` (Icon Composer), with `app-icon.png` as its one layer.
-- Android: `apps/android/app/src/main/res/drawable-nodpi/ic_launcher_art.png` (512 px), placed in the part of the adaptive icon
-  launchers show (`drawable/ic_launcher_foreground.xml`), on the art's dark navy.
-
-A new icon: replace `app-icon.png` and those two copies, then rebuild both apps.
+The logo mark: two raised hands around a four-point star, the arch between them (the W), and three ripples under it, in warm gold
+on deep navy. It was drawn from the first app icon (painted art) and no longer has the cross of that art.
+- `mark.svg`: the mark, the one source. Dark-theme colours. The in-app drawing is `apps/web/src/web/components/Wordmark.tsx` (`LogoMark`,
+  with theme colours); a test checks that both use the same hand shape.
+- `app-icon.png`: the icon, 1024 x 1024, full bleed on the navy gradient (what stores and docs show; each platform gives it its own shape).
+- `app-icon-foreground.png`: the mark alone on transparent (the iOS layer).
+- `icon.png`: the icon as a rounded tile on a transparent background (docs).
+Everything is made by `node apps/web/scripts/make-icons.mjs` (run in `apps/web`; needs `pnpm install` for `sharp`). It writes these files,
+the web icons in `apps/web/src/web/public/` (`favicon-32.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`;
+`favicon.svg` is drawn by hand from the same shapes), the iOS layer (`apps/ios/WorshipHub/AppIcon.icon/Assets/art.png`, on a navy gradient fill
+set in `icon.json`) and the Android adaptive icon layers (`drawable-nodpi/ic_launcher_background.png`, `ic_launcher_foreground.png` and the
+one-colour `ic_launcher_monochrome.png` that Android 13+ tints for themed icons; the mark is smaller there because launchers crop to a circle).
+A new icon: change `mark.svg`, run the script, rebuild both apps.
