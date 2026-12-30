@@ -16,6 +16,13 @@
 # The signing key lives outside the repo, in ~/.android-keys/worship-hub-release.jks; its password is the Keychain item
 # `worship-hub-android-signing` (your user name is the account). The first run creates the key. Back up the key file and its password
 # together (a password manager): phones only install an update signed with the same key.
+#
+# Requirements and assumptions (read the script before you run it: it signs software with your release key):
+#   - a Mac with Homebrew's openjdk@21 and the Android command-line tools (defaults below, or set JAVA_HOME and ANDROID_HOME)
+#   - a full git clone (not shallow), remote `origin`, branch `main`
+#   - the Gradle build reads -PversionCode and -PversionName and signs with WH_KEYSTORE and WH_KEYSTORE_PASSWORD
+#   - the "What's new" file is only the commit subjects of apps/android and contracts since the last tag: rewrite it for testers
+#   - it never runs in CI; the key password stays in the Keychain and in this script's environment only
 set -euo pipefail
 SERVICE=${WH_SIGNING_SERVICE:-worship-hub-android-signing}
 KEYSTORE=${WH_KEYSTORE_FILE:-$HOME/.android-keys/worship-hub-release.jks}

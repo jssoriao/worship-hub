@@ -14,6 +14,13 @@
 # It makes the archive in ~/Downloads/worship-hub/ios (or $WH_IOS_DIR), uploads it, writes a "What's new" draft next to
 # it for TestFlight's "What to Test", and makes the git tag ios-v<version> on HEAD (local; push it with: git push origin
 # ios-v<version>). After the upload, App Store Connect processes the build for 5 to 30 minutes, then it shows in TestFlight.
+#
+# Requirements and assumptions (read the script before you run it: it signs and uploads software under your Apple account):
+#   - a Mac with Xcode (default /Applications/Xcode.app, or set DEVELOPER_DIR) and xcodegen; a full git clone (not shallow), remote `origin`, branch `main`
+#   - the app already exists in App Store Connect with the bundle ID of project.yml; scheme and project are named WorshipHub
+#   - MARKETING_VERSION and CURRENT_PROJECT_VERSION in project.yml are placeholders: this script sets both on the command line
+#   - the "What's new" file is only the commit subjects of apps/ios and contracts since the last tag: rewrite it for testers
+#   - it never runs in CI and handles no key or password; Xcode's own login signs and uploads
 set -euo pipefail
 OUT_DIR=${WH_IOS_DIR:-$HOME/Downloads/worship-hub/ios}
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -50,7 +57,7 @@ xcodebuild archive -quiet -project WorshipHub.xcodeproj -scheme WorshipHub -conf
   -destination 'generic/platform=iOS' -archivePath "$archive" -allowProvisioningUpdates \
   MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build"
 # upload straight to App Store Connect (automatic signing makes the distribution certificate and profile)
-options=$(mktemp -t wh-export).plist
+options=$(mktemp "${TMPDIR:-/tmp}/wh-export.XXXXXX")
 trap 'rm -f "$options"' EXIT
 cat > "$options" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

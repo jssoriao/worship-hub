@@ -86,3 +86,5 @@ variable `WORSHIPHUB_THEME=dark|light|system` (`SIMCTL_CHILD_WORSHIPHUB_THEME` t
   It archives, uploads to App Store Connect, writes a "What's new" draft (output folder: `$WH_IOS_DIR`) and tags `ios-v<version>` locally.
   Processing takes 5 to 30 minutes, then add the build to a TestFlight group. Builds expire after 90 days.
 - Forking: change `PRODUCT_BUNDLE_IDENTIFIER` in `project.yml` to your own, set your team id in `Config/Local.xcconfig`, then run `xcodegen`.
+- The checked-in `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are placeholders; the release script sets the real ones.
+- Review `scripts/release` (and any change to it) before running it: it signs and uploads under your Apple account.
