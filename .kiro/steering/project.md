@@ -41,6 +41,8 @@ Native apps (what iOS and Android must do the same way: `docs/native-apps.md`, r
   Contrast (WCAG AA: text 4.5, rings and icons 3) of every token pair in both themes is tested in `apps/web/test/theme.test.ts`: a new token pair joins `PAIRS`.
   The wordmark ("Worship Hub", sign-in card and sidebar header only) is Cormorant (`@fontsource/cormorant`, SIL OFL, listed in `THIRD_PARTY_NOTICES.md`),
   `components/Wordmark.tsx`. Web icons are made from `brand/app-icon-master.png` by `apps/web/scripts/make-icons.mjs`.
+  The native apps take the same colours from `contracts/theme-tokens.json` (every colour token of both themes as hex plus alpha, made from `index.css` by
+  `src/shared/theme-tokens.ts`): after changing a colour in `index.css`, run `pnpm theme-tokens`; `test/theme-tokens.test.ts` fails when the file is out of date.
 - UI principle: compact first. The people using it are not technical, so desktop pages stay dense and simple (small controls, one-line rows, few
   clicks). Phones will get their own design later (larger text and controls, not a shrunk copy of desktop); until then work targets desktop.
 - MIDI (`/midi`, `apps/web/src/web/pages/MidiPage.tsx`), for everyone, in the sidebar after Services: play a MIDI keyboard (Web MIDI, `apps/web/src/web/lib/midi-input.ts`;

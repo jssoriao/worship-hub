@@ -13,4 +13,5 @@ What the native apps (and any other client) build against.
   `set-auth-token` header is the session token, sent as `Authorization: Bearer <token>` (web keeps its cookie).
 - Song files (`stems/manifest.json`, stems, `chart.pro`, `analysis.json`) support Range and `?v=<fingerprint>`; the
   manifest says where each stem lives (`<tier>/<file>` next to it).
-- Never edit `openapi.json` by hand.
+- `theme-tokens.json`: the web theme's colours (Dark and Light) as plain hex plus alpha, converted from `apps/web/src/web/index.css` (`pnpm theme-tokens` in `apps/web` rewrites it; `test/theme-tokens.test.ts` fails when it is out of date). The iOS and Android tests compare their own colours with it and run the contrast pairs on its values; the apps keep the colours as constants and do not read the file at run time.
+- Never edit `openapi.json` or `theme-tokens.json` by hand.

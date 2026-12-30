@@ -12,6 +12,7 @@
     "cf:deploy": "pnpm build && wrangler deploy",
     "contract": "node src/cli/openapi.ts",
     "golden": "GOLDEN_WRITE=1 vitest run test/golden.test.ts",
+    "theme-tokens": "THEME_TOKENS_WRITE=1 vitest run test/theme-tokens.test.ts",
     "smoke": "node src/cli/smoke.ts",
     "cf-typegen": "wrangler types src/api/worker-configuration.d.ts",
     "songs:publish": "node src/cli/publish-songs.ts",
