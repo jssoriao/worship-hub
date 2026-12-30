@@ -7,6 +7,9 @@ object BeatGrid {
     const val MIN_METER = 2
     const val MAX_METER = 12
     const val MAX_BEATS = 20000
+    /** The beat spacing that 300 and 30 bpm allow. */
+    const val MIN_STEP_MS = 200L
+    const val MAX_STEP_MS = 2000L
 
     /** The manifest's `music.beats` (ms) and `music.downbeats` (indices into beats). */
     data class Grid(val beats: List<Long>, val downbeats: List<Int>) {
@@ -14,6 +17,14 @@ object BeatGrid {
         fun bpm(): Double? {
             if (beats.size < 2) return null
             return roundTenth(60000.0 * (beats.size - 1) / (beats.last() - beats.first()))
+        }
+        /** Throws when the grid is unusable: empty, too long, a beat before 0, times not strictly increasing, bad downbeat indices. */
+        fun check() {
+            require(beats.isNotEmpty()) { "There are no beats." }
+            require(beats.size <= MAX_BEATS) { "Too many beats." }
+            require(beats.first() >= 0) { "A beat is before the start." }
+            require(beats.zipWithNext().all { (a, b) -> a < b }) { "The beats are not in order." }
+            require(downbeats.all { it in beats.indices } && downbeats.zipWithNext().all { (a, b) -> a < b }) { "The bars don't fit the beats." }
         }
     }
 
@@ -42,6 +53,7 @@ object BeatGrid {
         val beats = ArrayList(taps)
         val step = median(taps.zipWithNext { a, b -> b - a }.takeLast(4))
         require(step > 0) { "Tap at least twice." }
+        require(step >= MIN_STEP_MS && step <= MAX_STEP_MS) { "Tempo: ${MIN_BPM.toInt()} to ${MAX_BPM.toInt()} bpm." }
         var t = taps.last() + step
         while (t < durationMs) {
             require(beats.size < MAX_BEATS) { "Too many beats." }
@@ -49,13 +61,13 @@ object BeatGrid {
             t += step
         }
         require(beats.size <= MAX_BEATS) { "Too many beats." }
-        return Grid(beats, beats.indices.filter { it % meter == 0 })
+        return Grid(beats, beats.indices.filter { it % meter == 0 }).also { it.check() }
     }
 
     /** `{"bpm":92.5,"meter":4,"beats":[...],"downbeats":[...]}`, the shape of a published song's `music`. */
     fun toMusicJson(bpm: Double, meter: Int, grid: Grid): String {
         checkBounds(bpm, meter)
-        require(grid.beats.size <= MAX_BEATS) { "Too many beats." }
+        grid.check()
         return "{\"bpm\":$bpm,\"meter\":$meter,\"beats\":[${grid.beats.joinToString(",")}],\"downbeats\":[${grid.downbeats.joinToString(",")}]}"
     }
 

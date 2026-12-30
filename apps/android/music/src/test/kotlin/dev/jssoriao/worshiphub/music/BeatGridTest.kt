@@ -127,4 +127,35 @@ class BeatGridTest {
         refused { BeatGrid.toMusicJson(10.0, 4, g) }
         refused { BeatGrid.toMusicJson(120.0, 4, BeatGrid.Grid(List(20001) { it.toLong() }, listOf(0))) }
     }
+    @Test
+    fun fromTapsRefusesTemposOutsideTheBounds() {
+        // 100 ms apart is 600 bpm (the 150 ms merge leaves one tap); 3 s apart is 20 bpm
+        refused { BeatGrid.fromTaps(listOf(0, 3000, 6000, 9000), 4, 20_000) }
+        refused { BeatGrid.fromTaps(listOf(0, 160, 320, 480), 4, 5000) }
+        BeatGrid.fromTaps(listOf(0, 200, 400, 600), 4, 2000)
+        BeatGrid.fromTaps(listOf(0, 2000, 4000, 6000), 4, 20_000)
+    }
+    @Test
+    fun fromTapsBeatsAreStrictlyIncreasingWithBarsEveryMeter() {
+        val g = BeatGrid.fromTaps(listOf(100, 620, 1130, 1640, 2150, 2660, 3170, 3680, 4190), 4, 8000)
+        g.check()
+        assertEquals(listOf(0, 4, 8, 12), g.downbeats.take(4))
+        assertTrue(g.beats.zipWithNext().all { (a, b) -> a < b })
+        assertEquals(100L, g.beats.first())
+    }
+    @Test
+    fun jitterInTheTapsDoesNotMoveTheTail() {
+        // intervals 500, 520, 480, 500: the median of the last four is 500
+        val g = BeatGrid.fromTaps(listOf(0, 500, 1020, 1500, 2000), 4, 3600)
+        assertEquals(listOf(2500L, 3000, 3500), g.beats.takeLast(3))
+    }
+    @Test
+    fun aGridThatIsNotInOrderIsRefused() {
+        refused { BeatGrid.Grid(listOf(0L, 500, 500), listOf(0)).check() }
+        refused { BeatGrid.Grid(listOf(0L, 500, 400), listOf(0)).check() }
+        refused { BeatGrid.Grid(listOf(-5L, 500), listOf(0)).check() }
+        refused { BeatGrid.Grid(listOf(0L, 500), listOf(2)).check() }
+        refused { BeatGrid.Grid(emptyList(), emptyList()).check() }
+        refused { BeatGrid.toMusicJson(120.0, 4, BeatGrid.Grid(listOf(0L, 500, 500), listOf(0))) }
+    }
 }

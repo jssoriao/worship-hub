@@ -85,6 +85,8 @@ class StemEngine {
         releaseTrack()
     }
 
+    /** Another grid for the click, now (the song's beats while they are being set); the stems are not touched. */
+    fun setBeats(beats: List<ClickBeat>) = mixer.setClick(beats.map { b -> b.time to b.downbeat })
     /** A part arrived: it plays from the song's position the next time the mix needs it. */
     fun setFile(index: Int, file: File) {
         val source = DecodedStem(file)

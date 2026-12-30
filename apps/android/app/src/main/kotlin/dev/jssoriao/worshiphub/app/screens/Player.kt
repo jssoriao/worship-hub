@@ -302,13 +302,16 @@ private fun Settings(player: PlayerModel) {
             Stepper(player.keyLabel ?: "Key ${if (player.key > 0) "+" else ""}${player.key}", "Key", { player.stepKey(-1) }, { player.stepKey(1) })
             Box(Modifier.weight(1f))
             Stepper(player.tempoLabel, "Tempo", { player.stepTempo(-1) }, { player.stepTempo(1) })
-            Box(Modifier.weight(1f))
-            IconToggleButton(
-                checked = player.clickOn,
-                onCheckedChange = { player.toggleClick() },
-                modifier = Modifier.semantics { stateDescription = if (player.clickOn) "On" else "Off" },
-            ) {
-                Icon(if (player.clickOn) Icons.Outlined.Timer else Icons.Outlined.TimerOff, contentDescription = "Click")
+            // the click needs beats: a song without them (church or device) has no click button
+            if (player.hasBeats) {
+                Box(Modifier.weight(1f))
+                IconToggleButton(
+                    checked = player.clickOn,
+                    onCheckedChange = { player.toggleClick() },
+                    modifier = Modifier.semantics { stateDescription = if (player.clickOn) "On" else "Off" },
+                ) {
+                    Icon(if (player.clickOn) Icons.Outlined.Timer else Icons.Outlined.TimerOff, contentDescription = "Click")
+                }
             }
         }
     }

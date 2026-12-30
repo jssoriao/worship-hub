@@ -38,8 +38,10 @@ class Mixer(val sampleRate: Int) {
     private var target = FloatArray(0)
     private var current = FloatArray(0)
     private var scratch = FloatArray(0)
-    private var beats = LongArray(0)
-    private var downbeats = BooleanArray(0)
+    /** the click's beats (frames) and which are downbeats: swapped as one piece, so the audio thread never sees half of a change */
+    private class Click(val beats: LongArray, val downbeats: BooleanArray)
+    @Volatile
+    private var click = Click(LongArray(0), BooleanArray(0))
     private val beatSound = tone(1_000.0)
     private val accentSound = tone(1_500.0)
 
@@ -72,10 +74,16 @@ class Mixer(val sampleRate: Int) {
         at = LongArray(stems.size) { -1 }
         target = FloatArray(stems.size)
         current = FloatArray(stems.size)
-        beats = LongArray(clickBeats.size) { (clickBeats[it].first * sampleRate).roundToLong() }
-        downbeats = BooleanArray(clickBeats.size) { clickBeats[it].second }
+        setClick(clickBeats)
         position = 0
         measure()
+    }
+    /** Another grid for the click, at once (the beats of a song being edited). Seconds and whether each is a downbeat. */
+    fun setClick(clickBeats: List<Pair<Double, Boolean>>) {
+        click = Click(
+            LongArray(clickBeats.size) { (clickBeats[it].first * sampleRate).roundToLong() },
+            BooleanArray(clickBeats.size) { clickBeats[it].second },
+        )
     }
 
     /** A stem's file arrived (a part): it joins at the song's position the next time it is heard. */
@@ -153,6 +161,8 @@ class Mixer(val sampleRate: Int) {
     private fun addClicks(out: FloatArray, count: Int) {
         val start = position
         val end = position + count
+        val beats = click.beats
+        val downbeats = click.downbeats
         for (b in beats.indices) {
             val sound = if (downbeats[b]) accentSound else beatSound
             val first = beats[b]

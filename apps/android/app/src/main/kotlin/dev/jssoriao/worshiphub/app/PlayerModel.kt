@@ -25,6 +25,7 @@ import dev.jssoriao.worshiphub.audio.Mix
 import dev.jssoriao.worshiphub.audio.MixState
 import dev.jssoriao.worshiphub.audio.StemLayout
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.ClickBeat
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import dev.jssoriao.worshiphub.kit.SavedStore
@@ -34,6 +35,7 @@ import dev.jssoriao.worshiphub.kit.SongStem
 import dev.jssoriao.worshiphub.kit.StemFiles
 import dev.jssoriao.worshiphub.kit.WorshipHub
 import dev.jssoriao.worshiphub.kit.shownMessage
+import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.music.Key
 import dev.jssoriao.worshiphub.app.audio.DecodedStem
 import kotlinx.coroutines.CancellationException
@@ -404,6 +406,9 @@ class PlayerModel(
         changed()
     }
 
+    /** Where the song is right now (the shown position updates 10 times a second; a tap needs the exact one). */
+    fun playhead(): Double = engine.position
+
     fun skip(seconds: Double) = seek(engine.position + seconds)
 
     private fun ended() {
@@ -473,9 +478,19 @@ class PlayerModel(
         changed()
     }
 
-    fun toggleClick() {
-        engine.clickOn = !engine.clickOn
+    fun toggleClick() = setClick(!engine.clickOn)
+    fun setClick(on: Boolean) {
+        engine.clickOn = on
         sync()
+    }
+    /** The song has beats, so the click has something to play (the open song's saved ones). */
+    val hasBeats: Boolean get() = audio?.beats?.isNotEmpty() == true
+    /** Plays the click on another grid (the beats being set); null puts the song's own beats back. The stems are not touched. */
+    fun previewBeats(grid: BeatGrid.Grid?) {
+        val downbeats = grid?.downbeats.orEmpty().toSet()
+        engine.setBeats(
+            if (grid != null) grid.beats.mapIndexed { i, ms -> ClickBeat(ms / 1000.0, i in downbeats) } else audio?.beats.orEmpty(),
+        )
     }
 
     private fun sync() {

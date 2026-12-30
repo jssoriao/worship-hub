@@ -26,6 +26,7 @@ import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.StemFiles
 import dev.jssoriao.worshiphub.kit.WorshipHub
 import dev.jssoriao.worshiphub.kit.isOnDevice
+import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.kit.shownMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -355,6 +356,26 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         val entry = withContext(Dispatchers.IO) { device.updateFacts(song.id, title, artist, key) }
         player.refreshSong(entry.song)
         reloadDevice()
+    }
+
+    /** The beats of a device song, as set in the Beats sheet: written (checked first), then the open song is opened again so the click and bars are live. */
+    suspend fun saveBeats(song: Song, bpm: Double, meter: Int, grid: BeatGrid.Grid) {
+        require(song.isOnDevice)
+        withContext(Dispatchers.IO) { device.saveBeats(song.id, bpm, meter, grid) }
+        beatsChanged(song)
+    }
+
+    /** Beats off for a device song: the click has nothing to play. */
+    suspend fun clearBeats(song: Song) {
+        require(song.isOnDevice)
+        withContext(Dispatchers.IO) { device.clearBeats(song.id) }
+        beatsChanged(song)
+    }
+
+    private suspend fun beatsChanged(song: Song) {
+        reloadDevice()
+        songs.firstOrNull { it.id == song.id }?.let { player.refreshSong(it) }
+        if (player.song?.id == song.id) player.reopen()
     }
 
     /** Nobody is signed in: the device's songs. */

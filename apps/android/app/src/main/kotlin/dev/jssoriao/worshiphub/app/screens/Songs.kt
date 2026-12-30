@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -345,6 +346,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
     var showingFacts by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var beating by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     // device songs only: church charts are edited elsewhere, and a device song never reaches the network
     val importChart = if (song.isOnDevice) rememberChartImport(model, song) { note = it } else null
@@ -386,6 +388,16 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                 song.key?.let { Fact("Key", it) }
                 song.bpm?.let { Fact("Tempo", "${formatBpm(it)} bpm") }
                 song.meter?.let { Fact("Beats per Bar", "$it") }
+                if (song.isOnDevice && song.hasStems) {
+                    ListItem(
+                        onClick = {
+                            showingFacts = false
+                            beating = true
+                        },
+                        leadingContent = { Icon(Icons.Outlined.Timer, null) },
+                        trailingContent = { Text(beatsSummary(song), color = MaterialTheme.colorScheme.primary) },
+                    ) { Text("Beats") }
+                }
                 Fact("Stems", if (song.hasStems) "Yes" else "None yet")
                 if (model.mayEdit(song)) {
                     ListItem(
@@ -423,6 +435,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
             }
         }
     }
+    if (beating) BeatsSheet(model, song) { beating = false }
     if (editing) EditDetails(model, song, note = { note = it }) { editing = false }
     if (removing) ConfirmRemove(model, song) { removed ->
         removing = false
