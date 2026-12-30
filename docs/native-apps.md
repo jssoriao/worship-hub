@@ -269,6 +269,6 @@ scripts/runner setup                                                       # dow
   (songs on this device).
 - Built only from `main` as it is on GitHub. The build number is the number of commits on `main`, so it only goes up.
 - Each release is a git tag, `android-v<version>` (and `ios-v<version>`), so any build traces back to its commit. The Android app
-  files and their "What's new" are shared privately (a link in the team chat), never as a GitHub release; iOS builds go to TestFlight
+  files and their "What's new" are shared privately, never as a GitHub release; iOS builds go to TestFlight
   (`apps/ios/scripts/release`, see `apps/ios/README.md`).
 - The app shows "Version <version> (<build>)" at the bottom of the account menu.

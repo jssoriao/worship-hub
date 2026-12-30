@@ -14,7 +14,7 @@
 # and the git tag android-v<version> on HEAD (local; push it with: git push origin android-v<version>).
 #
 # The signing key lives outside the repo, in ~/.android-keys/worship-hub-release.jks; its password is the Keychain item
-# `worship-hub-android-signing` (account jssoriao). The first run creates the key. Back up the key file and its password
+# `worship-hub-android-signing` (your user name is the account). The first run creates the key. Back up the key file and its password
 # together (a password manager): phones only install an update signed with the same key.
 set -euo pipefail
 SERVICE=${WH_SIGNING_SERVICE:-worship-hub-android-signing}
@@ -48,7 +48,7 @@ fi
 
 # the password goes into the environment of this script only, and is never printed
 if ! WH_KEYSTORE_PASSWORD=$(security find-generic-password -s "$SERVICE" -w 2>/dev/null); then
-  fail "No Keychain item '$SERVICE': add it with: security add-generic-password -U -a jssoriao -s $SERVICE -w"
+  fail "No Keychain item '$SERVICE': add it with: security add-generic-password -U -a $USER -s $SERVICE -w"
 fi
 [ "${#WH_KEYSTORE_PASSWORD}" -ge 6 ] || fail "The Keychain password is shorter than 6 characters."
 export WH_KEYSTORE_PASSWORD
