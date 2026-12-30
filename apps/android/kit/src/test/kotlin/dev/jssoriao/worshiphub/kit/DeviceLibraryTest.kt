@@ -63,7 +63,7 @@ class DeviceLibraryTest {
     @Test
     fun importsPickedFiles() {
         val entry = library.importFiles(listOf(file("a/Keys.flac"), file("b/Drums.mp3"), file("c/readme.md")), "")
-        assertEquals("New Song", entry.title)
+        assertEquals("Untitled", entry.title)
         assertEquals(listOf("Drums", "Keys"), library.audio(entry.id)!!.stems.map { it.name })
         assertEquals(listOf(entry.id), library.list().map { it.id })
     }
@@ -152,24 +152,34 @@ class DeviceLibraryTest {
     }
 
     @Test
-    fun cleanupEmptiesStagingAndTrashOnly() {
+    fun cleanupEmptiesStagingAndTrashAndStaleHalfFolders() {
         val good = library.importFiles(listOf(file("x/A.mp3")), "Good")
         File(dir, "library/.staging/abc/stems").mkdirs()
         File(dir, "library/.staging/abc/stems/a.mp3").writeText("x")
         File(dir, "library/.trash/def").mkdirs()
-        val folder = File(dir, "library/dev_${"a".repeat(24)}/stems").apply { mkdirs() }
+        // an import that died: a song folder with no song.json
+        val fresh = File(dir, "library/dev_${"a".repeat(24)}/stems").apply { mkdirs() }.parentFile
+        val stale = File(dir, "library/dev_${"b".repeat(24)}/stems").apply { mkdirs() }.parentFile
+        // a folder whose song.json is damaged is never swept, however old
+        val damaged = File(dir, "library/dev_${"c".repeat(24)}").apply { mkdirs() }
+        File(damaged, "song.json").writeText("{")
         val other = File(dir, "other/keep.txt").apply { parentFile.mkdirs(); writeText("x") }
-        library.cleanup()
+        val now = System.currentTimeMillis()
+        stale.setLastModified(now - 2 * 3600_000L)
+        damaged.setLastModified(now - 5 * 3600_000L)
+        library.cleanup(now)
         assertFalse(File(dir, "library/.staging").exists())
         assertFalse(File(dir, "library/.trash").exists())
-        // a finished folder is never swept, even without a readable song.json: it shows as a broken song
-        assertTrue(folder.exists())
-        assertEquals(listOf("dev_${"a".repeat(24)}"), library.broken().map { it.id })
+        // under an hour old: left (it may be an import in progress); over an hour: swept
+        assertTrue(fresh.exists())
+        assertFalse(stale.exists())
+        assertTrue(damaged.exists())
+        // only a folder with a song.json that does not open is a broken row; one with none is litter
+        assertEquals(listOf("dev_${"c".repeat(24)}"), library.broken().map { it.id })
         assertEquals(listOf(good.id), library.list().map { it.id })
         assertTrue(library.audio(good.id) != null)
         assertTrue(other.exists())
     }
-
     @Test
     fun theFolderIsTheIdentity() {
         val e = library.importFiles(listOf(file("x/A.mp3")), "One")
@@ -293,8 +303,11 @@ class DeviceLibraryTest {
         assertNull(library.beats(e.id))
         val grid = BeatGrid.steady(120.0, 4, 250, 3000)
         library.saveBeats(e.id, 120.0, 4, grid)
-        val saved = File(dir, "library/${e.id}/beats.json").readText()
-        assertEquals("""{"bpm":120.0,"meter":4,"beats":[250,750,1250,1750,2250,2750],"downbeats":[0,4]}""", saved)
+        // the beats live in song.json (no beats.json)
+        val saved = File(dir, "library/${e.id}/song.json").readText()
+        assertTrue(saved, saved.contains(""""beats":[250,750,1250,1750,2250,2750],"downbeats":[0,4]"""))
+        assertTrue(saved.contains("\"schemaVersion\":2"))
+        assertFalse(File(dir, "library/${e.id}/beats.json").exists())
         assertEquals(120.0, library.entry(e.id)!!.bpm!!, 0.0)
         assertEquals(4, library.entry(e.id)!!.meter)
         val audio = library.audio(e.id)!!
@@ -309,20 +322,57 @@ class DeviceLibraryTest {
     }
 
     @Test
-    fun badBeatsAreRefusedAndADamagedFileIsIgnored() {
+    fun badBeatsAreRefusedAndDamagedBeatsInSongJsonAreIgnored() {
         val e = library.importFiles(listOf(file("x/A.mp3")), "First")
         refused { library.saveBeats(e.id, 10.0, 4, BeatGrid.Grid(listOf(0), listOf(0))) }
         refused { library.saveBeats(e.id, 120.0, 4, BeatGrid.Grid(emptyList(), emptyList())) }
         refused { library.saveBeats("dev_gone", 120.0, 4, BeatGrid.Grid(listOf(0), listOf(0))) }
-        assertFalse(File(dir, "library/${e.id}/beats.json").exists())
-        val f = File(dir, "library/${e.id}/beats.json")
-        for (bad in listOf("{", """{"bpm":120,"meter":4,"beats":[5,1],"downbeats":[0]}""", """{"bpm":120,"meter":4,"beats":[1],"downbeats":[3]}""", """{"bpm":5,"meter":4,"beats":[1],"downbeats":[0]}""", """{"bpm":120,"meter":4,"beats":[],"downbeats":[]}""")) {
-            f.writeText(bad)
+        assertNull(library.entry(e.id)!!.beats)
+        val f = File(dir, "library/${e.id}/song.json")
+        val good = f.readText()
+        for (bad in listOf("[5,1],\"downbeats\":[0]", "[1],\"downbeats\":[3]", "[],\"downbeats\":[]")) {
+            f.writeText(good.dropLast(1) + ""","bpm":120.0,"meter":4,"beats":""" + bad + "}")
             assertNull(bad, library.beats(e.id))
             assertTrue(library.audio(e.id)!!.beats.isEmpty())
+            // the song itself still opens
+            assertEquals("First", library.entry(e.id)!!.title)
         }
     }
-
+    @Test
+    fun aVersionOneSongWithBeatsJsonIsReadAndRewrittenAsVersionTwo() {
+        val e = library.importFiles(listOf(file("x/A.mp3")), "First")
+        val folder = File(dir, "library/${e.id}")
+        File(folder, "song.json").writeText("""{"id":"${e.id}","title":"Old","addedAt":1234,"bpm":120.0,"meter":4,"stems":[{"file":"01.mp3","name":"A","group":"","mix":false}]}""")
+        File(folder, "beats.json").writeText("""{"bpm":120,"meter":4,"beats":[250,750],"downbeats":[0]}""")
+        val read = library.entry(e.id)!!
+        assertEquals(1234L, read.added)
+        assertEquals(listOf(250L, 750L), read.beats)
+        val text = File(folder, "song.json").readText()
+        assertTrue(text, text.contains("\"schemaVersion\":2") && text.contains("\"added\":1234") && !text.contains("addedAt\":1"))
+        assertFalse(File(folder, "beats.json").exists())
+    }
+    @Test
+    fun anUntouchedSavedGridIsReturnedAsItWas() {
+        // a tap along's irregular timing survives a draft the person did not change
+        val tapped = BeatGrid.Grid(listOf(0L, 510, 1000, 1480, 2020, 2500, 3010, 3490), listOf(0, 4))
+        val saved = DeviceLibrary.Beats(120.0, 4, tapped)
+        val draft = dev.jssoriao.worshiphub.kit.BeatDraft.start(saved, 5000)
+        assertEquals(saved, (draft.build() as dev.jssoriao.worshiphub.kit.BeatDraft.Built.Ok).beats)
+        assertFalse(draft.dirty)
+        // typing the same tempo again is still untouched; a different one rebuilds
+        assertEquals(saved.grid, (draft.typeBpm("120").build() as dev.jssoriao.worshiphub.kit.BeatDraft.Built.Ok).beats.grid)
+        assertTrue(draft.typeBpm("100").dirty)
+    }
+    @Test
+    fun aNudgeEarlierDropsBeatsBeforeZeroAndKeepsTheBars() {
+        val saved = DeviceLibrary.Beats(120.0, 4, BeatGrid.steady(120.0, 4, 100, 6000))
+        val moved = (dev.jssoriao.worshiphub.kit.BeatDraft.start(saved, 6000).nudge(-200).build() as dev.jssoriao.worshiphub.kit.BeatDraft.Built.Ok).beats.grid
+        // 100 -> -100 is dropped, 600 -> 400, and the bars that began at indices 4 and 8 now begin at 3 and 7
+        assertEquals(listOf(400L, 900, 1400, 1900, 2400, 2900), moved.beats.take(6))
+        assertEquals(listOf(3, 7), moved.downbeats.take(2))
+        assertTrue(moved.beats.all { it >= 0 })
+        assertEquals(moved.beats.distinct(), moved.beats)
+    }
     @Test
     fun aSongIdCannotPointOutsideTheLibrary() {
         try {

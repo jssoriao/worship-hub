@@ -158,16 +158,18 @@ class ZipImportTest {
     }
 
     @Test
-    fun zipSlipAndUnusableNamesAbortTheWholeImport() {
-        val names = listOf("../x.mp3", "a/../../x.mp3", "/abs/x.mp3", "..\\x.mp3", "C:/x.mp3", "C:x.mp3", "a/..", "a\u0000b.mp3", "../notes.txt")
+    fun zipSlipAndUnusableNamesAreSkippedAndCounted() {
+        val names = listOf("../x.mp3", "a/../../x.mp3", "/abs/x.mp3", "..\\x.mp3", "C:/x.mp3", "C:x.mp3", "a/..", "a\u0000b.mp3", "a\u202Eb.mp3",
+            "../notes.txt", "x".repeat(256) + ".mp3", "__MACOSX/y.mp3", ".hidden.mp3", "readme.txt")
         for (name in names) {
             val bytes = ZipBuilder.build(listOf(Entry("Good.mp3", audio("a.mp3"), hostByte = 0), Entry(name, audio("a.mp3"), hostByte = 0))).bytes
-            refused(bytes, message = "This zip has a file name that isn't allowed.")
+            val e = import(bytes)
+            assertEquals(name, 1, e.stems.size)
+            assertEquals(name, 1, e.skipped)
         }
         assertFalse(File(dir, "x.mp3").exists())
         assertFalse(File(dir, "library/x.mp3").exists())
     }
-
     @Test
     fun nonAudioBytesWithAnAudioNameAreRefused() {
         refused(zip("Good.mp3" to audio("a.mp3"), "Bad.wav" to "<html>".toByteArray()))
@@ -233,9 +235,11 @@ class ZipImportTest {
     }
 
     @Test
-    fun aSymlinkEntryIsRefusedWhateverItsBytes() {
+    fun aSymlinkEntryIsSkippedWhateverItsBytes() {
         val mode = 0xA1FFL shl 16
-        refused(ZipBuilder.build(listOf(good(), Entry("link.mp3", audio("a.mp3"), hostByte = 3, attributes = mode))).bytes)
+        val e = import(ZipBuilder.build(listOf(good(), Entry("link.mp3", audio("a.mp3"), hostByte = 3, attributes = mode))).bytes)
+        assertEquals(1, e.stems.size)
+        assertEquals(1, e.skipped)
         // a plain file mode is fine
         import(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3"), hostByte = 3, attributes = 0x81A4L shl 16))).bytes)
     }

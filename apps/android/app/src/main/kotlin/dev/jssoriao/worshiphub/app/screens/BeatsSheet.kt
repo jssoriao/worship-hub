@@ -1,6 +1,20 @@
 package dev.jssoriao.worshiphub.app.screens
 
 import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +65,7 @@ import dev.jssoriao.worshiphub.app.formatBpm
 import dev.jssoriao.worshiphub.kit.BeatDraft
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.shownMessage
+import dev.jssoriao.worshiphub.music.BeatGrid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,7 +76,7 @@ import kotlin.math.roundToLong
 fun beatsSummary(song: Song): String {
     val bpm = song.bpm ?: return "Off"
     val meter = song.meter ?: return "${formatBpm(bpm)} bpm"
-    return "${formatBpm(bpm)} bpm · $meter/4"
+    return "${formatBpm(bpm)} bpm · ${BeatGrid.meterLabel(meter)}"
 }
 
 /**
@@ -69,7 +84,7 @@ fun beatsSummary(song: Song): String {
  * song playing. Nothing is saved until Save; Cancel puts the saved click and beats back and pauses only what this sheet
  * started. Opens the song in the player (the dock, not the full player) so there is a playhead.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BeatsSheet(model: AppModel, song: Song, done: () -> Unit) {
     val player = model.player
@@ -91,15 +106,26 @@ fun BeatsSheet(model: AppModel, song: Song, done: () -> Unit) {
             draft = BeatDraft.start(beats, (player.duration * 1000).roundToLong())
         }
     }
-    // the click plays the draft; while it cannot be built, the saved beats
-    val preview = draft?.preview
-    LaunchedEffect(preview, ready) {
-        if (ready && draft != null) player.previewBeats(preview)
-    }
-
-    fun cancel() {
+    // Preview: the song plays with the draft's beats as the click; when it stops, the saved beats and the click are put back
+    var previewing by remember { mutableStateOf(false) }
+    var previewHeard by remember { mutableStateOf(false) }
+    fun endPreview() {
+        if (!previewing) return
+        previewing = false
+        previewHeard = false
         player.previewBeats(null)
         player.setClick(wasClick)
+    }
+    val preview = draft?.preview
+    // the draft changes while previewing: the click follows it
+    LaunchedEffect(preview, previewing) { if (previewing) player.previewBeats(preview) }
+    LaunchedEffect(player.isPlaying, previewing) {
+        if (previewing) {
+            if (player.isPlaying) previewHeard = true else if (previewHeard) endPreview()
+        }
+    }
+    fun cancel() {
+        endPreview()
         if (BeatDraft.pauseOnCancel(wasPlaying, player.isPlaying)) player.pause()
         done()
     }
@@ -118,6 +144,7 @@ fun BeatsSheet(model: AppModel, song: Song, done: () -> Unit) {
         }
     }
     fun save() {
+        endPreview()
         val built = (draft?.build() as? BeatDraft.Built.Ok)?.beats ?: return
         finish { model.saveBeats(song, built.bpm, built.meter, built.grid) }
     }
@@ -145,24 +172,31 @@ fun BeatsSheet(model: AppModel, song: Song, done: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { draft = d.tapTempo(SystemClock.elapsedRealtime()) }, Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Tap Tempo") }
-            Text("Beats per Bar", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                for (m in (listOf(2, 3, 4, 6) + d.meter).distinct().sorted()) {
+            // the tap tools measure the song as recorded: key and tempo must be as it is
+            TapPad("Tap Tempo", enabled = !needsReset, Modifier.fillMaxWidth().heightIn(min = 64.dp)) { nanos -> draft = d.tapTempo(nanos / 1_000_000) }
+            Text("Time Signature", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                for (m in (BeatGrid.METERS + d.meter).distinct().sorted()) {
                     val on = m == d.meter
                     val pick = { draft = d.withMeter(m) }
-                    val mod = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                    val label = BeatGrid.meterLabel(m)
+                    val mod = Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp).semantics {
                         selected = on
-                        contentDescription = "$m beats per bar"
+                        contentDescription = "$label time signature"
                     }
-                    if (on) Button(onClick = pick, modifier = mod, contentPadding = PaddingValues(0.dp)) { Text("$m") }
-                    else OutlinedButton(onClick = pick, modifier = mod, contentPadding = PaddingValues(0.dp)) { Text("$m") }
+                    if (on) Button(onClick = pick, modifier = mod) { Text(label) }
+                    else OutlinedButton(onClick = pick, modifier = mod) { Text(label) }
                 }
             }
-            Text("First Beat  ${clock(d.firstMs)}", style = MaterialTheme.typography.labelLarge)
+            Text("First Beat  ${clock(d.nudged?.beats?.firstOrNull() ?: d.firstMs)}", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { draft = d.withFirst((player.playhead() * 1000).roundToLong()) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Use Playhead") }
                 OutlinedButton(onClick = { draft = d.withFirst(0) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Song Start") }
+            }
+            // nudge: every beat moves; one that would fall before the start is dropped
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { draft = d.nudge(-NUDGE_MS) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Earlier") }
+                OutlinedButton(onClick = { draft = d.nudge(NUDGE_MS) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Later") }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text("Tap Along", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
@@ -177,10 +211,10 @@ fun BeatsSheet(model: AppModel, song: Song, done: () -> Unit) {
             }
             if (d.tapping || d.taps.isNotEmpty()) {
                 if (d.tapping) {
-                    Button(
-                        onClick = { draft = d.tapAlong((player.playhead() * 1000).roundToLong()) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-                    ) { Text("Tap") }
+                    // the position that was heard when the finger came down: output latency taken off
+                    TapPad("Tap", enabled = !needsReset, Modifier.fillMaxWidth().heightIn(min = 72.dp)) { nanos ->
+                        draft = d.tapAlong((player.heardPlayhead(nanos) * 1000).roundToLong())
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -193,6 +227,22 @@ fun BeatsSheet(model: AppModel, song: Song, done: () -> Unit) {
             val built = d.build()
             (built as? BeatDraft.Built.No)?.why?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             note?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            OutlinedButton(
+                onClick = {
+                    if (previewing) {
+                        endPreview()
+                        player.pause()
+                    } else {
+                        previewing = true
+                        previewHeard = false
+                        player.previewBeats(preview)
+                        player.setClick(true)
+                        if (!player.isPlaying) player.play()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = !busy && !needsReset && built is BeatDraft.Built.Ok,
+            ) { Text(if (previewing) "Stop Preview" else "Preview") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = ::cancel, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy) { Text("Cancel") }
                 Button(onClick = ::save, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !busy && built is BeatDraft.Built.Ok && d.dirty) { Text("Save") }
@@ -255,4 +305,39 @@ private fun Transport(player: PlayerModel) {
 private fun clock(ms: Long): String {
     val tenths = ms / 100
     return "%d:%02d.%d".format(tenths / 600, tenths / 10 % 60, tenths % 10)
+}
+private const val NUDGE_MS = 10L
+/**
+ * A big button that reports when the finger came down, on the `System.nanoTime` clock (the touch event's own time, not the
+ * time the click was handled), so the tap can be placed where the sound was heard. A click from accessibility gives "now".
+ */
+@Composable
+private fun TapPad(label: String, enabled: Boolean, modifier: Modifier, onTap: (nanos: Long) -> Unit) {
+    val colors = ButtonDefaults.buttonColors()
+    val latest by androidx.compose.runtime.rememberUpdatedState(onTap)
+    Box(
+        modifier
+            .clip(ButtonDefaults.shape)
+            .background(if (enabled) colors.containerColor else colors.disabledContainerColor)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (!enabled) disabled()
+                onClick(label) {
+                    if (enabled) latest(System.nanoTime())
+                    enabled
+                }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown()
+                        // pointer times are `uptimeMillis` (CLOCK_MONOTONIC), the same clock as `System.nanoTime` on Android
+                        latest(down.uptimeMillis * 1_000_000)
+                        waitForUpOrCancellation()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (enabled) colors.contentColor else colors.disabledContentColor, style = MaterialTheme.typography.labelLarge) }
 }

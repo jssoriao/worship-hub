@@ -51,7 +51,7 @@ object BeatGrid {
         val taps = merged(tapsMs).filter { it in 0 until durationMs }
         require(taps.size >= 2) { "Tap at least twice." }
         val beats = ArrayList(taps)
-        val step = median(taps.zipWithNext { a, b -> b - a }.takeLast(4))
+        val step = median(taps.zipWithNext { a, b -> b - a }.takeLast(8))
         require(step > 0) { "Tap at least twice." }
         require(step >= MIN_STEP_MS && step <= MAX_STEP_MS) { "Tempo: ${MIN_BPM.toInt()} to ${MAX_BPM.toInt()} bpm." }
         var t = taps.last() + step
@@ -64,6 +64,20 @@ object BeatGrid {
         return Grid(beats, beats.indices.filter { it % meter == 0 }).also { it.check() }
     }
 
+    /**
+     * The grid moved by `deltaMs`. Beats that would fall before 0 (or at the end of the song) are dropped, never stacked on 0;
+     * the spacing and the bar lines of the rest stay. Null when nothing is left.
+     */
+    fun nudge(grid: Grid, deltaMs: Long, durationMs: Long): Grid? {
+        val moved = grid.beats.map { it + deltaMs }
+        val firstKept = moved.indexOfFirst { it >= 0 }
+        if (firstKept < 0) return null
+        val lastKept = moved.indexOfLast { it < durationMs }
+        if (lastKept < firstKept) return null
+        val beats = moved.subList(firstKept, lastKept + 1).toList()
+        val downbeats = grid.downbeats.filter { it in firstKept..lastKept }.map { it - firstKept }
+        return Grid(beats, downbeats)
+    }
     /** `{"bpm":92.5,"meter":4,"beats":[...],"downbeats":[...]}`, the shape of a published song's `music`. */
     fun toMusicJson(bpm: Double, meter: Int, grid: Grid): String {
         checkBounds(bpm, meter)
@@ -76,12 +90,20 @@ object BeatGrid {
         require(meter in MIN_METER..MAX_METER) { "Beats per bar: $MIN_METER to $MAX_METER." }
     }
 
-    /** Sorted, with a tap closer than 150 ms to the one before it dropped. */
+    /** Sorted, with a tap at the same time as the one before it dropped. */
     internal fun merged(tapsMs: List<Long>): List<Long> {
         val out = ArrayList<Long>()
-        for (t in tapsMs.sorted()) if (out.isEmpty() || t - out.last() >= TapTempo.MIN_GAP_MS) out.add(t)
+        for (t in tapsMs.sorted()) if (out.isEmpty() || t > out.last()) out.add(t)
         return out
     }
+    /** The label of a bar of `beatsPerBar` beats: `6/8` and `12/8` count in eighths, the rest in quarters. */
+    fun meterLabel(beatsPerBar: Int) = when (beatsPerBar) {
+        6 -> "6/8"
+        12 -> "12/8"
+        else -> "$beatsPerBar/4"
+    }
+    /** The bars the Beats sheet offers. */
+    val METERS = listOf(2, 3, 4, 5, 6, 7, 9, 12)
 
     internal fun median(values: List<Long>): Long {
         val s = values.sorted()
@@ -95,19 +117,18 @@ object BeatGrid {
 /** Tempo from the person tapping along. */
 object TapTempo {
     const val MIN_GAP_MS = 150L
-    const val RESTART_GAP_MS = 2500L
-    const val MIN_TAPS = 4
+    const val RESTART_GAP_MS = 2000L
+    const val MIN_TAPS = 3
 
     /**
-     * The tempo of the latest run of taps (a gap over 2.5 s starts over; taps closer than 150 ms count once): the median of
-     * its last 8 intervals, 30 to 300, to 0.1. Null before 4 taps.
+     * The tempo of the latest run of taps (a gap over 2 s, or a tap not after the one before, starts over): the median of
+     * its last 8 intervals, 30 to 300, to 0.1. Null before 3 taps.
      */
     fun bpm(tapsMs: List<Long>): Double? {
         var run = ArrayList<Long>()
         for (t in tapsMs) {
             val last = run.lastOrNull()
-            if (last != null && t - last < MIN_GAP_MS) continue
-            if (last != null && t - last > RESTART_GAP_MS) run = ArrayList()
+            if (last != null && (t <= last || t - last > RESTART_GAP_MS)) run = ArrayList()
             run.add(t)
         }
         if (run.size < MIN_TAPS) return null

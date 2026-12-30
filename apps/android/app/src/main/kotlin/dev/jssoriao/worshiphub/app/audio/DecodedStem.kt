@@ -239,6 +239,26 @@ class DecodedStem(file: File) : StemSource {
             return best / 2
         }
 
+        /** Testing (debug builds): the frame of the loudest sample in the first seconds of `file`, decoded from the start (an impulse track gives where the impulse lands). */
+        fun impulseFrame(file: File): Int {
+            val d = DecodedStem(file)
+            try {
+                d.seek(0)
+                val buf = FloatArray(4096 * 2)
+                var frame = 0
+                var best = 0f
+                var bestFrame = 0
+                while (frame < d.sampleRate * 5) {
+                    val n = d.read(buf, 4096)
+                    if (n <= 0) break
+                    for (k in 0 until n * 2) if (abs(buf[k]) > best) { best = abs(buf[k]); bestFrame = frame + k / 2 }
+                    frame += n
+                }
+                return bestFrame
+            } finally {
+                d.close()
+            }
+        }
         fun seekError(file: File, at: Double): Pair<Float, Float> {
             val straight = DecodedStem(file)
             val seeked = DecodedStem(file)

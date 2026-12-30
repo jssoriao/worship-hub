@@ -180,8 +180,7 @@ a song lives and what the song has, not the app's mode.
   Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 1 GB) never removes
   them; Storage shows them apart and removes one only when asked.
 - **Android import checks**: a zip is copied to a temporary file in the app's cache and read from its central directory
-  by the app's own reader (a name with `..`, an absolute name, a drive letter, a NUL, or a symlink refuses the whole
-  import; `__MACOSX`, dot files and non-audio entries are skipped; the first folder level groups the stems). At most 64
+  by the app's own reader (a name with `..`, an absolute name, a drive letter, control or format characters, a part over 255 bytes, or a symlink is skipped and counted, never read; `__MACOSX`, dot files and non-audio entries are skipped too, all reported as "N files weren't imported"; the first folder level groups the stems). At most 64
   stems, 2 GiB per file, 8 GiB per song (the zip's copy and its inflated bytes share that budget) and 5000 zip entries; the phone must keep 1 GB free; a file must start like its extension says (WAV, MP3 frame or ID3, AAC
   ADTS, M4A, FLAC). A song is written to a staging folder and moved into place when complete, so a failed import
   leaves nothing. Android shares a zip to the app (`ACTION_VIEW`, `ACTION_SEND`; no other component is exported) and asks
@@ -189,9 +188,23 @@ a song lives and what the song has, not the app's mode.
 - **Song details**: title (device songs may repeat a title), artist, key, BPM and meter; the About sheet has Edit Details,
   Import Chart File, Edit Chart, Beats and Remove.
 - Nothing imported is uploaded anywhere. The person must have the right to use the audio (it stays on their device).
-- **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.txt`) or write one in the ChordPro editor.
+- **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.crd`, `.txt`), paste lyrics and chords, or write one in the ChordPro editor, always through a preview; a chart with no chord in brackets and no directive is plain text (monospaced, not transposed); a song with a chart and no stems can be created ("A Chart Without Stems").
 - **Services**: not needed here (setlists on the device may come later).
 
+### Android and the shared standalone rules
+Android follows the iOS section "Standalone rules both apps follow (On This Device)" (iOS PR #166). Where it differs:
+- Audio: FLAC is kept; AIFF and CAF are iOS only (no Android decoder).
+- Display names: `DisplayName.clean` drops control characters (iOS turns them into a space); the title fallback is "Untitled", stems "Stem N".
+- No downbeat chooser: the first beat is bar 1 (a nudge keeps bar lines); the meters offered are 2, 3, 4, 5, 6, 7, 9, 12 (iOS allows 2 to 16, Android stops at 12).
+- No separate zip cap (iOS `maxZipBytes`) and no chart scan budget; the zip's copy shares the 8 GB budget.
+- Android has a chart editor (iOS: stopgap, none yet). A chart in a zip that is too long or not text is counted as a skipped file.
+- `song.json` v1 on Android: no `schemaVersion`, `addedAt` in epoch ms, beats in `beats.json`; read and rewritten as v2 (beats inside `song.json`).
+- Heard position of a tap: the output's presentation timestamp (`AudioTrack.getTimestamp`) at the touch event's time, which equals position minus (now - event) minus output latency and I/O buffer.
+- Library switches run on the model's own scope (`AppModel.run`), so a dialog leaving the screen cannot cancel them; the account menu lists On This Device and each church.
+- Tap tempo needs 3 taps, restarts after a gap over 2 s; a tap-along grid continues at the median of the last 8 gaps (as iOS).
+- Debug extras: `import <zip or folder>` (also when signed in, once the device list shows) and `impulse <folder>` (logs where `impulse.wav` and `impulse.m4a` land; within 2 frames).
+- PlaybackService is exported (Media3's session filter) so the system controls reach it; `onConnect` gives other controllers play, pause and seeking only.
+- iOS bug to fix there (not touched): the cue written at a minute boundary reads `0:60.0` for 59.96 s; Android gives `1:00.0`.
 ### ChordPro editor on the phone (everyone)
 
 The first editing tool in the apps, for device songs and for church songs (editors and up, saved with the API's

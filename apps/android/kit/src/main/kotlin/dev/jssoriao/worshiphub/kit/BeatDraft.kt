@@ -20,6 +20,8 @@ data class BeatDraft(
     /** Tap Tempo presses, on the clock (ms) */
     val tempoTaps: List<Long> = emptyList(),
     val tapping: Boolean = false,
+    /** the grid after a nudge: it replaces what the tempo, bar and first beat would build, until one of them is changed */
+    val nudged: BeatGrid.Grid? = null,
 ) {
     /** What the draft would write, or why it cannot be written. */
     sealed interface Built {
@@ -27,17 +29,24 @@ data class BeatDraft(
         data class No(val why: String?) : Built
     }
 
-    fun typeBpm(text: String) = copy(bpmText = text.filter { it.isDigit() || it == '.' }.take(6), taps = emptyList())
+    fun typeBpm(text: String) = copy(bpmText = text.filter { it.isDigit() || it == '.' }.take(6), taps = emptyList(), nudged = null)
 
-    fun withMeter(value: Int) = copy(meter = value, taps = emptyList())
+    fun withMeter(value: Int) = copy(meter = value, taps = emptyList(), nudged = null)
 
-    fun withFirst(ms: Long) = copy(firstMs = ms.coerceAtLeast(0), taps = emptyList())
+    fun withFirst(ms: Long) = copy(firstMs = ms.coerceAtLeast(0), taps = emptyList(), nudged = null)
 
-    /** One press of Tap Tempo at `nowMs`: from the fourth tap the tempo is filled in. */
+    /** Moves every beat by `deltaMs` (negative = earlier); beats that would fall before 0 are dropped. No change when nothing would be left. */
+    fun nudge(deltaMs: Long): BeatDraft {
+        val base = (build() as? Built.Ok)?.beats ?: return this
+        val moved = BeatGrid.nudge(base.grid, deltaMs, durationMs) ?: return this
+        return copy(nudged = moved, taps = emptyList(), tapping = false, firstMs = moved.beats.first())
+    }
+
+    /** One press of Tap Tempo at `nowMs`: from the third tap the tempo is filled in. */
     fun tapTempo(nowMs: Long): BeatDraft {
         val presses = (tempoTaps + nowMs).takeLast(32)
         val bpm = TapTempo.bpm(presses) ?: return copy(tempoTaps = presses)
-        return copy(tempoTaps = presses, bpmText = formatTempo(bpm), taps = emptyList())
+        return copy(tempoTaps = presses, bpmText = formatTempo(bpm), taps = emptyList(), nudged = null)
     }
 
     fun startTapAlong() = copy(tapping = true)
@@ -53,6 +62,12 @@ data class BeatDraft(
     val bpm: Double? get() = bpmText.toDoubleOrNull()?.takeIf { it in BeatGrid.MIN_BPM..BeatGrid.MAX_BPM }
 
     fun build(): Built {
+        // untouched: the saved beats stay as they are (a tap along's timing is kept), whatever the typed numbers would rebuild
+        saved?.let { s -> if (taps.isEmpty() && nudged == null && !changesSaved(s)) return Built.Ok(s) }
+        if (nudged != null && taps.isEmpty()) {
+            val bpm = bpm ?: saved?.bpm ?: return Built.No("Tempo: ${BeatGrid.MIN_BPM.toInt()} to ${BeatGrid.MAX_BPM.toInt()} bpm.")
+            return Built.Ok(DeviceLibrary.Beats(bpm, meter, nudged))
+        }
         if (taps.isNotEmpty()) {
             if (taps.size < MIN_TAP_ALONG) return Built.No("Tap at least $MIN_TAP_ALONG times.")
             return try {
@@ -74,12 +89,14 @@ data class BeatDraft(
     /** The grid the click plays while editing; null while the draft cannot be built (then the saved grid plays). */
     val preview: BeatGrid.Grid? get() = (build() as? Built.Ok)?.beats?.grid
 
+    private fun changesSaved(s: DeviceLibrary.Beats) = bpm != s.bpm || meter != s.meter || firstMs != (s.grid.beats.firstOrNull() ?: 0L)
+
     /** Something differs from what is saved (or there is something to save). */
     val dirty: Boolean
         get() {
-            if (taps.isNotEmpty()) return true
+            if (taps.isNotEmpty() || nudged != null) return true
             val s = saved ?: return bpmText.isNotBlank()
-            return bpm != s.bpm || meter != s.meter || firstMs != (s.grid.beats.firstOrNull() ?: 0L)
+            return changesSaved(s)
         }
 
     /** What Cancel puts back. */

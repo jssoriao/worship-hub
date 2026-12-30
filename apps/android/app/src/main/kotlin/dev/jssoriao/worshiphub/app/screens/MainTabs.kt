@@ -133,7 +133,8 @@ fun MainTabs(model: AppModel, firstTab: String?) {
         AlertDialog(
             onDismissRequest = { model.cancelSwitch() },
             title = { Text(if (title.isEmpty()) "Stop playing?" else "Stop playing “$title”?") },
-            confirmButton = { TextButton(onClick = { scope.launch { model.confirmSwitch() } }) { Text("Stop") } },
+            // the switch is taken in this button's own action and run on the model's scope: neither the dialog leaving nor its dismissal can cancel it
+            confirmButton = { TextButton(onClick = { model.takePendingSwitch()?.let { model.run(it) } }) { Text("Stop") } },
             dismissButton = { TextButton(onClick = { model.cancelSwitch() }) { Text("Cancel") } },
         )
     }

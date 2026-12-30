@@ -31,6 +31,9 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         private set
     var analysis by mutableStateOf<Analysis?>(null)
         private set
+    /** The chart's text when it is plain text (no chords, no directives): shown as is, in a monospaced face, never transposed. */
+    var plainText by mutableStateOf<String?>(null)
+        private set
     var loading by mutableStateOf(!preview)
         private set
     var problem by mutableStateOf<String?>(null)
@@ -61,8 +64,13 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
 
     /** A preview shows this text's chart, nothing is loaded or saved (the editor's Preview, and a chart file before it is saved). */
     fun showText(text: String) {
-        chart = text.takeIf { it.isNotBlank() }?.let { Chart.parse(it) }
+        setChart(text.takeIf { it.isNotBlank() })
         analysis = null
+    }
+    private fun setChart(text: String?) {
+        val plain = text != null && Chart.isPlainText(text)
+        plainText = if (plain) text else null
+        chart = if (text == null || plain) null else Chart.parse(text)
     }
 
     /** The file the chart is drawn from: the analysis once marked ready, else the ChordPro chart, else whatever the analysis has. */
@@ -153,14 +161,14 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         problem = null
         if (song.isOnDevice) {
             // only on this device: its chart (if it has one) is here, nothing to ask a server
-            chart = withContext(Dispatchers.IO) { model.device.chart(song.id) }?.let { parseChart(it.encodeToByteArray()) }
+            setChart(withContext(Dispatchers.IO) { model.device.chart(song.id) }?.takeIf { it.isNotBlank() })
             analysis = null
             loading = false
             return
         }
         val saved = model.saved
         saved.file(song.id, "analysis.json")?.let { analysis = Analysis.parse(it.decodeToString()) }
-        saved.file(song.id, "chart.pro")?.let { chart = parseChart(it) }
+        saved.file(song.id, "chart.pro")?.let { setChart(it.decodeToString().takeIf { t -> t.isNotBlank() }) }
         loading = source == null
         var failure: Exception? = null
         try {
@@ -169,7 +177,7 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
             failure = e
         }
         try {
-            chart = saved.refreshFile(model.api, song.id, "chart.pro")?.let(::parseChart)
+            setChart(saved.refreshFile(model.api, song.id, "chart.pro")?.decodeToString()?.takeIf { it.isNotBlank() })
         } catch (e: Exception) {
             failure = e
         }
@@ -178,7 +186,6 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         if (failure != null && !(failure is ApiError.Offline && source != null)) problem = failure.shownMessage
     }
 
-    private fun parseChart(bytes: ByteArray): Chart? = bytes.decodeToString().takeIf { it.isNotBlank() }?.let { Chart.parse(it) }
 
     companion object {
         const val MIN_SCALE = 0.6f

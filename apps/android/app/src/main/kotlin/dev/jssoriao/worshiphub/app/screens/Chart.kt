@@ -172,6 +172,11 @@ private fun Choice(text: String, selected: Boolean, enabled: Boolean = true, cho
 fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier, empty: (@Composable () -> Unit)? = null) {
     LaunchedEffect(state.song.id, model.chartRevision[state.song.id]) { state.load() }
     val source = state.source
+    val plain = state.plainText
+    if (source == null && plain != null) {
+        PlainChart(plain, modifier)
+        return
+    }
     if (source == null) {
         when {
             state.loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
@@ -698,5 +703,13 @@ private fun Strip(named: List<SheetBlock>, open: () -> Unit, go: (SheetBlock) ->
                 }
             }
         }
+    }
+}
+
+/** A chart with no chords or directives: the text as written, monospaced so spaced-out chords stay above their words. */
+@Composable
+private fun PlainChart(text: String, modifier: Modifier) {
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+        Text(text, Modifier.padding(16.dp), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
     }
 }

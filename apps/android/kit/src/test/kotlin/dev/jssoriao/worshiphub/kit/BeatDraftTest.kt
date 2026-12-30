@@ -51,19 +51,18 @@ class BeatDraftTest {
     }
 
     @Test
-    fun tapTempoFillsTheTempoFromTheFourthTapAndAGapStartsOver() {
+    fun tapTempoFillsTheTempoFromTheThirdTapAndAGapStartsOver() {
         var d = BeatDraft.start(null, 10_000)
-        for (t in listOf(0L, 500, 1000)) d = d.tapTempo(t)
+        for (t in listOf(0L, 500)) d = d.tapTempo(t)
         assertEquals("", d.bpmText)
-        d = d.tapTempo(1500)
+        d = d.tapTempo(1000)
         assertEquals("120", d.bpmText)
-        // a pause over 2.5 s starts a new run: three more taps change nothing
-        for (t in listOf(10_000L, 10_650, 11_300)) d = d.tapTempo(t)
+        // a pause over 2 s starts a new run: two more taps change nothing
+        for (t in listOf(10_000L, 10_650)) d = d.tapTempo(t)
         assertEquals("120", d.bpmText)
-        d = d.tapTempo(11_950)
+        d = d.tapTempo(11_300)
         assertEquals("92.3", d.bpmText)
     }
-
     @Test
     fun tapAlongNeedsEightTapsAndKeepsEveryOne() {
         var d = BeatDraft.start(saved, 10_000).startTapAlong()

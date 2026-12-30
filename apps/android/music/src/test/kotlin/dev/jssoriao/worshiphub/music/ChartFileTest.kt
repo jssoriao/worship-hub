@@ -56,20 +56,34 @@ class ChartFileTest {
     }
 
     @Test
-    fun lineEndsAreNormalisedAndBidiControlsRefused() {
+    fun lineEndsAreNormalisedAndHiddenMarksRemoved() {
         assertEquals("a\nb\nc", ChartFile.read("a.pro", "a\r\nb\rc".toByteArray()))
-        refused("a.pro", "a\u202Eb".toByteArray())
-        refused("a.pro", "a\u2066b".toByteArray())
+        assertEquals("ab", ChartFile.read("a.pro", "a\u202Eb".toByteArray()))
+        assertEquals("a\tb", ChartFile.read("a.pro", "a\u200B\tb\u0007".toByteArray()))
     }
-
     @Test
-    fun onlyStrictUtf8WithoutNul() {
-        refused("a.pro", byteArrayOf(0x5B, 0xFF.toByte(), 0xFE.toByte()))
-        refused("a.pro", byteArrayOf(0xC3.toByte()))
+    fun sharedChartTextVectors() {
+        assertEquals("café", ChartFileText.validate("café".toByteArray()))
+        val utf16 = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "[C]é".toByteArray(Charsets.UTF_16LE)
+        assertEquals("[C]é", ChartFileText.validate(utf16))
+        val utf16be = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + "[C]é".toByteArray(Charsets.UTF_16BE)
+        assertEquals("[C]é", ChartFileText.validate(utf16be))
+        // not UTF-8, no byte order mark: Latin-1
+        assertEquals("caf\u00E9", ChartFileText.validate(byteArrayOf('c'.code.toByte(), 'a'.code.toByte(), 'f'.code.toByte(), 0xE9.toByte())))
+        refused("a.pro", "a\u0000b".toByteArray())
+        assertEquals("This chart is too long.", refused("a.pro", ByteArray(524289) { 'a'.code.toByte() }))
+        assertEquals(524288, ChartFileText.validate(ByteArray(524288) { 'a'.code.toByte() }).length)
+        assertEquals("ab", ChartFileText.validate("a\u202Eb".toByteArray()))
+    }
+    @Test
+    fun crdIsAChartExtension() {
+        assertEquals("[C]x", ChartFile.read("a.CRD", "[C]x".toByteArray()))
+    }
+    @Test
+    fun otherEncodingsAndNul() {
         refused("a.pro", "a\u0000b".toByteArray())
         assertEquals("café ♯", ChartFile.read("a.pro", "café ♯".toByteArray()))
     }
-
     @Test
     fun aBomIsDroppedAndEmptyIsRefused() {
         assertEquals("[C]", ChartFile.read("a.pro", byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "[C]".toByteArray()))

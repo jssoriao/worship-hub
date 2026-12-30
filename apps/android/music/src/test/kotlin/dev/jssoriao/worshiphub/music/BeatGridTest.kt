@@ -70,25 +70,52 @@ class BeatGridTest {
     }
 
     @Test
-    fun tapTempoNeedsFourTapsAndIgnoresDoubleTaps() {
-        assertNull(TapTempo.bpm(listOf(0, 500, 1000)))
+    fun tapTempoNeedsThreeTapsAndAnOutOfOrderTapStartsOver() {
+        assertNull(TapTempo.bpm(listOf(0, 500)))
         assertNull(TapTempo.bpm(emptyList()))
-        // 3 real taps and two bounces
-        assertNull(TapTempo.bpm(listOf(0, 40, 500, 530, 1000)))
-        assertEquals(120.0, TapTempo.bpm(listOf(0, 100, 500, 1000, 1500))!!, 0.0)
+        assertEquals(120.0, TapTempo.bpm(listOf(0, 500, 1000))!!, 0.0)
+        assertNull(TapTempo.bpm(listOf(0, 500, 1000, 1000)))
     }
-
+    @Test
+    fun sharedTapTempoVectors() {
+        assertEquals(120.0, TapTempo.bpm(listOf(0, 500, 1000, 1500))!!, 0.0)
+        // a 2.5 s gap starts over: one tap is left, no tempo
+        assertNull(TapTempo.bpm(listOf(0, 500, 1000, 3500)))
+        // gaps .5 .5 .6 .6: median .55 = 109.1 bpm
+        assertEquals(109.1, TapTempo.bpm(listOf(0, 500, 1000, 1600, 2200))!!, 0.0)
+    }
+    @Test
+    fun sharedBeatGridVector() {
+        val g = BeatGrid.steady(120.0, 4, 1500, 4000)
+        assertEquals(listOf(1500L, 2000, 2500, 3000, 3500), g.beats)
+        assertEquals(listOf(0, 4), g.downbeats)
+    }
+    @Test
+    fun sharedTapAlongVector() {
+        // 8 taps at 0.5 s, 4 beats a bar: downbeats at taps 0 and 4, then at 8; the grid goes on at 0.5 s to the duration
+        val taps = (0 until 8).map { it * 500L }
+        val g = BeatGrid.fromTaps(taps, 4, 6000)
+        assertEquals((0 until 12).map { it * 500L }, g.beats)
+        assertEquals(listOf(0, 4, 8), g.downbeats)
+    }
+    @Test
+    fun metersAreLabelledInQuartersAndEighths() {
+        assertEquals("4/4", BeatGrid.meterLabel(4))
+        assertEquals("3/4", BeatGrid.meterLabel(3))
+        assertEquals("6/8", BeatGrid.meterLabel(6))
+        assertEquals("12/8", BeatGrid.meterLabel(12))
+        assertTrue(BeatGrid.METERS.all { it in BeatGrid.MIN_METER..BeatGrid.MAX_METER })
+    }
     @Test
     fun aLongGapStartsOver() {
         assertEquals(120.0, TapTempo.bpm(listOf(0, 1000, 2000, 10_000, 10_500, 11_000, 11_500))!!, 0.0)
         // after the restart there are too few taps
         assertNull(TapTempo.bpm(listOf(0, 500, 1000, 1500, 9000, 9500)))
     }
-
     @Test
     fun tapTempoIsClamped() {
         assertEquals(300.0, TapTempo.bpm(listOf(0, 150, 300, 450))!!, 0.0)
-        assertEquals(30.0, TapTempo.bpm(listOf(0, 2400, 4800, 7200))!!, 0.0)
+        assertEquals(30.0, TapTempo.bpm(listOf(0, 2000, 4000, 6000))!!, 0.0)
     }
 
     @Test
@@ -107,7 +134,7 @@ class BeatGridTest {
 
     @Test
     fun fromTapsSortsAndMerges() {
-        val g = BeatGrid.fromTaps(listOf(1000, 0, 60, 500), 2, 1800)
+        val g = BeatGrid.fromTaps(listOf(1000, 0, 0, 500), 2, 1800)
         assertEquals(listOf(0L, 500, 1000, 1500), g.beats)
         assertEquals(listOf(0, 2), g.downbeats)
     }

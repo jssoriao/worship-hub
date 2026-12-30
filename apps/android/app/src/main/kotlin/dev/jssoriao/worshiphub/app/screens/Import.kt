@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +47,12 @@ import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.DisplayName
 import dev.jssoriao.worshiphub.kit.ImportRules
+import dev.jssoriao.worshiphub.kit.ImportSummary
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.shownMessage
 import dev.jssoriao.worshiphub.music.ChartFile
+import dev.jssoriao.worshiphub.music.ChartFileText
+import dev.jssoriao.worshiphub.kit.DeviceId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -68,6 +73,10 @@ class StemImport {
     /** a zip already copied into the app's cache (picked, or shared to the app), waiting for its name */
     var zip by mutableStateOf<File?>(null)
     var title by mutableStateOf("")
+    /** what the scan found, shown before anything is copied: "12 stems in 3 groups, 842 MB" */
+    internal var summary by mutableStateOf<ImportSummary?>(null)
+    /** the "chart without stems" dialog is showing */
+    var newChart by mutableStateOf(false)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,9 +85,9 @@ fun StemImporter(model: AppModel, state: StemImport) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    fun found(read: suspend () -> Pair<List<DeviceLibrary.Found>, String>) {
+    fun found(read: suspend () -> Triple<List<DeviceLibrary.Found>, String, Int>) {
         scope.launch {
-            val (found, title) = try {
+            val (found, title, skipped) = try {
                 withContext(Dispatchers.IO) { read() }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -91,6 +100,7 @@ fun StemImporter(model: AppModel, state: StemImport) {
             }
             model.problem = null
             state.title = DisplayName.clean(title, "")
+            state.summary = ImportSummary(found.size, found.map { it.group }.filter { it.isNotEmpty() }.toSet().size, found.sumOf { maxOf(it.size, 0L) }, skipped)
             state.picked = found
         }
     }
@@ -111,6 +121,7 @@ fun StemImporter(model: AppModel, state: StemImport) {
             }
         }
     }
+    NewChartSong(model, state)
     if (state.choosing) {
         ModalBottomSheet(onDismissRequest = { state.choosing = false }) {
             Column(Modifier.padding(bottom = 24.dp)) {
@@ -138,29 +149,54 @@ fun StemImporter(model: AppModel, state: StemImport) {
                     },
                     leadingContent = { Icon(Icons.Outlined.FolderZip, null) },
                 ) { Text("A Zip File") }
+                ListItem(
+                    onClick = {
+                        state.choosing = false
+                        state.newChart = true
+                    },
+                    leadingContent = { Icon(Icons.Outlined.TextFields, null) },
+                ) { Text("A Chart Without Stems") }
             }
         }
     }
     val picked = state.picked
     val zipFile = state.zip
+    // a zip is scanned (its directory only) before anything is copied out of it
+    LaunchedEffect(zipFile) {
+        if (zipFile == null) return@LaunchedEffect
+        try {
+            state.summary = withContext(Dispatchers.IO) { model.device.scanZip(zipFile) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            model.problem = e.shownMessage
+            zipFile.delete()
+            if (state.zip == zipFile) state.zip = null
+        }
+    }
     if (picked != null || zipFile != null) {
         fun leave() {
             zipFile?.delete()
             state.picked = null
             state.zip = null
+            state.summary = null
         }
         AlertDialog(
             onDismissRequest = { leave() },
             title = { Text("Name the Song") },
             text = {
-                OutlinedTextField(value = state.title, onValueChange = { state.title = it }, label = { Text("Title") }, singleLine = true)
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    state.summary?.let { Text(summaryText(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    OutlinedTextField(value = state.title, onValueChange = { state.title = it }, label = { Text("Title") }, singleLine = true)
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     val title = state.title
                     state.picked = null
                     state.zip = null
-                    scope.launch {
+                    state.summary = null
+                    // the model's scope: this dialog is gone as soon as the button is pressed
+                    model.run {
                         // a zip's file is deleted by the import, whatever happens
                         if (zipFile != null) model.importZip(zipFile, title) else if (picked != null) model.importSong(picked, title)
                     }
@@ -171,54 +207,72 @@ fun StemImporter(model: AppModel, state: StemImport) {
     }
 }
 
-/** A picked folder: its audio, and one level of subfolders as groups (a combined stem is named like its folder). */
-private fun foundInTree(context: Context, uri: Uri): Pair<List<DeviceLibrary.Found>, String> {
-    val root = DocumentFile.fromTreeUri(context, uri) ?: return emptyList<DeviceLibrary.Found>() to ""
+/** A picked folder: its audio, and one level of subfolders as groups (a combined stem is named like its folder). Hidden and other files are counted, not read. */
+private fun foundInTree(context: Context, uri: Uri): Triple<List<DeviceLibrary.Found>, String, Int> {
+    val root = DocumentFile.fromTreeUri(context, uri) ?: return Triple(emptyList(), "", 0)
     val resolver = context.contentResolver
     val out = mutableListOf<DeviceLibrary.Found>()
-    // one more than allowed is enough to refuse: a huge folder is not walked to its end
+    var skipped = 0
+    var seen = 0
+    // one more than allowed is enough to refuse; a huge folder is not walked to its end
     val enough = ImportRules.MAX_STEMS + 1
-    for (item in root.listFiles().visible()) {
+    fun tooMany() { throw IllegalArgumentException("This folder has too many files.") }
+    for (item in root.listFiles().sortedBy { it.name?.lowercase() }) {
         if (out.size >= enough) break
+        if (++seen > ImportRules.MAX_ZIP_ENTRIES) tooMany()
         val name = item.name ?: continue
+        if (name.startsWith(".")) { skipped++; continue }
         if (item.isDirectory) {
-            for (f in item.listFiles().visible()) {
+            for (f in item.listFiles().sortedBy { it.name?.lowercase() }) {
                 if (out.size >= enough) break
+                if (++seen > ImportRules.MAX_ZIP_ENTRIES) tooMany()
                 val fileName = f.name ?: continue
-                if (f.isFile && DeviceLibrary.isAudio(fileName)) out.add(DeviceLibrary.Found("$name/$fileName", name, f.length()) { resolver.open(f.uri) })
+                if (!fileName.startsWith(".") && f.isFile && DeviceLibrary.isAudio(fileName)) out.add(DeviceLibrary.Found("$name/$fileName", name, f.length()) { resolver.open(f.uri) }) else skipped++
             }
         } else if (item.isFile && DeviceLibrary.isAudio(name)) {
             out.add(DeviceLibrary.Found(name, "", item.length()) { resolver.open(item.uri) })
+        } else {
+            skipped++
         }
     }
-    return out to (root.name ?: "")
+    return Triple(out, root.name ?: "", skipped)
 }
-
 /** Picked audio files: single stems. One file names the song. */
-private fun foundInFiles(context: Context, uris: List<Uri>): Pair<List<DeviceLibrary.Found>, String> {
+private fun foundInFiles(context: Context, uris: List<Uri>): Triple<List<DeviceLibrary.Found>, String, Int> {
     val resolver = context.contentResolver
     val named = uris.mapNotNull { uri -> DocumentFile.fromSingleUri(context, uri)?.let { Triple(it.name ?: return@let null, uri, it.length()) } }
     val out = named.filter { DeviceLibrary.isAudio(it.first) }.distinctBy { it.first }.sortedBy { it.first.lowercase() }
         .map { (name, uri, size) -> DeviceLibrary.Found(name, "", size) { resolver.open(uri) } }
     val title = if (out.size == 1) out[0].file.substringBeforeLast('.') else ""
-    return out to title
+    return Triple(out, title, uris.size - out.size)
 }
-
+/** "12 stems in 3 groups, 842 MB" */
+internal fun summaryText(s: ImportSummary): String {
+    val stems = "${s.stems} ${if (s.stems == 1) "stem" else "stems"}"
+    val groups = if (s.groups > 0) " in ${s.groups} ${if (s.groups == 1) "group" else "groups"}" else ""
+    val size = if (s.bytes > 0) ", ${sizeText(s.bytes)}" else ""
+    return stems + groups + size
+}
 private fun Array<DocumentFile>.visible() = filter { it.name?.startsWith(".") == false }.sortedBy { it.name?.lowercase() }
 
 private fun ContentResolver.open(uri: Uri) = openInputStream(uri) ?: throw FileNotFoundException("Can't read $uri")
 
+/** Ways to bring a chart into a device song: a file, or pasted text. Both end in the same preview. `invoke` picks a file. */
+class ChartIntake internal constructor(val file: () -> Unit, val paste: () -> Unit) {
+    operator fun invoke() = file()
+}
 /**
- * Picks a chart file for a device song: `.pro`, `.cho`, `.chordpro` or `.txt` (no MIME type is set for them, so any file
- * can be picked). Reads at most the limit, refuses what is not plain text, then shows the chart as it will look with
- * Cancel and Save (or Replace Chart when the song has one). Nothing is written before that is confirmed. Returns what
- * opens the picker; its failures go to `note`.
+ * Brings a chart into a device song: a file (`.pro`, `.cho`, `.chordpro`, `.crd`, or `.txt` picked by hand; no MIME type is
+ * set, so any file can be picked) or pasted lyrics and chords. The text goes through [ChartFileText] (size, encoding,
+ * hidden marks), then shows as the chart will look with Cancel and Save (or Replace Chart when the song has one). Nothing
+ * is written before that is confirmed. Failures go to `note`.
  */
 @Composable
-fun rememberChartImport(model: AppModel, song: Song, note: (String) -> Unit): () -> Unit {
+fun rememberChartImport(model: AppModel, song: Song, note: (String) -> Unit): ChartIntake {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var staged by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var pasting by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -239,6 +293,12 @@ fun rememberChartImport(model: AppModel, song: Song, note: (String) -> Unit): ()
             }
         }
     }
+    if (pasting) {
+        PasteChartDialog(askTitle = false, cancel = { pasting = false }) { _, text ->
+            pasting = false
+            scope.launch { staged = text to (model.chartText(song) != null) }
+        }
+    }
     staged?.let { (text, replaces) ->
         ChartImportPreview(model, song, text, replaces, cancel = { staged = null }) {
             staged = null
@@ -252,9 +312,58 @@ fun rememberChartImport(model: AppModel, song: Song, note: (String) -> Unit): ()
             }
         }
     }
-    return { picker.launch(arrayOf("*/*")) }
+    return ChartIntake({ picker.launch(arrayOf("*/*")) }, { pasting = true })
 }
-
+/**
+ * Paste Lyrics & Chords: a text box, then Preview. The text is checked with [ChartFileText] (the same rule as a file) before
+ * the preview. `askTitle` adds a Title field (a new chart-only song).
+ */
+@Composable
+internal fun PasteChartDialog(askTitle: Boolean, cancel: () -> Unit, preview: (title: String, text: String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = cancel,
+        title = { Text(if (askTitle) "A Chart Without Stems" else "Paste Lyrics & Chords") },
+        text = {
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                if (askTitle) OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)
+                OutlinedTextField(value = text, onValueChange = { text = it; problem = null }, label = { Text("Lyrics & Chords") }, minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth())
+                problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                try {
+                    val clean = ChartFileText.validate(text.encodeToByteArray())
+                    val name = DisplayName.clean(title, "")
+                    if (askTitle && name.isEmpty()) problem = "Give the song a name." else preview(name, clean)
+                } catch (e: IllegalArgumentException) {
+                    problem = e.message ?: "Can't use that text."
+                }
+            }) { Text("Preview") }
+        },
+        dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } },
+    )
+}
+/** A new song with a title and a chart and no stems: paste, preview, Save. */
+@Composable
+internal fun NewChartSong(model: AppModel, state: StemImport) {
+    if (!state.newChart) return
+    var staged by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val current = staged
+    if (current == null) {
+        PasteChartDialog(askTitle = true, cancel = { state.newChart = false }) { title, text -> staged = title to text }
+    } else {
+        // a stand-in song, so the preview draws the chart the way the song page will
+        val stand = Song(DeviceId.PREFIX + "0".repeat(24), current.first, hasStems = false)
+        ChartImportPreview(model, stand, current.second, replaces = false, cancel = { state.newChart = false }) {
+            state.newChart = false
+            model.run { model.createChartOnly(current.first, current.second) }
+        }
+    }
+}
 /** The picked chart file drawn as the song page will draw it, with Cancel and Save / Replace Chart. Nothing is written until the button. */
 @Composable
 private fun ChartImportPreview(model: AppModel, song: Song, text: String, replaces: Boolean, cancel: () -> Unit, confirm: () -> Unit) {

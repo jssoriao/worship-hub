@@ -63,6 +63,19 @@ class StemEngine {
             return frame.coerceAtMost(mixer.duration).toDouble() / mixer.sampleRate
         }
 
+    /**
+     * The song position that is being heard at `atNanos` (the `System.nanoTime` clock, which is also the clock of touch events
+     * and of the track's timestamp): the last frame the output presented plus the time since, so it is the position the
+     * engine reports minus the output latency and the I/O buffer. Falls back to [position] while there is no timestamp.
+     */
+    fun heardPosition(atNanos: Long): Double {
+        val t = track
+        if (!isPlaying || t == null) return position
+        val stamp = android.media.AudioTimestamp()
+        if (!t.getTimestamp(stamp)) return position
+        val frames = startFrame + stamp.framePosition + (atNanos - stamp.nanoTime) * mixer.sampleRate / 1_000_000_000.0
+        return frames.coerceIn(0.0, mixer.duration.toDouble()) / mixer.sampleRate
+    }
     var clickOn: Boolean
         get() = mixer.clickOn
         set(value) {

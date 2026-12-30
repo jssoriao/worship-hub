@@ -408,6 +408,8 @@ class PlayerModel(
 
     /** Where the song is right now (the shown position updates 10 times a second; a tap needs the exact one). */
     fun playhead(): Double = engine.position
+    /** The position heard when a touch happened at `eventNanos` (`System.nanoTime` clock): latency of the output taken off. */
+    fun heardPlayhead(eventNanos: Long): Double = engine.heardPosition(eventNanos)
 
     fun skip(seconds: Double) = seek(engine.position + seconds)
 

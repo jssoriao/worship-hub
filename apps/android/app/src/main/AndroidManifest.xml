@@ -43,9 +43,11 @@
                 <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
         </activity>
+        <!-- exported the Media3 way: the system media controls, the lock screen, headset and Bluetooth buttons bind to it through
+             the session intent filter. Who may control it is decided in PlaybackService.onConnect. -->
         <service
             android:name=".app.audio.PlaybackService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />

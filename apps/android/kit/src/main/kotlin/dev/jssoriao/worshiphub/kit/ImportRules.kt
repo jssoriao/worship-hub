@@ -2,6 +2,9 @@ package dev.jssoriao.worshiphub.kit
 
 import java.io.File
 
+/** What a scan found before anything is copied: "12 stems in 3 groups, 842 MB" (`bytes` is what the source says; unknown sizes count 0). */
+data class ImportSummary(val stems: Int, val groups: Int, val bytes: Long, val skipped: Int)
+
 /** What an import accepts: limits, safe file names, and the check that a file is what its extension says. Pure. The numbers are the same as on iOS. */
 object ImportRules {
     const val MAX_STEMS = 64

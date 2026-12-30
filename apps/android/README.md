@@ -16,7 +16,7 @@ Kotlin, Jetpack Compose and Material 3. Android 10 (API 29) and up. The screens,
 - `app`: the Android app.
 ## Songs on this device
 No account needed. Each song is a folder in the app's files directory, `files/device/<id>/` (`song.json`, `stems/`,
-`chart.pro`, `beats.json`), managed by kit `DeviceLibrary`; the app's cache never holds them. Importing (`screens/Import.kt`,
+`chart.pro`; the beats are inside `song.json`), managed by kit `DeviceLibrary`; the app's cache never holds them. Importing (`screens/Import.kt`,
 kit `ZipImport`, `ImportRules`, `ImportBudget`) takes a folder or audio files from the system picker, or a zip opened or
 shared to the app; every name, size and signature is checked (limits in `docs/native-apps.md`) and the copy is staged and
 moved into place. The About sheet of a device song opens Edit Details, Import Chart File, Edit Chart and Beats. The ChordPro
@@ -57,7 +57,7 @@ Otherwise the check is skipped (see `docs/native-apps.md`, "This Mac as the CI r
          --es apiUrl http://10.0.2.2:8787 --es token "'<token>'"
 
    `apiUrl` is remembered until another is given (`--es apiUrl ""` goes back to the live site); `tab services` opens on
-   Services. For one launch: `import <zip or folder path inside the app's folders>` imports it as a device song, `practice <song id or first>` opens the song in the player (`sheet 0` keeps the sheet
+   Services. For one launch: `import <zip or folder path inside the app's folders>` imports it as a device song, `impulse <folder>` logs where `impulse.wav` and `impulse.m4a` land (must agree within 2 frames), `practice <song id or first>` opens the song in the player (`sheet 0` keeps the sheet
    closed), `seek <seconds>`, `autoplay 1`, and `checkseek 1`, which logs for every stem how far a seeked decode is from a
    straight one (it must be 0). The player logs what it does: `adb logcat -s player`. Release builds ignore these extras and always use the live site. Only debug builds may use plain HTTP, and
    only to `10.0.2.2`, `127.0.0.1` and `localhost`.

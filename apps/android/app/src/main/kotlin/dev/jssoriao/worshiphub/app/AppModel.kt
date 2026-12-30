@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -125,9 +126,23 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     val scopes = ScopeTracker()
     private val switchLock = Mutex()
 
-    init {
+    /** The launch sweep (stale import folders, `.staging`, `.trash`, shared copies) runs off the main thread; imports and deletes wait for it. */
+    private val sweeping: Job = scope.launch(Dispatchers.IO) {
         device.cleanup()
         File(context.cacheDir, INCOMING).deleteRecursively()
+        DebugLaunch.impulsePath?.let { path ->
+            DebugLaunch.impulsePath = null
+            val wav = dev.jssoriao.worshiphub.app.audio.DecodedStem.impulseFrame(File(path, "impulse.wav"))
+            val m4a = dev.jssoriao.worshiphub.app.audio.DecodedStem.impulseFrame(File(path, "impulse.m4a"))
+            android.util.Log.d("player", "impulse check wav $wav m4a $m4a difference ${kotlin.math.abs(wav - m4a)} frames")
+        }
+    }
+    /**
+     * Runs a model action on the model's own scope, so it is not cancelled when the dialog or screen that started it leaves
+     * the screen because of the action itself (a confirmed switch, a delete, the first church choice).
+     */
+    fun run(block: suspend () -> Unit) {
+        scope.launch { block() }
     }
 
     // Saved answers
@@ -220,12 +235,15 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
     }
 
-    /** The person said Stop: the switch that was waiting goes ahead. */
-    suspend fun confirmSwitch() {
+    /**
+     * The person said Stop: takes the waiting switch at once, in the button's own action (before the dialog's dismissal can
+     * cancel it), and clears the question. Run the result with [run].
+     */
+    fun takePendingSwitch(): (suspend () -> Unit)? {
         val pending = switches.confirm()
         switchQuestion = null
         onCancelSwitch = null
-        pending?.action?.invoke()
+        return pending?.action
     }
 
     fun cancelSwitch() {
@@ -261,9 +279,11 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
         if (isSignedIn) onDevice = true
         reloadDevice()
+        debugImport()
     }
 
     private suspend fun reloadDevice() {
+        sweeping.join()
         val (list, broken) = withContext(Dispatchers.IO) { device.list().map { it.song } to device.broken() }
         songs = list
         brokenSongs = broken
@@ -273,6 +293,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** Imports stems as one song of this device (a folder's audio, its subfolders groups; or picked files). */
     suspend fun importSong(found: List<DeviceLibrary.Found>, title: String) = runImport { device.import(found, title) }
 
+    /** A song with a title and a chart and no stems (stems can't be added to it later). */
+    suspend fun createChartOnly(title: String, chart: String) = runImport { device.createChartOnly(title, chart) }
     /** Imports a zip that is already a file in the app's cache (the file is deleted afterwards, whatever happens). */
     suspend fun importZip(zip: File, title: String) = runImport {
         try {
@@ -282,11 +304,16 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
     }
 
+    /** How many files the last import left out (links, hidden files, other kinds): "N files weren't imported". */
+    var skippedFiles by mutableStateOf(0)
     private suspend fun runImport(run: () -> DeviceLibrary.Entry) {
         problem = null
+        skippedFiles = 0
         importing = true
         try {
-            withContext(Dispatchers.IO) { run() }
+            sweeping.join()
+            val entry = withContext(Dispatchers.IO) { run() }
+            skippedFiles = entry.skipped
             reloadDevice()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -307,7 +334,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull().orEmpty()
-        val title = DisplayName.clean(name.substringBeforeLast('.', name), "New Song")
+        val title = DisplayName.clean(name.substringBeforeLast('.', name), "Untitled")
         val copy = copyToCache(uri) ?: return
         val ready: suspend () -> Unit = {
             openDevice()
@@ -323,6 +350,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         importing = true
         val target = File(File(context.cacheDir, INCOMING), UUID.randomUUID().toString() + ".zip")
         return try {
+            sweeping.join()
             withContext(Dispatchers.IO) {
                 device.copyBounded({ context.contentResolver.openInputStream(uri) ?: throw java.io.FileNotFoundException() }, target, ImportRules.Limits())
             }
@@ -337,19 +365,33 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
     }
 
-    suspend fun removeDeviceSong(song: Song) {
+    /**
+     * Deletes a device song (the person confirmed). The folder is renamed into `.trash` first; only when that worked does the
+     * player close, the song's settings go and the trash get emptied. Returns whether the song is gone.
+     */
+    suspend fun removeDeviceSong(song: Song): Boolean {
+        sweeping.join()
+        val gone = withContext(Dispatchers.IO) { device.trashSong(song.id) }
+        if (!gone) {
+            problem = "Couldn't delete the song."
+            return false
+        }
         if (player.song?.id == song.id) player.dismiss()
-        withContext(Dispatchers.IO) { device.remove(song.id) }
         player.prefs.forgetSong(song.id)
+        withContext(Dispatchers.IO) { device.emptyTrash() }
         reloadDevice()
+        return true
     }
-
-    /** Deletes a folder that does not open (the person confirmed). */
+    /** Deletes a folder that does not open (the person confirmed), the same way. */
     suspend fun removeBroken(id: String) {
-        withContext(Dispatchers.IO) { device.remove(id) }
+        sweeping.join()
+        if (!withContext(Dispatchers.IO) { device.trashSong(id) }) {
+            problem = "Couldn't delete the song."
+            return
+        }
+        withContext(Dispatchers.IO) { device.emptyTrash() }
         reloadDevice()
     }
-
     /** Title, artist and key of a device song, as typed. */
     suspend fun updateDeviceFacts(song: Song, title: String, artist: String?, key: String?) {
         require(song.isOnDevice)
@@ -386,11 +428,14 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         phase = Phase.SignedOut
         loadingSongs = false
         reloadDevice()
-        DebugLaunch.importPath?.let { path ->
-            DebugLaunch.importPath = null
-            val source = File(path)
-            runImport { if (source.isDirectory) device.importFolder(source, source.name) else device.importZip(source, source.nameWithoutExtension) }
-        }
+        debugImport()
+    }
+    /** A debug launch's import (zip or folder path), once, when the device's songs are on screen. */
+    private suspend fun debugImport() {
+        val path = DebugLaunch.importPath ?: return
+        DebugLaunch.importPath = null
+        val source = File(path)
+        runImport { if (source.isDirectory) device.importFolder(source, source.name) else device.importZip(source, source.nameWithoutExtension) }
     }
 
     /** A debug launch's song, else the one open last time, back in the dock (not playing). */
@@ -524,20 +569,42 @@ class AppModel(val api: WorshipHub, private val context: Context) {
 
     // Church and songs
 
+    /**
+     * Opens a church's library. The church already on the account shows its saved songs at once, with or without signal
+     * (a quiet refresh follows). Another church needs the network: the new church is set on the server and its account
+     * fetched before the screen leaves its library. If that fails the server is put back on the previous church (best
+     * effort) and the screen and the cached account stay as they were, with the message shown. A failed put-back leaves
+     * the server on the new church, so the next launch opens that one; that is the accepted outcome.
+     */
     suspend fun choose(church: Church) = switchLock.withLock {
         problem = null
         try {
-            api.setActiveChurch(church.id)
-            // the new church's account first: if it cannot be had, the screen stays where it was
-            val found = api.account() ?: throw ApiError.SignedOut
-            // songs belong to a church: the open one closes
-            player.close()
-            showingPlayer = false
+            val previous = account?.activeChurchId
+            val found = if (church.id == previous && account != null) {
+                account!!
+            } else {
+                api.setActiveChurch(church.id)
+                try {
+                    api.account() ?: throw ApiError.SignedOut
+                } catch (e: Exception) {
+                    if (e !is ApiError.SignedOut) {
+                        if (previous != null) withContext(NonCancellable) { runCatching { api.setActiveChurch(previous) } }
+                    }
+                    throw e
+                }
+            }
+            // a church's library has no device song open
+            if (found.activeChurchId != previous || player.song?.isOnDevice == true) {
+                player.close()
+                showingPlayer = false
+            }
             onDevice = false
             val scope = scopes.advance(found.activeChurchId)
             canEditCharts = false
-            account = found
-            saved.save(Account.serializer(), "account", found)
+            if (found !== account) {
+                account = found
+                saved.save(Account.serializer(), "account", found)
+            }
             // the other library's rows never show: the new church's saved list, or nothing
             songs = saved.value(SONGS, savedKey("songs", scope.churchId)).orEmpty()
             brokenSongs = emptyList()
@@ -551,7 +618,6 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             problem = e.shownMessage
         }
     }
-
     suspend fun loadSongs() {
         if (showingDevice) {
             reloadDevice()

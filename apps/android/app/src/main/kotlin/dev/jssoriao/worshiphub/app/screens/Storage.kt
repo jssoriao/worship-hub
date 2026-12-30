@@ -45,6 +45,7 @@ import dev.jssoriao.worshiphub.kit.SavedStore
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.SongStorage
 import dev.jssoriao.worshiphub.kit.StemFiles
+import dev.jssoriao.worshiphub.kit.isOnDevice
 
 /** One song on the device: its stems and saved files, how big, when they came. */
 private class StoredSong(val id: String, val title: String, val stems: SongStorage?, val files: List<SavedStore.SavedFile>) {
@@ -77,7 +78,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                 val parts = buildList {
                     add(if (e.missing) "Stems missing" else if (e.stems.isEmpty()) "Chart only" else "${e.stems.size} ${if (e.stems.size == 1) "stem" else "stems"}")
                     if (model.device.hasChart(e.id)) add("chart")
-                    if (model.device.hasBeats(e.id)) add("beats")
+                    if (model.device.hasBeats(e.id)) add("beat")
                 }
                 DeviceRow(e.song, null, e.title, runCatching { model.device.size(e.id) }.getOrDefault(0L), parts.joinToString(" · "))
             } + model.device.broken().map { DeviceRow(null, it.id, "Can't open this song", it.bytes, "Delete only") }
@@ -127,7 +128,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                 item { ListItem(trailingContent = { Text(sizeText(deviceRows.sumOf { it.bytes }), style = MaterialTheme.typography.bodyLarge) }) { Text("Total") } }
             }
             item { HorizontalDivider() }
-            item { SectionLabel("Saved from Churches") }
+            item { SectionLabel("Downloaded from Churches") }
             item {
                 Box {
                     ListItem(
@@ -205,7 +206,8 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmingRemoveAll = false
-                    model.player.dismiss()
+                    // a device song is never touched: it stays open
+                    if (model.player.song?.isOnDevice == false) model.player.dismiss()
                     model.player.files.removeAll()
                     rows.forEach { model.saved.removeSong(it.id) }
                     revision++

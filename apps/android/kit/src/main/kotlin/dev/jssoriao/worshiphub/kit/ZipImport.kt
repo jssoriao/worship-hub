@@ -18,7 +18,7 @@ internal class StemWriter(private val stemsFolder: File, private val limits: Imp
 
     /** Copies `input` as the next stem. Returns its file name inside `stems/`. */
     fun copy(ext: String, input: InputStream): String = write(ext) { out ->
-        val buffer = ByteArray(64 * 1024)
+        val buffer = ByteArray(MIB.toInt())
         var size = 0L
         while (true) {
             val n = input.read(buffer)
@@ -51,8 +51,8 @@ internal class StemWriter(private val stemsFolder: File, private val limits: Imp
     }
 }
 
-/** What a zip held: its stems (generated file, display name, group, combined) in the order found, and a top-level chart. */
-internal class ZipResult(val stems: List<DeviceLibrary.Entry.Stem>, val chart: String?)
+/** What a zip held: its stems (generated file, display name, group, combined) in the order found, a top-level chart, and how many files were left out. */
+internal class ZipResult(val stems: List<DeviceLibrary.Entry.Stem>, val chart: String?, val skipped: Int = 0)
 
 /**
  * Reads a zip file the way the iOS app does (see docs/native-apps.md, "Zip rules"). Nothing in it is trusted: only the
@@ -65,7 +65,7 @@ internal object ZipImport {
     private const val BAD_NAME = "This zip has a file name that isn't allowed."
     private const val MAX_DIRECTORY = 64 * 1024 * 1024
     private val DRIVE = Regex("""^[A-Za-z]:""")
-    private val CHART_EXTENSIONS = setOf("pro", "cho", "chordpro")
+    private val CHART_EXTENSIONS = setOf("pro", "cho", "chordpro", "crd")
 
     private class Info(
         val name: String,
@@ -232,32 +232,77 @@ internal object ZipImport {
 
     private class Wanted(val info: Info, val dirs: List<String>, val name: String, val ext: String)
 
-    private fun extractAll(raf: RandomAccessFile, infos: List<Info>, stemsFolder: File, limits: ImportRules.Limits, budget: ImportBudget): ZipResult {
+    private class Plan(val audio: List<Wanted>, val charts: List<Wanted>, val skipped: Int)
+    /** Sorts the entries into audio, charts and what is left out (counted); the first of two names that differ only by case stays. */
+    private fun classify(infos: List<Info>, budget: ImportBudget?): Plan {
         val seen = HashSet<String>()
         val audio = ArrayList<Wanted>()
         val charts = ArrayList<Wanted>()
+        var skipped = 0
         for (info in infos) {
+            budget?.declare(info.usize)
             val raw = Normalizer.normalize(info.name, Normalizer.Form.NFC)
-            if (raw.contains('\u0000')) throw ApiError.Refused(BAD_NAME)
-            // a symbolic link is never followed or written; its presence refuses the zip
-            if (info.hostByte == 3 && ((info.attributes shr 16) and 0xF000L) == 0xA000L) throw ApiError.Refused("This zip has a link in it.")
             val path = raw.replace('\\', '/')
-            if (path.startsWith("/") || DRIVE.containsMatchIn(path)) throw ApiError.Refused(BAD_NAME)
+            // a directory is not a file: nothing to report
+            if (path.endsWith("/")) continue
             val segments = path.split('/').filter { it.isNotEmpty() }
-            if (segments.any { it == ".." }) throw ApiError.Refused(BAD_NAME)
-            budget.declare(info.usize)
-            if (path.endsWith("/") || segments.isEmpty()) continue
-            if (segments.any { it.startsWith(".") || it == "__MACOSX" }) continue
+            if (segments.isEmpty()) continue
+            // a symbolic link is never followed or written; a name that could leave the folder is never used: both are skipped
+            val link = info.hostByte == 3 && ((info.attributes shr 16) and 0xF000L) == 0xA000L
+            val unsafe = link || path.startsWith("/") || DRIVE.containsMatchIn(path) || segments.any { it == ".." } ||
+                segments.any { part -> part.length > 255 || part.toByteArray(Charsets.UTF_8).size > 255 || part.any { unusable(it) } }
+            if (unsafe || segments.any { it.startsWith(".") || it == "__MACOSX" }) {
+                skipped++
+                continue
+            }
             val file = segments.last()
             val ext = file.substringAfterLast('.', "").lowercase()
             val isAudio = ext in DeviceLibrary.AUDIO_EXTENSIONS
             val isChart = ext in CHART_EXTENSIONS
-            if (!isAudio && !isChart) continue
+            if (!isAudio && !isChart) {
+                skipped++
+                continue
+            }
             // the same name twice (also by case): the first one stays
-            if (!seen.add(segments.joinToString("/").lowercase())) continue
-            val clean = segments.map { ImportRules.cleanName(it) ?: throw ApiError.Refused(BAD_NAME) }
-            (if (isAudio) audio else charts).add(Wanted(info, clean.dropLast(1), clean.last(), ext))
+            if (!seen.add(segments.joinToString("/").lowercase())) {
+                skipped++
+                continue
+            }
+            val clean = segments.map { ImportRules.cleanName(it) }
+            if (clean.any { it == null }) {
+                skipped++
+                continue
+            }
+            val names = clean.filterNotNull()
+            (if (isAudio) audio else charts).add(Wanted(info, names.dropLast(1), names.last(), ext))
         }
+        return Plan(audio, charts, skipped)
+    }
+    /** What a zip holds, from its central directory alone (nothing is inflated): stems, groups, bytes, files left out. */
+    fun scan(zip: File, limits: ImportRules.Limits): ImportSummary {
+        try {
+            RandomAccessFile(zip, "r").use { raf ->
+                val plan = classify(readDirectory(raf, limits), null)
+                val top = plan.audio.firstOrNull()?.dirs?.firstOrNull()
+                val strip = top != null && (plan.audio + plan.charts).all { it.dirs.firstOrNull() == top }
+                val groups = plan.audio.mapNotNull { (if (strip) it.dirs.drop(1) else it.dirs).firstOrNull() }.toSet().size
+                return ImportSummary(plan.audio.size, groups, plan.audio.sumOf { it.info.usize }, plan.skipped)
+            }
+        } catch (e: ApiError) {
+            throw e
+        } catch (e: java.io.IOException) {
+            throw ApiError.Refused(UNREADABLE)
+        } catch (e: ArithmeticException) {
+            throw ApiError.Refused(UNREADABLE)
+        } catch (e: IndexOutOfBoundsException) {
+            throw ApiError.Refused(UNREADABLE)
+        }
+    }
+    private fun extractAll(raf: RandomAccessFile, infos: List<Info>, stemsFolder: File, limits: ImportRules.Limits, budget: ImportBudget): ZipResult {
+        val plan = classify(infos, budget)
+        val audio = plan.audio
+        val charts = plan.charts
+        var skipped = plan.skipped
         if (audio.isEmpty()) throw ApiError.Refused(DeviceLibrary.NO_AUDIO)
         if (audio.size > limits.maxStems) throw ApiError.Refused("Too many files (${limits.maxStems} at most).")
         // a single wrapper folder around everything goes
@@ -271,15 +316,27 @@ internal object ZipImport {
             val file = writer.write(w.ext) { out -> inflate(raf, w.info, out, limits, budget) }
             DeviceLibrary.stem(file, w.name, group)
         }
-        val chartEntry = charts.firstOrNull { dirsOf(it).isEmpty() && it.info.usize <= ChartFile.DEVICE_MAX }
-        val chart = chartEntry?.let { w ->
-            val bytes = ByteArrayOutputStream()
-            inflate(raf, w.info, bytes, limits, budget)
-            runCatching { ChartFile.text(bytes.toByteArray(), ChartFile.DEVICE_MAX) }.getOrNull()
+        val chartEntry = charts.firstOrNull { dirsOf(it).isEmpty() }
+        skipped += charts.size - (if (chartEntry != null) 1 else 0)
+        var chart: String? = null
+        if (chartEntry != null) {
+            if (chartEntry.info.usize > ChartFile.DEVICE_MAX) {
+                skipped++
+            } else {
+                val bytes = ByteArrayOutputStream()
+                inflate(raf, chartEntry.info, bytes, limits, budget)
+                chart = runCatching { ChartFile.text(bytes.toByteArray(), ChartFile.DEVICE_MAX) }.getOrNull()
+                if (chart == null) skipped++
+            }
         }
-        return ZipResult(stems, chart)
+        return ZipResult(stems, chart, skipped)
     }
 
+    /** A character a name may not hold: control and format characters (bidi marks, zero-width). */
+    private fun unusable(c: Char): Boolean {
+        val type = Character.getType(c)
+        return type == Character.CONTROL.toInt() || type == Character.FORMAT.toInt()
+    }
     /** Writes one entry's bytes to `out`: counted as they come out, stopped at the declared size, CRC-32 checked. */
     private fun inflate(raf: RandomAccessFile, info: Info, out: OutputStream, limits: ImportRules.Limits, budget: ImportBudget) {
         if (info.usize > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / (1024 * 1024)} MB at most).")

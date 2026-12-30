@@ -55,6 +55,13 @@ object Chords {
     private val CHORD = Regex("""([A-G])([#b]?)([^/]*)(?:/([A-G])([#b]?))?""")
     private val NUMBER = Regex("""([b#]?)([1-7])([^/]*)(?:/([b#]?)([1-7]))?""")
 
+    private val CHORD_NAME = Regex("""^[A-G][#b♯♭]?(?:maj|min|dim|aug|sus|add|omit|no|alt|m|M|\+|-|°|ø|Δ|\d+|[#b♯♭]\d+|\(|\)|,|/\d+)*(?:/[A-G][#b♯♭]?)?$""")
+    private val NUMBER_NAME = Regex("""^[1-7][#b♯♭]?(?:maj|min|dim|aug|sus|add|m|M|\+|-|°|ø|Δ|\d+|\(|\)|,|/[1-7][#b♯♭]?)*$""")
+    /** Whether `text` (what stood in brackets) reads as a chord name, strictly: `Cmaj7`, `G/B`, `5m`; `Chorus` and `Verse 1` do not. */
+    fun looksLikeChord(text: String): Boolean {
+        val t = text.trim()
+        return t.isNotEmpty() && t.length <= 24 && (CHORD_NAME.matches(t) || NUMBER_NAME.matches(t))
+    }
     internal fun mod12(n: Int) = ((n % 12) + 12) % 12
 
     internal fun pitch(letter: String, accidental: String) =

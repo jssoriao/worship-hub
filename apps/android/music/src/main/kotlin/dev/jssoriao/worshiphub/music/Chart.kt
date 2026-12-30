@@ -85,6 +85,18 @@ data class Chart(
             return line
         }
 
+        /**
+         * A text with no chord in brackets and no `{directive}` is plain text (lyrics, or chords written above the words):
+         * it is shown as it is, in a monospaced face, and never transposed. A bracket counts as a chord only when it reads
+         * as a strict chord name, so `[Chorus]` does not.
+         */
+        fun isPlainText(source: String): Boolean {
+            for (raw in source.split('\n')) {
+                if (DIRECTIVE.matchEntire(raw.trim()) != null) return false
+                for (m in BRACKET.findAll(raw)) if (Chords.looksLikeChord(m.groupValues[1])) return false
+            }
+            return true
+        }
         fun parse(source: String): Chart {
             var title = ""
             var artist = ""

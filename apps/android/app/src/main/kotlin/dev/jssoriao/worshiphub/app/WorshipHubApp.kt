@@ -52,6 +52,7 @@ object DebugLaunch {
         intent.getStringExtra("theme")?.let { ThemePrefs(context).mode = ThemeMode.parse(it) }
         importPath = intent.getStringExtra("import")
         checkSeek = intent.getStringExtra("checkseek") == "1"
+        impulsePath = intent.getStringExtra("impulse")
         intent.getStringExtra("token")?.takeIf { it.isNotBlank() }?.let { KeystoreTokenStore(context).save(it) }
         val url = intent.getStringExtra("apiUrl") ?: return false
         val before = prefs.getString("apiUrl", "")
@@ -68,6 +69,8 @@ object DebugLaunch {
     /** `import <path>`: imports that zip file or folder (a path the app can read) as a device song once the device list shows */
     var importPath: String? = null
 
+    /** `impulse <folder>`: logs where the impulse in `impulse.wav` and `impulse.m4a` of that folder lands (the two must agree within 2 frames) */
+    var impulsePath: String? = null
     /** `checkseek 1`: logs how exactly each stem seeks (a straight decode against a seeked one) */
     var checkSeek = false
 
