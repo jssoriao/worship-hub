@@ -276,7 +276,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** Imports a zip that is already a file in the app's cache (the file is deleted afterwards, whatever happens). */
     suspend fun importZip(zip: File, title: String) = runImport {
         try {
-            device.importZip(zip, title)
+            device.importZip(zip, title, copiedBytes = zip.length())
         } finally {
             zip.delete()
         }

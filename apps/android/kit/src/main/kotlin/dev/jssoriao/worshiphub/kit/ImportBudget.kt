@@ -42,6 +42,16 @@ class ImportBudget(
         if (space <= 0 || space - n < margin) throw ApiError.Refused(NO_SPACE)
     }
 
+    /** Counts bytes already written (a zip's cache copy) against the total, without a space check: they are gone from the free space. */
+    fun seed(bytes: Long) {
+        require(bytes >= 0)
+        used = try {
+            Math.addExact(used, bytes)
+        } catch (_: ArithmeticException) {
+            throw tooBig()
+        }
+        if (used > maxTotal) throw tooBig()
+    }
     /** Checks the space for a known size before anything is written. */
     fun reserve(bytes: Long) {
         if (bytes <= 0) return

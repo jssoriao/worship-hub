@@ -68,6 +68,15 @@ class ZipImportTest {
     private val unreadable = "This zip can't be read."
 
     @Test
+    fun `the copy of the zip and its inflated bytes share one total`() {
+        val bytes = zip("a.mp3" to audio("a.mp3", "x".repeat(4000)))
+        // each phase alone fits under the total; both together do not
+        val total = bytes.size.toLong() + 3000
+        assertTrue(total > bytes.size && total < bytes.size + 4000)
+        refused(bytes, limits(maxTotal = total))
+        import(bytes, limits(maxTotal = 1L shl 30))
+    }
+    @Test
     fun importsStemsAtTheTopWithGeneratedNames() {
         val e = import(zip("Bass.mp3" to audio("a.mp3"), "Lead_Vocals.wav" to audio("a.wav")))
         assertEquals("Zip Song", e.title)

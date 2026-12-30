@@ -159,9 +159,11 @@ class DeviceLibrary(private val root: File) {
      * Imports the audio of a zip that is already a file (see [ZipImport]): its top-level folder is removed, folders become
      * groups, a chart at the top becomes the chart.
      */
-    fun importZip(zip: File, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry {
+    fun importZip(zip: File, title: String, limits: ImportRules.Limits = ImportRules.Limits(), copiedBytes: Long = 0L): Entry {
         root.mkdirs()
         val budget = limits.budget(root)
+        // the copy of the zip and its inflated bytes share one total
+        budget.seed(copiedBytes)
         return build(title, limits) { stemsFolder, _ ->
             val result = ZipImport.extract(zip, stemsFolder, limits, budget)
             Built(result.stems, result.chart)
@@ -174,8 +176,8 @@ class DeviceLibrary(private val root: File) {
         staging.mkdirs()
         val copy = File(staging, UUID.randomUUID().toString() + ".zip")
         try {
-            copyBounded(open, copy, limits)
-            return importZip(copy, title, limits)
+            val copied = copyBounded(open, copy, limits)
+            return importZip(copy, title, limits, copied)
         } finally {
             copy.delete()
         }
@@ -218,10 +220,11 @@ class DeviceLibrary(private val root: File) {
     }
 
     /** Copies a zip's bytes to `target`, counting every byte in the budget (a file that is too big or does not fit is refused). */
-    fun copyBounded(open: () -> InputStream, target: File, limits: ImportRules.Limits) {
+    fun copyBounded(open: () -> InputStream, target: File, limits: ImportRules.Limits): Long {
         target.parentFile?.mkdirs()
         val budget = limits.budget(target.parentFile ?: root)
         try {
+            var total = 0L
             open().use { input ->
                 target.outputStream().use { out ->
                     val buffer = ByteArray(64 * 1024)
@@ -230,9 +233,11 @@ class DeviceLibrary(private val root: File) {
                         if (n < 0) break
                         budget.consume(n.toLong())
                         out.write(buffer, 0, n)
+                        total += n
                     }
                 }
             }
+            return total
         } catch (e: Throwable) {
             target.delete()
             throw e
@@ -326,7 +331,7 @@ class DeviceLibrary(private val root: File) {
         val f = json.decodeFromString(BeatsFile.serializer(), file.readText())
         BeatGrid.checkBounds(f.bpm, f.meter)
         require(f.beats.size <= BeatGrid.MAX_BEATS && f.beats.first() >= 0)
-        require(f.beats.zipWithNext().all { (a, b) -> a <= b } && f.downbeats.all { it in f.beats.indices })
+        require(f.beats.zipWithNext().all { (a, b) -> a < b } && f.downbeats.all { it in f.beats.indices })
         Beats(f.bpm, f.meter, BeatGrid.Grid(f.beats, f.downbeats))
     }.getOrNull()
 
