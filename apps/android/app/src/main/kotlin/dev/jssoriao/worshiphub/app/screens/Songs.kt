@@ -42,6 +42,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,12 +60,15 @@ import dev.jssoriao.worshiphub.BuildConfig
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.formatBpm
 import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
+import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
@@ -81,8 +87,9 @@ import kotlinx.coroutines.launch
 fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var choosingChurch by rememberSaveable { mutableStateOf(false) }
-    val importer = remember { StemImport() }
+    val importer = model.importState
     var removing by remember { mutableStateOf<Song?>(null) }
+    var removingBroken by remember { mutableStateOf<DeviceLibrary.Broken?>(null) }
     val device = model.showingDevice
     val scope = rememberCoroutineScope()
     val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -140,6 +147,18 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
+                if (device) {
+                    items(model.brokenSongs, key = { "broken-" + it.id }) { broken ->
+                        ListItem(
+                            supportingContent = { Text(sizeText(broken.bytes)) },
+                            trailingContent = {
+                                IconButton(onClick = { removingBroken = broken }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = "Delete this song", tint = MaterialTheme.colorScheme.error)
+                                }
+                            },
+                        ) { Text("Can't open this song") }
+                    }
+                }
                 items(shown, key = { it.id }) { song ->
                     if (song.isOnDevice) {
                         RemovableRow(remove = { removing = song }) {
@@ -151,7 +170,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
                 }
             }
             when {
-                model.songs.isEmpty() && device -> Empty(
+                model.songs.isEmpty() && device && model.brokenSongs.isEmpty() -> Empty(
                     "No Songs Yet", model.problem, icon = Icons.Outlined.MusicNote,
                     retry = { importer.choosing = true }.takeUnless { model.importing }, retryLabel = "Import Stems",
                 )
@@ -162,24 +181,44 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
             }
         }
     }
-    StemImporter(model, importer)
     removing?.let { song -> ConfirmRemove(model, song) { removing = null } }
+    removingBroken?.let { broken -> ConfirmRemoveBroken(model, broken) { removingBroken = null } }
 }
 
-/** "Remove … and its stems from this device?" */
+/** "Delete “title”? It will be deleted from this device and can't be recovered. Frees 142 MB." */
 @Composable
 fun ConfirmRemove(model: AppModel, song: Song, done: (removed: Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
+    val bytes by produceState(0L, song.id) { value = withContext(Dispatchers.IO) { runCatching { model.device.size(song.id) }.getOrDefault(0L) } }
     AlertDialog(
         onDismissRequest = { done(false) },
-        text = { Text("Remove “${song.title}” and its stems from this device?") },
+        title = { Text("Delete “${song.title}”?") },
+        text = { Text("It will be deleted from this device and can't be recovered. Frees ${sizeText(bytes)}.") },
         confirmButton = {
             TextButton(onClick = {
                 scope.launch { model.removeDeviceSong(song) }
                 done(true)
-            }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton(onClick = { done(false) }) { Text("Cancel") } },
+    )
+}
+
+/** A folder that does not open: deleted after the same question. */
+@Composable
+fun ConfirmRemoveBroken(model: AppModel, broken: DeviceLibrary.Broken, done: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = done,
+        title = { Text("Delete this song?") },
+        text = { Text("It will be deleted from this device and can't be recovered. Frees ${sizeText(broken.bytes)}.") },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch { model.removeBroken(broken.id) }
+                done()
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = done) { Text("Cancel") } },
     )
 }
 
@@ -227,14 +266,14 @@ private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: 
                 if (!model.onDevice) {
                     DropdownMenuItem(text = { Text("On This Device") }, leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, null) }, onClick = {
                         open = false
-                        scope.launch { model.openDevice() }
+                        scope.launch { model.requestOpenDevice() }
                     })
                 }
                 val church = model.activeChurch
                 if (model.onDevice && church != null) {
                     DropdownMenuItem(text = { Text(church.name) }, leadingIcon = { Icon(Icons.Outlined.Church, null) }, onClick = {
                         open = false
-                        scope.launch { model.choose(church) }
+                        scope.launch { model.requestChoose(church) }
                     })
                 }
                 if (model.churches.size > 1 || (model.onDevice && church == null)) {
@@ -247,8 +286,7 @@ private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: 
             } else {
                 DropdownMenuItem(text = { Text("Sign In to a Church") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Login, null) }, onClick = {
                     open = false
-                    model.problem = null
-                    model.showingSignIn = true
+                    scope.launch { model.requestSignIn() }
                 })
             }
             DropdownMenuItem(text = { Text("Appearance") }, leadingIcon = { Icon(Icons.Outlined.Palette, null) }, onClick = {
@@ -302,7 +340,10 @@ fun SongRow(song: Song, playing: Boolean, onClick: () -> Unit) {
 fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) {
     var showingFacts by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    // device songs only: church charts are edited elsewhere, and a device song never reaches the network
+    val importChart = if (song.isOnDevice) rememberChartImport(model, song) { note = it } else null
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     val chart = remember(song.id) { ChartState(model, song, serviceShift, tablet) }
     Scaffold(
@@ -343,6 +384,20 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
                     ListItem(
                         onClick = {
                             showingFacts = false
+                            editing = true
+                        },
+                        leadingContent = { Icon(Icons.Outlined.Edit, null) },
+                    ) { Text("Edit Details") }
+                    ListItem(
+                        onClick = {
+                            showingFacts = false
+                            importChart?.invoke()
+                        },
+                        leadingContent = { Icon(Icons.Outlined.UploadFile, null) },
+                    ) { Text("Import Chart File") }
+                    ListItem(
+                        onClick = {
+                            showingFacts = false
                             removing = true
                         },
                         leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
@@ -352,6 +407,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
             }
         }
     }
+    if (editing) EditDetails(model, song, note = { note = it }) { editing = false }
     if (removing) ConfirmRemove(model, song) { removed ->
         removing = false
         if (removed) back()

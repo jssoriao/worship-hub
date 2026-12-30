@@ -69,6 +69,8 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
         try {
             services = model.fresh(SUMMARIES, "services") { model.api.services() }
             problem = null
+        } catch (_: AppModel.Superseded) {
+            // the person moved to another library meanwhile: this answer is not theirs to see
         } catch (e: Exception) {
             if (e is ApiError.SignedOut) model.signOut()
             // offline with a saved list: show it, quietly
@@ -134,17 +136,21 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
     suspend fun load() {
         loading = true
         val name = "service/$serviceId"
+        val church = model.scopes.capture()
         if (service == null) service = model.savedValue(Service.serializer(), name)
         try {
             val found = model.api.service(serviceId)
             if (found != null) {
-                service = model.fresh(Service.serializer(), name) { found }
+                model.keep(church, Service.serializer(), name, found)
+                service = found
                 problem = null
-            } else {
+            } else if (model.scopes.isCurrent(church)) {
                 service = null
-                model.saved.remove(model.savedKey(name))
+                model.saved.remove(model.savedKey(name, church.churchId))
                 problem = "This service was deleted."
             }
+        } catch (_: AppModel.Superseded) {
+            // the person moved to another library meanwhile
         } catch (e: Exception) {
             if (e is ApiError.SignedOut) model.signOut()
             problem = if (e is ApiError.Offline && service != null) null else e.shownMessage

@@ -1,34 +1,46 @@
 package dev.jssoriao.worshiphub.app
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.jssoriao.worshiphub.app.screens.StemImport
 import dev.jssoriao.worshiphub.kit.Account
 import dev.jssoriao.worshiphub.kit.ApiError
 import dev.jssoriao.worshiphub.kit.Church
+import dev.jssoriao.worshiphub.kit.ChurchScope
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
-import dev.jssoriao.worshiphub.kit.isOnDevice
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import dev.jssoriao.worshiphub.kit.DisplayName
+import dev.jssoriao.worshiphub.kit.ImportRules
+import dev.jssoriao.worshiphub.kit.Library
+import dev.jssoriao.worshiphub.kit.LibrarySwitch
+import dev.jssoriao.worshiphub.kit.SavedStore
+import dev.jssoriao.worshiphub.kit.ScopeTracker
+import dev.jssoriao.worshiphub.kit.Service
+import dev.jssoriao.worshiphub.kit.ServiceItem
 import dev.jssoriao.worshiphub.kit.ServiceSummary
+import dev.jssoriao.worshiphub.kit.Song
+import dev.jssoriao.worshiphub.kit.StemFiles
+import dev.jssoriao.worshiphub.kit.WorshipHub
+import dev.jssoriao.worshiphub.kit.isOnDevice
+import dev.jssoriao.worshiphub.kit.shownMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
-import dev.jssoriao.worshiphub.kit.SavedStore
-import dev.jssoriao.worshiphub.kit.StemFiles
 import java.io.File
-import dev.jssoriao.worshiphub.kit.Service
-import dev.jssoriao.worshiphub.kit.ServiceItem
-import dev.jssoriao.worshiphub.kit.Song
-import dev.jssoriao.worshiphub.kit.WorshipHub
-import dev.jssoriao.worshiphub.kit.shownMessage
+import java.util.UUID
 
 /** What the app shows, and the calls behind it. One for the whole app. */
-class AppModel(val api: WorshipHub, context: Context) {
+class AppModel(val api: WorshipHub, private val context: Context) {
     enum class Phase {
         Starting,
         SignedOut,
@@ -37,6 +49,9 @@ class AppModel(val api: WorshipHub, context: Context) {
         ChoosingChurch,
         Ready,
     }
+
+    /** An answer arrived after the person moved to another library: it is dropped, not shown or saved. */
+    class Superseded : Exception("The library changed")
 
     var phase by mutableStateOf(Phase.Starting)
         private set
@@ -76,39 +91,121 @@ class AppModel(val api: WorshipHub, context: Context) {
     var importing by mutableStateOf(false)
         private set
 
+    /** The import sheet and the Name the Song dialog: they show on any screen (a share can arrive on any of them). */
+    val importState = StemImport()
+
+    /** Device songs that do not open (damaged, or written by a newer app): only Delete is offered. */
+    var brokenSongs by mutableStateOf<List<DeviceLibrary.Broken>>(emptyList())
+        private set
+
+    /** The person may edit charts in the active church (the server said so; false on any doubt, offline, or on the device). */
+    var canEditCharts by mutableStateOf(false)
+        private set
+
     /** The device's songs are on screen: nobody is signed in, or the person chose them. */
     val showingDevice: Boolean get() = phase == Phase.SignedOut || onDevice
     val isSignedIn: Boolean get() = account != null
+
+    /** Whether the song's chart can be edited by this person here: a device song always; a church song when the server allows. */
+    fun mayEdit(song: Song): Boolean = song.isOnDevice || (!showingDevice && canEditCharts)
 
     /** the open song, docked on every screen */
     val player = PlayerModel(
         context, api, saved, StemFiles(api, File(context.cacheDir, "stems")), device, SongPrefs(context), OfflinePrefs(context), Connection(context),
     )
-
     private var lastLoad = 0L
-
     val activeChurch: Church? get() = churches.firstOrNull { it.id == account?.activeChurchId }
-
     private val scope = MainScope()
     private val connection = Connection(context)
     private var preparing: Job? = null
 
+    /** Which library answers belong to; every church loader checks it after each wait. */
+    val scopes = ScopeTracker()
+    private val switchLock = Mutex()
+
+    init {
+        device.cleanup()
+        File(context.cacheDir, INCOMING).deleteRecursively()
+    }
+
     // Saved answers
 
-    /** Where an answer about the active church is saved (a church switch never shows another church's copy). */
-    fun savedKey(name: String) = "${account?.activeChurchId ?: "none"}/$name"
+    /** Where an answer about a church is saved (a church switch never shows another church's copy). Defaults to the church on screen. */
+    fun savedKey(name: String, churchId: String? = scopes.capture().churchId) = "${churchId ?: "none"}/$name"
 
-    /** The saved copy of an answer about the active church, if any. */
+    /** The saved copy of an answer about the church on screen, if any. */
     fun <T> savedValue(serializer: KSerializer<T>, name: String): T? = saved.value(serializer, savedKey(name))
 
-    /** Asks the server, and saves what it answers (for showing at once next time, and offline). */
-    suspend fun <T> fresh(serializer: KSerializer<T>, name: String, fetch: suspend () -> T): T =
-        fetch().also { saved.save(serializer, savedKey(name), it) }
+    /**
+     * Asks the server, and saves what it answers under the church it was asked for. If the person moved to another
+     * library meanwhile the answer is dropped ([Superseded]): nothing is shown or saved.
+     */
+    suspend fun <T> fresh(serializer: KSerializer<T>, name: String, fetch: suspend () -> T): T {
+        val scope = scopes.capture()
+        if (scope.churchId == null) throw Superseded()
+        val value = fetch()
+        keep(scope, serializer, name, value)
+        return value
+    }
+
+    /** Saves `value` for the church of `scope`, or throws [Superseded] when the person has moved. */
+    fun <T> keep(scope: ChurchScope, serializer: KSerializer<T>, name: String, value: T) {
+        if (!scopes.isCurrent(scope) || scope.churchId == null) throw Superseded()
+        saved.save(serializer, savedKey(name, scope.churchId), value)
+    }
+
+    // Library switches: asked first when the open song would close
+
+    private val switches = LibrarySwitch<suspend () -> Unit>()
+    private var onCancelSwitch: (() -> Unit)? = null
+
+    /** The title in the "Stop playing …?" question, while one is waiting. */
+    var switchQuestion by mutableStateOf<String?>(null)
+        private set
+
+    private fun openLibrary(): Library? = player.song?.let { if (it.isOnDevice) Library.Device else Library.Church(account?.activeChurchId) }
+
+    private suspend fun switchTo(destination: Library, cancelled: (() -> Unit)? = null, action: suspend () -> Unit) {
+        val open = openLibrary()
+        if (switches.request(open, destination, player.song?.title.orEmpty(), action)) {
+            action()
+        } else {
+            onCancelSwitch = cancelled
+            switchQuestion = player.song?.title ?: ""
+        }
+    }
+
+    /** The person said Stop: the switch that was waiting goes ahead. */
+    suspend fun confirmSwitch() {
+        val pending = switches.confirm()
+        switchQuestion = null
+        onCancelSwitch = null
+        pending?.action?.invoke()
+    }
+
+    fun cancelSwitch() {
+        switches.cancel()
+        switchQuestion = null
+        onCancelSwitch?.invoke()
+        onCancelSwitch = null
+    }
+
+    suspend fun requestOpenDevice() = switchTo(Library.Device) { openDevice() }
+
+    suspend fun requestChoose(church: Church) = switchTo(Library.Church(church.id)) { choose(church) }
+
+    suspend fun requestSignIn() = switchTo(Library.Church(null)) {
+        problem = null
+        showingSignIn = true
+    }
 
     // This device's songs
 
     /** Shows the device's songs (and closes a church's open song). */
-    suspend fun openDevice() {
+    suspend fun openDevice() = switchLock.withLock {
+        scopes.advance(null)
+        canEditCharts = false
+        loadingSongs = false
         if (player.song?.isOnDevice == false) {
             player.close()
             showingPlayer = false
@@ -118,16 +215,29 @@ class AppModel(val api: WorshipHub, context: Context) {
     }
 
     private suspend fun reloadDevice() {
-        songs = withContext(Dispatchers.IO) { device.list().map { it.song } }
+        val (list, broken) = withContext(Dispatchers.IO) { device.list().map { it.song } to device.broken() }
+        songs = list
+        brokenSongs = broken
         reopenSongs()
     }
 
     /** Imports stems as one song of this device (a folder's audio, its subfolders groups; or picked files). */
-    suspend fun importSong(found: List<DeviceLibrary.Found>, title: String) {
+    suspend fun importSong(found: List<DeviceLibrary.Found>, title: String) = runImport { device.import(found, title) }
+
+    /** Imports a zip that is already a file in the app's cache (the file is deleted afterwards, whatever happens). */
+    suspend fun importZip(zip: File, title: String) = runImport {
+        try {
+            device.importZip(zip, title)
+        } finally {
+            zip.delete()
+        }
+    }
+
+    private suspend fun runImport(run: () -> DeviceLibrary.Entry) {
         problem = null
         importing = true
         try {
-            withContext(Dispatchers.IO) { device.import(found, title) }
+            withContext(Dispatchers.IO) { run() }
             reloadDevice()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -137,17 +247,81 @@ class AppModel(val api: WorshipHub, context: Context) {
         }
     }
 
+    /** A zip somebody shared to the app: copied to the cache (bounded), then the library switch is confirmed, then the name is asked. */
+    suspend fun receiveShared(uri: Uri?) {
+        if (uri == null) return
+        // only a content address is read: nothing else is trusted or opened
+        if (uri.scheme != "content") {
+            problem = "Can't open that file."
+            return
+        }
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull().orEmpty()
+        val title = DisplayName.clean(name.substringBeforeLast('.', name), "New Song")
+        val copy = copyToCache(uri) ?: return
+        val ready: suspend () -> Unit = {
+            openDevice()
+            importState.title = title
+            importState.zip = copy
+        }
+        switchTo(Library.Device, cancelled = { copy.delete() }, action = ready)
+    }
+
+    /** A picked or shared zip, copied into the app's cache with the import's limits (null, with `problem` set, when it could not be). */
+    suspend fun copyToCache(uri: Uri): File? {
+        problem = null
+        importing = true
+        val target = File(File(context.cacheDir, INCOMING), UUID.randomUUID().toString() + ".zip")
+        return try {
+            withContext(Dispatchers.IO) {
+                device.copyBounded({ context.contentResolver.openInputStream(uri) ?: throw java.io.FileNotFoundException() }, target, ImportRules.Limits())
+            }
+            target
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            target.delete()
+            problem = if (e is ApiError) e.message else "Can't read that file."
+            null
+        } finally {
+            importing = false
+        }
+    }
+
     suspend fun removeDeviceSong(song: Song) {
         if (player.song?.id == song.id) player.dismiss()
         withContext(Dispatchers.IO) { device.remove(song.id) }
+        player.prefs.forgetSong(song.id)
+        reloadDevice()
+    }
+
+    /** Deletes a folder that does not open (the person confirmed). */
+    suspend fun removeBroken(id: String) {
+        withContext(Dispatchers.IO) { device.remove(id) }
+        reloadDevice()
+    }
+
+    /** Title, artist and key of a device song, as typed. */
+    suspend fun updateDeviceFacts(song: Song, title: String, artist: String?, key: String?) {
+        require(song.isOnDevice)
+        val entry = withContext(Dispatchers.IO) { device.updateFacts(song.id, title, artist, key) }
+        player.refreshSong(entry.song)
         reloadDevice()
     }
 
     /** Nobody is signed in: the device's songs. */
     private suspend fun showSignedOut() {
+        scopes.advance(null)
+        canEditCharts = false
         onDevice = false
         phase = Phase.SignedOut
+        loadingSongs = false
         reloadDevice()
+        DebugLaunch.importPath?.let { path ->
+            DebugLaunch.importPath = null
+            val source = File(path)
+            runImport { if (source.isDirectory) device.importFolder(source, source.name) else device.importZip(source, source.nameWithoutExtension) }
+        }
     }
 
     /** A debug launch's song, else the one open last time, back in the dock (not playing). */
@@ -172,7 +346,8 @@ class AppModel(val api: WorshipHub, context: Context) {
             account = saved.value(Account.serializer(), "account")
             churches = saved.value(ListSerializer(Church.serializer()), "churches").orEmpty()
             if (activeChurch != null) {
-                songs = savedValue(SONGS, "songs").orEmpty()
+                val scope = scopes.advance(account?.activeChurchId)
+                songs = saved.value(SONGS, savedKey("songs", scope.churchId)).orEmpty()
                 phase = Phase.Ready
             }
         }
@@ -188,8 +363,14 @@ class AppModel(val api: WorshipHub, context: Context) {
             churches = api.churches()
             saved.save(ListSerializer(Church.serializer()), "churches", churches)
             if (activeChurch == null) {
+                scopes.advance(null)
+                canEditCharts = false
                 phase = Phase.ChoosingChurch
+            } else if (onDevice) {
+                // a start that finds the person on the device's list keeps it there
+                reloadDevice()
             } else {
+                if (scopes.capture().churchId != found.activeChurchId) scopes.advance(found.activeChurchId)
                 phase = Phase.Ready
                 loadSongs()
             }
@@ -197,6 +378,7 @@ class AppModel(val api: WorshipHub, context: Context) {
             forget()
             showSignedOut()
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             if (e is ApiError.Offline && phase == Phase.Ready) {
                 // no network: the saved list, and the open song back in the dock
                 loadSongs()
@@ -244,16 +426,25 @@ class AppModel(val api: WorshipHub, context: Context) {
         }
     }
 
-    suspend fun signOut() {
+    suspend fun signOut() = switchLock.withLock { endSession() }
+
+    /** The session is over (signed out, or the server ended it): church data goes, the device's songs stay. */
+    private suspend fun endSession() {
         showingPlayer = false
-        api.signOut()
+        try {
+            api.signOut()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+        }
         forget()
         showSignedOut()
     }
 
-    /** Nothing of the person stays on the device: saved answers, stems, per-song settings. */
+    /** Nothing of the person's church stays on the device: saved answers, church stems, church settings. Device songs stay. */
     private fun forget() {
         preparing?.cancel()
+        scopes.advance(null)
+        canEditCharts = false
         player.forgetEverything()
         saved.removeAll()
         account = null
@@ -264,23 +455,30 @@ class AppModel(val api: WorshipHub, context: Context) {
 
     // Church and songs
 
-    suspend fun choose(church: Church) {
+    suspend fun choose(church: Church) = switchLock.withLock {
         problem = null
         try {
             api.setActiveChurch(church.id)
+            // the new church's account first: if it cannot be had, the screen stays where it was
+            val found = api.account() ?: throw ApiError.SignedOut
             // songs belong to a church: the open one closes
             player.close()
             showingPlayer = false
             onDevice = false
-            account = api.account()
-            account?.let { saved.save(Account.serializer(), "account", it) }
-            songs = savedValue(SONGS, "songs").orEmpty()
+            val scope = scopes.advance(found.activeChurchId)
+            canEditCharts = false
+            account = found
+            saved.save(Account.serializer(), "account", found)
+            // the other library's rows never show: the new church's saved list, or nothing
+            songs = saved.value(SONGS, savedKey("songs", scope.churchId)).orEmpty()
+            brokenSongs = emptyList()
             nextService = null
             phase = Phase.Ready
             loadSongs()
         } catch (_: ApiError.SignedOut) {
-            showSignedOut()
+            endSession()
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             problem = e.shownMessage
         }
     }
@@ -290,50 +488,76 @@ class AppModel(val api: WorshipHub, context: Context) {
             reloadDevice()
             return
         }
+        val scope = scopes.capture()
+        if (scope.churchId == null) return
         loadingSongs = true
         lastLoad = System.currentTimeMillis()
-        if (songs.isEmpty()) songs = savedValue(SONGS, "songs").orEmpty()
+        if (songs.isEmpty()) songs = saved.value(SONGS, savedKey("songs", scope.churchId)).orEmpty()
         try {
-            songs = fresh(SONGS, "songs") { api.songs() }
+            val list = api.songs()
+            if (!scopes.isCurrent(scope)) return
+            songs = list
+            saved.save(SONGS, savedKey("songs", scope.churchId), list)
             problem = null
         } catch (_: ApiError.SignedOut) {
-            signOut()
+            if (scopes.isCurrent(scope)) endSession()
             return
         } catch (_: ApiError.NoActiveChurch) {
-            phase = Phase.ChoosingChurch
+            if (scopes.isCurrent(scope)) phase = Phase.ChoosingChurch
             return
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (!scopes.isCurrent(scope)) return
             // offline with a saved list: show it, quietly
             problem = if (e is ApiError.Offline && songs.isNotEmpty()) null else e.shownMessage
         } finally {
-            loadingSongs = false
+            if (scopes.isCurrent(scope)) loadingSongs = false
         }
         reopenSongs()
-        loadNextService()
+        refreshPermission(scope)
+        loadNextService(scope)
+    }
+
+    /** Asks the server whether this person may edit charts here; only the answer for the church still on screen counts. */
+    private suspend fun refreshPermission(scope: ChurchScope) {
+        val allowed = try {
+            api.canEditContent()
+        } catch (_: ApiError.SignedOut) {
+            if (scopes.isCurrent(scope)) endSession()
+            return
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            false
+        }
+        if (scopes.isCurrent(scope)) canEditCharts = allowed
     }
 
     // The next service, ready on the device
 
-    private suspend fun loadNextService() {
-        if (nextService == null) nextService = savedValue(Service.serializer(), "next")
+    private suspend fun loadNextService(scope: ChurchScope) {
+        if (nextService == null) nextService = saved.value(Service.serializer(), savedKey("next", scope.churchId))
         try {
             val found = api.nextService()
+            if (!scopes.isCurrent(scope)) return
             nextService = found
             if (found != null) {
-                saved.save(Service.serializer(), savedKey("next"), found)
+                saved.save(Service.serializer(), savedKey("next", scope.churchId), found)
                 // its page opens offline too
-                saved.save(Service.serializer(), savedKey("service/${found.id}"), found)
+                saved.save(Service.serializer(), savedKey("service/${found.id}", scope.churchId), found)
             } else {
-                saved.remove(savedKey("next"))
+                saved.remove(savedKey("next", scope.churchId))
             }
             // the services list opens offline too
-            fresh(ListSerializer(ServiceSummary.serializer()), "services") { api.services() }
+            val list = api.services()
+            if (!scopes.isCurrent(scope)) return
+            saved.save(ListSerializer(ServiceSummary.serializer()), savedKey("services", scope.churchId), list)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             // offline: the saved copies stay
         }
+        if (!scopes.isCurrent(scope)) return
         tidy()
-        prepareNextService()
+        prepareNextService(scope)
     }
 
     /** Songs that stay on the device: the next service's and the open one. */
@@ -348,12 +572,13 @@ class AppModel(val api: WorshipHub, context: Context) {
      * Saves the next service's charts, analyses and manifests (small), so its songs open at once and on stage with no
      * network. Their stems download when each song is opened.
      */
-    private fun prepareNextService() {
+    private fun prepareNextService(scope: ChurchScope) {
         if (nextService == null || preparing?.isActive == true || !connection.online) return
         val ids = serviceSongIds
-        val list = songs.filter { it.id in ids }
-        preparing = scope.launch {
+        val list = songs.filter { it.id in ids && !it.isOnDevice }
+        preparing = this.scope.launch {
             for (song in list) {
+                if (!scopes.isCurrent(scope)) return@launch
                 for (path in listOfNotNull("chart.pro", "analysis.json", if (song.hasStems) "stems/manifest.json" else null)) {
                     try {
                         saved.refreshFile(api, song.id, path)
@@ -372,18 +597,23 @@ class AppModel(val api: WorshipHub, context: Context) {
     var chartRevision by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
 
+    private fun bump(songId: String) {
+        chartRevision = chartRevision + (songId to (chartRevision[songId] ?: 0) + 1)
+    }
+
     /**
      * Asks the server again for a song's chart, analysis and stems manifest; what changed is shown at once (an open song
      * reopens at the same place, paused). Says what happened, in a few words.
      */
     suspend fun refreshSong(song: Song): String {
+        if (song.isOnDevice) return "Up to date"
         val before = listOf("chart.pro", "analysis.json", "stems/manifest.json").map { saved.file(song.id, it)?.contentHashCode() }
         return try {
             val chart = saved.refreshFile(api, song.id, "chart.pro")?.contentHashCode()
             val analysis = saved.refreshFile(api, song.id, "analysis.json")?.contentHashCode()
             val manifest = if (song.hasStems) saved.refreshFile(api, song.id, "stems/manifest.json")?.contentHashCode() else before[2]
             val chartChanged = chart != before[0] || analysis != before[1]
-            if (chartChanged) chartRevision = chartRevision + (song.id to (chartRevision[song.id] ?: 0) + 1)
+            if (chartChanged) bump(song.id)
             if (manifest != before[2] && player.song?.id == song.id) player.reopen()
             if (chartChanged || manifest != before[2]) "Updated" else "Up to date"
         } catch (e: Exception) {
@@ -391,9 +621,41 @@ class AppModel(val api: WorshipHub, context: Context) {
         }
     }
 
+    // Charts
+
+    /** The song's chart text as stored (a device song's file, or a church song's saved copy), null when it has none. */
+    suspend fun chartText(song: Song): String? =
+        if (song.isOnDevice) withContext(Dispatchers.IO) { device.chart(song.id) } else saved.file(song.id, "chart.pro")?.decodeToString()
+
+    /**
+     * Saves a song's chart: a device song's to its folder, a church song's to the server (editors) and then to the saved
+     * copy, so the page and offline agree. Throws the failure for the caller to show.
+     */
+    suspend fun saveChart(song: Song, text: String) {
+        if (song.isOnDevice) {
+            withContext(Dispatchers.IO) { device.saveChart(song.id, text) }
+        } else {
+            check(!showingDevice) { "Not a church library" }
+            if (!canEditCharts) throw ApiError.Refused("Only editors can change charts.")
+            val scope = scopes.capture()
+            try {
+                api.saveChart(song.id, text)
+            } catch (_: ApiError.SignedOut) {
+                if (scopes.isCurrent(scope)) endSession()
+                throw ApiError.SignedOut
+            }
+            saved.save(SavedStore.fileKey(song.id, "chart.pro"), text.toByteArray(), null)
+        }
+        bump(song.id)
+    }
+
     /** Songs of the next service (their charts and analyses will be kept on the device). */
     val serviceSongIds: Set<String>
         get() = nextService?.items.orEmpty().filter { it.kind == ServiceItem.Kind.Song && !it.archived }.mapNotNull { it.songId }.toSet()
+
+    private companion object {
+        const val INCOMING = "incoming"
+    }
 }
 
 private val SONGS = ListSerializer(Song.serializer())

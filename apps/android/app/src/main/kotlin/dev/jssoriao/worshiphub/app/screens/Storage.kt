@@ -4,6 +4,9 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -37,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.OfflinePrefs
 import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
+import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.SavedStore
+import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.SongStorage
 import dev.jssoriao.worshiphub.kit.StemFiles
 
@@ -45,6 +50,11 @@ import dev.jssoriao.worshiphub.kit.StemFiles
 private class StoredSong(val id: String, val title: String, val stems: SongStorage?, val files: List<SavedStore.SavedFile>) {
     val bytes: Long get() = (stems?.bytes ?: 0) + files.sumOf { it.bytes }
     val updated: Long? get() = (listOfNotNull(stems?.downloaded) + files.map { it.savedAt }).maxOrNull()
+}
+
+/** A song of this device's library, for the storage screen: its size and what it has. */
+private class DeviceRow(val song: Song?, val brokenId: String?, val title: String, val bytes: Long, val detail: String) {
+    val id: String get() = song?.id ?: brokenId.orEmpty()
 }
 
 /** What is on the device: each song's stems and files, how big, when they came; and the download choices. */
@@ -58,7 +68,20 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
     var confirmingRemoveAll by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf<List<StoredSong>>(emptyList()) }
-    LaunchedEffect(revision) {
+    var deviceRows by remember { mutableStateOf<List<DeviceRow>>(emptyList()) }
+    var removingDevice by remember { mutableStateOf<DeviceRow?>(null) }
+    LaunchedEffect(revision, model.songs, model.brokenSongs) {
+        // the device's own songs: their own section, never part of what Remove All clears
+        deviceRows = withContext(Dispatchers.IO) {
+            model.device.list().map { e ->
+                val parts = buildList {
+                    add(if (e.missing) "Stems missing" else if (e.stems.isEmpty()) "Chart only" else "${e.stems.size} ${if (e.stems.size == 1) "stem" else "stems"}")
+                    if (model.device.hasChart(e.id)) add("chart")
+                    if (model.device.hasBeats(e.id)) add("beats")
+                }
+                DeviceRow(e.song, null, e.title, runCatching { model.device.size(e.id) }.getOrDefault(0L), parts.joinToString(" · "))
+            } + model.device.broken().map { DeviceRow(null, it.id, "Can't open this song", it.bytes, "Delete only") }
+        }
         val stems = model.player.files.report().associateBy { it.songId }
         val files = model.saved.songFiles()
         rows = (stems.keys + files.keys).map { id ->
@@ -83,6 +106,28 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding)) {
+            item { SectionLabel("On This Device") }
+            if (deviceRows.isEmpty()) {
+                item { ListItem { Text("No songs", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            }
+            items(deviceRows, key = { "device-" + it.id }) { row ->
+                ListItem(
+                    supportingContent = { Text(row.detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    trailingContent = {
+                        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(sizeText(row.bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            IconButton(onClick = { removingDevice = row }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Delete ${row.title}")
+                            }
+                        }
+                    },
+                ) { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if (deviceRows.isNotEmpty()) {
+                item { ListItem(trailingContent = { Text(sizeText(deviceRows.sumOf { it.bytes }), style = MaterialTheme.typography.bodyLarge) }) { Text("Total") } }
+            }
+            item { HorizontalDivider() }
+            item { SectionLabel("Saved from Churches") }
             item {
                 Box {
                     ListItem(
@@ -124,7 +169,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     trailingContent = {
                         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(sizeText(row.bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            IconButton(onClick = { remove(row.id) }) { Icon(Icons.Outlined.Delete, contentDescription = "Remove ${row.title}") }
+                            IconButton(onClick = { remove(row.id) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Delete, contentDescription = "Remove ${row.title}") }
                         }
                     },
                 ) { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -138,10 +183,25 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
             }
         }
     }
+    removingDevice?.let { row ->
+        val song = row.song
+        if (song != null) {
+            ConfirmRemove(model, song) {
+                removingDevice = null
+                revision++
+            }
+        } else {
+            ConfirmRemoveBroken(model, DeviceLibrary.Broken(row.id, row.bytes)) {
+                removingDevice = null
+                revision++
+            }
+        }
+    }
     if (confirmingRemoveAll) {
         AlertDialog(
             onDismissRequest = { confirmingRemoveAll = false },
-            title = { Text("Remove everything saved on this device?") },
+            title = { Text("Remove everything saved from churches?") },
+            text = { Text("Songs on this device stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingRemoveAll = false
@@ -154,6 +214,11 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmingRemoveAll = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
 /** "Stems (Standard) · chart · lyrics · downloaded 2 hours ago · played yesterday" */

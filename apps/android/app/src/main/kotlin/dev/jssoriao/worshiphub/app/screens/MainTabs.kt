@@ -7,15 +7,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -26,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
+import kotlinx.coroutines.launch
 
 enum class Tab { Songs, Services }
 
@@ -46,10 +50,11 @@ fun MainTabs(model: AppModel, firstTab: String?) {
     val songsNav = rememberNavController()
     val servicesNav = rememberNavController()
     val device = model.showingDevice
-    LaunchedEffect(device) {
+    // the other library's pages are not this one's: a church switch pops them too
+    LaunchedEffect(device, model.account?.activeChurchId) {
         if (device && tab != Tab.Songs) tab = Tab.Songs
-        // the other library's pages are not this one's
         songsNav.popBackStack("songs", inclusive = false)
+        servicesNav.popBackStack("services", inclusive = false)
     }
 
     Scaffold(
@@ -108,6 +113,17 @@ fun MainTabs(model: AppModel, firstTab: String?) {
         })
     }
 
+    // the import sheet and the name question are the app's, not one screen's: a shared zip can arrive anywhere
+    StemImporter(model, model.importState)
+    model.switchQuestion?.let { title ->
+        val scope = rememberCoroutineScope()
+        AlertDialog(
+            onDismissRequest = { model.cancelSwitch() },
+            title = { Text(if (title.isEmpty()) "Stop playing?" else "Stop playing “$title”?") },
+            confirmButton = { TextButton(onClick = { scope.launch { model.confirmSwitch() } }) { Text("Stop") } },
+            dismissButton = { TextButton(onClick = { model.cancelSwitch() }) { Text("Cancel") } },
+        )
+    }
     if (model.showingSignIn) SignInScreen(model, cancel = {
         model.showingSignIn = false
         model.problem = null

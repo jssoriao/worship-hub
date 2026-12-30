@@ -28,7 +28,8 @@ class WorshipHubApp : Application() {
  *
  * `apiUrl` is remembered until another is given (`--es apiUrl ""` goes back to the live site); `token` signs in with that
  * session; `tab` (songs, services) picks the first tab. For this launch only: `practice <song id or "first">` opens that
- * song in the player (`sheet 0` keeps the sheet closed), `seek <seconds>` starts there, `autoplay 1` plays once it is ready.
+ * song in the player (`sheet 0` keeps the sheet closed), `seek <seconds>` starts there, `autoplay 1` plays once it is ready,
+ * `import <path>` imports a zip or a folder of stems (inside the app's own folders) as a device song.
  * `theme dark|light|system` sets the theme setting (kept, like choosing it in the account menu).
  */
 object DebugLaunch {
@@ -49,6 +50,7 @@ object DebugLaunch {
         seek = intent.getStringExtra("seek")?.toDoubleOrNull()
         autoplay = intent.getStringExtra("autoplay") == "1"
         intent.getStringExtra("theme")?.let { ThemePrefs(context).mode = ThemeMode.parse(it) }
+        importPath = intent.getStringExtra("import")
         checkSeek = intent.getStringExtra("checkseek") == "1"
         intent.getStringExtra("token")?.takeIf { it.isNotBlank() }?.let { KeystoreTokenStore(context).save(it) }
         val url = intent.getStringExtra("apiUrl") ?: return false
@@ -62,6 +64,9 @@ object DebugLaunch {
     var sheet = true
     var seek: Double? = null
     var autoplay = false
+
+    /** `import <path>`: imports that zip file or folder (a path the app can read) as a device song once the device list shows */
+    var importPath: String? = null
 
     /** `checkseek 1`: logs how exactly each stem seeks (a straight decode against a seeked one) */
     var checkSeek = false

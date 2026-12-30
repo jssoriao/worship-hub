@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.core.content.edit
 import dev.jssoriao.worshiphub.app.ui.ThemeMode
+import dev.jssoriao.worshiphub.kit.SongPrefsRules
 
 /**
  * What this device remembers per song, so the chart and the player agree: the key it is played in (semitones from the
@@ -39,8 +40,14 @@ class SongPrefs(context: Context) {
         get() = store.getFloat("chart.scale", 1f)
         set(value) = store.edit { putFloat("chart.scale", value) }
 
-    /** Everything, gone (sign-out). */
-    fun forget() = store.edit { clear() }
+    /** Sign-out: what belongs to churches goes; device songs' settings and the chart display settings stay (see [SongPrefsRules]). */
+    fun forgetChurch() = store.edit { store.all.keys.filterNot(SongPrefsRules::keepOnSignOut).forEach { remove(it) } }
+
+    /** A song removed from this device: its saved key and tempo go. */
+    fun forgetSong(songId: String) = store.edit {
+        remove("key.$songId")
+        remove("tempo.$songId")
+    }
 }
 
 /** How stems download: the quality and whether mobile data may be used. */

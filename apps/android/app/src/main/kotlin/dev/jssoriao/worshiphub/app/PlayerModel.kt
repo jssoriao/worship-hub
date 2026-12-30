@@ -170,6 +170,11 @@ class PlayerModel(
         changed()
     }
 
+    /** The open song's facts changed (its title, artist, key): the dock shows the new ones. */
+    fun refreshSong(updated: Song) {
+        if (song?.id == updated.id) song = updated
+    }
+
     /** Opens the song again from its (new) manifest, at the same place, paused. */
     fun reopen() {
         val s = song ?: return
@@ -362,7 +367,8 @@ class PlayerModel(
         dismiss()
         allowedOnMobileData.clear()
         files.removeAll()
-        prefs.forget()
+        // a device song's settings and the chart display settings stay: they are not the church's
+        prefs.forgetChurch()
         offline.forget()
         store.edit { clear() }
     }

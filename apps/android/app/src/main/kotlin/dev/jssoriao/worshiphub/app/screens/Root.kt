@@ -75,7 +75,7 @@ fun ChurchPicker(model: AppModel, onDone: (() -> Unit)?) {
                 ListItem(
                     onClick = {
                         scope.launch {
-                            model.choose(church)
+                            model.requestChoose(church)
                             if (model.problem == null) onDone?.invoke()
                         }
                     },

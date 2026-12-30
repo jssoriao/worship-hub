@@ -1,6 +1,8 @@
 package dev.jssoriao.worshiphub.app
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import androidx.activity.ComponentActivity
@@ -36,8 +38,11 @@ class MainActivity : ComponentActivity() {
                 WorshipHubTheme(setting.mode) { Root(model, DebugLaunch.tab(this@MainActivity)) }
             }
         }
+        val shared = sharedZip(intent)
+        if (shared != null) setIntent(Intent())
         lifecycleScope.launch {
             model.start()
+            model.receiveShared(shared)
             // back on the screen: check what changed
             repeatOnLifecycle(Lifecycle.State.RESUMED) { model.refresh() }
         }
@@ -47,7 +52,23 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (DebugLaunch.read(this, intent)) return restart()
         themeSetting.choose(ThemePrefs(this).mode) // a debug launch may have set the theme
-        lifecycleScope.launch { model.start() }
+        val shared = sharedZip(intent)
+        // handled once: a rotation or a return to the app must not import it again
+        if (shared != null) setIntent(Intent())
+        lifecycleScope.launch {
+            model.start()
+            model.receiveShared(shared)
+        }
+    }
+
+    /** The zip somebody opened or shared to the app (a content address), or null. The intent's own type and name are not trusted. */
+    private fun sharedZip(intent: Intent?): Uri? = when (intent?.action) {
+        Intent.ACTION_VIEW -> intent.data
+        Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        else -> null
     }
 
     /** A debug launch changed the API address: start over so every part uses it. */

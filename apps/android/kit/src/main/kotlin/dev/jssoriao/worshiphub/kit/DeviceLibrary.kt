@@ -299,6 +299,12 @@ class DeviceLibrary(private val root: File) {
         return file.inputStream().use { ChartFile.readBounded(it, ChartFile.DEVICE_MAX) }?.toString(Charsets.UTF_8)
     }
 
+    /** Whether the song has a chart file, without reading it. */
+    fun hasChart(id: String): Boolean = File(folder(id), "chart.pro").isFile
+
+    /** Whether the song has beats set, without reading them. */
+    fun hasBeats(id: String): Boolean = File(folder(id), "beats.json").isFile
+
     /** Saves the chart (blank removes it). Over the device limit is refused. */
     @Synchronized
     fun saveChart(id: String, text: String?) {
