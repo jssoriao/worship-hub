@@ -17,6 +17,15 @@ import dev.jssoriao.worshiphub.api.models.SignOutRequest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import dev.jssoriao.worshiphub.music.ChartFile
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
@@ -183,6 +192,71 @@ class WorshipHub(
 
     private object NotFound : Exception()
 
+    // Editing charts
+
+    /**
+     * Whether the signed-in person may edit content (charts, lyrics) in the active church: the server answers for the
+     * permission itself, no role names here. A refusal or an unknown church is "no"; a session that ended signs out.
+     */
+    suspend fun canEditContent(): Boolean {
+        val request = Request.Builder()
+            .url(apiUrl("api", "auth", "organization", "has-permission"))
+            .post("""{"permissions":{"content":["edit"]}}""".toRequestBody(JSON_TYPE))
+            .build()
+        val answer = send(request, passed = setOf(400, 403, 404))
+        if (answer.code != 200) return false
+        val success = runCatching { (Json.parseToJsonElement(answer.body) as? JsonObject)?.get("success") as? JsonPrimitive }.getOrNull()
+        return success?.booleanOrNull == true
+    }
+
+    /** Replaces the song's `chart.pro` in the active church (editors and up). */
+    suspend fun saveChart(songId: String, text: String) {
+        val body = text.toByteArray()
+        if (body.size > ChartFile.MAX_BYTES) throw ApiError.Refused("This chart is too long.")
+        val request = Request.Builder()
+            .url(apiUrl("api", "songs", songId, "chart.pro"))
+            .put(body.toRequestBody(TEXT_TYPE))
+            .build()
+        send(request, words = { status ->
+            when (status) {
+                403 -> "Only editors can change charts."
+                404 -> "This song is no longer in the church."
+                413 -> "This chart is too long."
+                else -> null
+            }
+        })
+    }
+
+    private class Answer(val code: Int, val body: String)
+
+    private fun apiUrl(vararg segments: String): HttpUrl =
+        baseUrl.toHttpUrl().newBuilder().apply { segments.forEach(::addPathSegment) }.build()
+
+    /**
+     * Sends a request the generated client does not model, with the same answers as [call]: 2xx and the statuses in `passed`
+     * come back; `words` gives a call's own message for a status; then 401 (signed out), 409, 429, the server's message.
+     */
+    private suspend fun send(request: Request, passed: Set<Int> = emptySet(), words: (Int) -> String? = { null }): Answer {
+        try {
+            return withContext(Dispatchers.IO) {
+                http.newCall(request).execute().use { response ->
+                    val code = response.code
+                    val text = response.body?.string().orEmpty()
+                    if (response.isSuccessful || code in passed) return@withContext Answer(code, text)
+                    words(code)?.let { throw ApiError.Refused(it) }
+                    throw when (code) {
+                        401 -> signedOut()
+                        409 -> ApiError.NoActiveChurch
+                        429 -> ApiError.TooManyTries
+                        else -> errorText(text)?.let { ApiError.Refused(it) } ?: ApiError.Unexpected(code)
+                    }
+                }
+            }
+        } catch (_: IOException) {
+            throw ApiError.Offline
+        }
+    }
+
     /**
      * Runs a generated call and turns its failures into [ApiError]: `special` names the answers a call has its own words
      * for; then 401 (the session ended: forgotten here too), 409 (no church), 429, the server's own message, no network.
@@ -222,8 +296,13 @@ class WorshipHub(
         /** Today on this device's calendar, "2027-01-03". */
         fun today(now: LocalDate = LocalDate.now()): String = now.toString()
 
-        private fun errorText(e: ClientException): String? {
-            val body = (e.response as? ClientError<*>)?.body as? String ?: return null
+        private val JSON_TYPE = "application/json".toMediaType()
+        private val TEXT_TYPE = "text/plain; charset=utf-8".toMediaType()
+
+        private fun errorText(e: ClientException): String? = errorText((e.response as? ClientError<*>)?.body as? String)
+
+        private fun errorText(body: String?): String? {
+            if (body == null) return null
             val json = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
             return (json["error"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         }
