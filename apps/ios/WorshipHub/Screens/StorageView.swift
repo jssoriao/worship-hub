@@ -10,6 +10,9 @@ struct StorageView: View {
   @State private var quality = OfflinePrefs.quality
   @State private var onMobileData = OfflinePrefs.stemsOnMobileData
   @State private var confirmingRemoveAll = false
+  @State private var deviceRows: [AppModel.DeviceRow] = []
+  @State private var deletingSong: Song?
+  @State private var deletingBroken: DeviceID?
 
   struct Row: Identifiable {
     let id: String
@@ -23,6 +26,8 @@ struct StorageView: View {
 
   var body: some View {
     List {
+      DeviceStorageSection(rows: deviceRows, deleting: $deletingSong, deletingBroken: $deletingBroken)
+      if !rows.isEmpty || model.isSignedIn {
       Section {
         Picker("Quality", selection: $quality) {
           ForEach(OfflinePrefs.Quality.allCases) { Text($0.label).tag($0) }
@@ -57,8 +62,14 @@ struct StorageView: View {
           Button("Remove All", role: .destructive) { confirmingRemoveAll = true }.foregroundStyle(Theme.destructive).themedRow()
         }
       }
+      }
     }
     .appList()
+    .deleteSongDialog($deletingSong)
+    .deleteBrokenDialog($deletingBroken)
+    // a delete started here, or anywhere else, refreshes the device rows
+    .onChange(of: model.songs.map(\.id)) { Task { await load() } }
+    .onChange(of: model.brokenDevice) { Task { await load() } }
     .navigationTitle("Storage")
     .navigationBarTitleDisplayMode(.inline)
     .task { await load() }
@@ -86,7 +97,8 @@ struct StorageView: View {
   private func load() async {
     let stems = await model.files.report()
     let files = await model.saved.songFiles()
-    let ids = Set(stems.map(\.songId)).union(files.keys)
+    deviceRows = await model.deviceRows()
+    let ids = Set(stems.map(\.songId)).union(files.keys).filter { !DeviceID.looksLikeDevice($0) }
     let byId = Dictionary(stems.map { ($0.songId, $0) }, uniquingKeysWith: { a, _ in a })
     let titles = await model.knownTitles()
     total = await model.files.total() + files.values.reduce(0) { $0 + $1.reduce(0) { $0 + $1.bytes } }
@@ -105,7 +117,8 @@ struct StorageView: View {
   }
 
   private func removeAll() async {
-    model.player.dismiss()
+    // only a church song that was removed closes the player
+    if model.player.song.map({ !$0.isOnDevice }) == true { model.player.dismiss() }
     await model.files.removeAll()
     for row in rows { await model.saved.removeFiles(of: row.id) }
     await load()

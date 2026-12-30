@@ -278,3 +278,87 @@ scripts/runner setup                                                       # dow
   files and their "What's new" are shared privately, never as a GitHub release; iOS builds go to TestFlight
   (`apps/ios/scripts/release`, see `apps/ios/README.md`).
 - The app shows "Version <version> (<build>)" at the bottom of the account menu.
+
+## Standalone rules both apps follow (On This Device)
+
+Built on iOS first (Dec 2026); the Android app follows these rules. Divergences are listed at the end.
+
+- **One app, libraries switched between, never combined.** Signed out the app opens on On This Device. Signed in it opens the
+  active church. The account menu lists the libraries (On This Device, then each church; "Sign In to a Church" when signed out);
+  the list's title stays the plain library name (no title menu, so the shared screen keeps its look). A switch asks "Stop playing
+  <title>?" exactly when a song is open and it does not belong to the library being opened (church to device, device to church,
+  church A to church B, and signing in while a device song is open); a switch to the library the open song belongs to never asks.
+  Every library switch advances a library token. A church loader captures the church id and the token before its first await and
+  writes the screen or the offline cache only while both still hold, under the captured church's key (a slow church A answer is
+  never saved as church B's copy, nor written after switching to the device).
+- **Church switches run one at a time**, in the order asked (iOS `SerialRunner`), so the server's active church and the screen end on
+  the newest choice. The new church's account is fetched before the screen leaves its current library; if that fails the previous
+  library stays and the failure shows. The church's songs list is cleared when the switch lands, so no other library's rows show.
+- **Beat draft** (iOS `BeatDraft`): the saved beats stay the draft while a tap along runs; Cancel brings them back untouched. Done
+  applies the chosen downbeat once. A downbeat shift of 0 never rebuilds bar lines, so reopening and saving keeps them.
+- **Device songs stay out of church features**: never in services, the Home next-service card, live mode, church storage or any
+  request to the server.
+- **Id**: `dev_` + 24 chars of `0-9a-z`, checked with a loop (no regex). The folder name is the identity (`song.json` must hold the same id).
+  Anything that starts with `dev_` is never sent to the server (songFile, songAudio, refresh, cache touch/remove refuse it).
+- **`song.json`**: `id, title, artist?, key?, bpm?, meter?, beats? (ms ints), downbeats? (indices), added (epoch ms Int), stems[], schemaVersion (2)`.
+  A file without a version is v1 (an older `addedAt` Date is read and rewritten as `added`). A newer version is shown as a broken
+  row (Delete only) and never rewritten. Written through a temp file read back, then one rename.
+- **Import**: scan first (summary "12 stems in 3 groups, 842 MB", title prefilled from the file or folder name), then copy. Build in
+  `.staging/<uuid>`, verify, one rename into place. Stems are stored as `stems/NN.ext` (generated names; display name and group live in
+  `song.json`). Copy with no-follow descriptors in 1 MB chunks, counting bytes. Limits: 64 stems, 5,000 scanned entries, 512 KB per chart,
+  2 GB per stem, 8 GB per song, free space must stay 1 GB after the import (unknown free space = refused). Symlinks, hidden files, and
+  non-audio files are skipped and reported only as "N files weren't imported". iCloud placeholders (`.name.icloud`) stop the import.
+  Launch sweep: delete `.staging` and `.trash`, and `dev_*` folders with no `song.json` older than 1 hour; never delete a folder with an
+  unreadable `song.json`. Stems are excluded from backup. Audio: wav, mp3, m4a, aac (iOS also aif, aiff, caf, flac).
+- **Display names** (`DisplayName.clean`): NFC, remove control and format characters (bidi, zero-width), collapse whitespace, trim, at most
+  100 grapheme clusters and 255 UTF-8 bytes; empty falls back to "Untitled" / "Stem N".
+- **Zip rules (the contract; `java.util.zip` is too lenient to validate with)**: read the central directory only; the end record is the
+  last one whose comment ends at the file end and whose directory ends where it starts; refuse ZIP64 (sentinels or locator), multi-disk,
+  encryption bits (0, 6, 13), methods other than 0 and 8; checked offset arithmetic; local header must agree with the central one (flags,
+  method, sizes, CRC; data descriptor 12 bytes with optional signature must equal the central values); data and descriptor ranges must
+  not overlap and must end before the directory. Names: backslash is a separator, NFC; skip absolute, drive letters, `..`, empty parts,
+  control/format characters, parts over 255 bytes, `__MACOSX`, hidden (`.x`), directories, Unix symlinks (host byte 3 only), non-audio
+  and non-chart files; duplicates after NFC and case folding keep the first. Inflate counts bytes, stops at the declared size, checks
+  CRC-32; a failure refuses the whole import and removes staging. No compression-ratio rule (silence compresses extremely). A single
+  wrapper folder is stripped, then the first folder level is the group. A chart at the top (`.pro .cho .chordpro .crd`) is the chart.
+- **Open in / share**: zips only. The app always imports into the device library (asks "Stop playing?" first when a church song is
+  open; Cancel leaves the delivered zip where it is and forgets it, so no later import deletes it). The app-owned copy is deleted
+  when its own import ends (imported, refused or failed); a scan cancelled before copying deletes nothing. Only a zip inside the
+  Documents Inbox or the app's `.incoming` folder is deleted afterwards (the exact canonical path); every other location is kept.
+  Android: `ACTION_VIEW`/`SEND` with `application/zip`, copy the content URI to the cache, same importer, delete the cache copy.
+- **Chart (stopgap, no editor yet)**: one `chart.pro` per song from Import a Chart File (`.pro .cho .chordpro .crd`, or `.txt` picked by
+  hand) or Paste Lyrics & Chords, always through a preview with Save / Replace Chart. Text rule `ChartFileText.validate`: at most 512 KB
+  before decoding, NUL refused, UTF-8, else UTF-16 with BOM, else Latin-1, control and format characters removed except newline, tab,
+  return; empty refused. A chart with no chord in brackets and no `{directive}` is plain text, shown monospaced and not transposed
+  (a bracket counts as a chord only if it parses as a strict chord name: `[Chorus]` is not). A chart-only song (title + chart, no stems)
+  can be created; stems cannot be added to it later (a new song is imported instead). When the chart editor merges its save replaces this.
+- **Beats (optional)**: without beats the Click is hidden, in both libraries (nothing is drawn in its place). Device songs set them in the player (Beat button) or the song's
+  About sheet: typed BPM 30-300 and time signature (labels `4/4`, `6/8`, `12/8`), first beat, tap tempo, and tap along (at least 8 taps).
+  Tap tempo, tap along and Preview need tempo 100 % and key 0; the sheet shows "Reset Key and Tempo" when they are not. Preview plays
+  the song with the unsaved beats as a click and puts the saved beats and the click back when it ends. Cancel stops only playback
+  the sheet started itself. A nudge earlier drops beats that would fall before 0 (spacing and bar lines of the rest stay); it never
+  stacks beats on 0. Heard position = `position - (now - eventTimestamp) - (outputLatency + ioBuffer)`.
+  Storage is integer milliseconds; the player uses seconds.
+- **Partial restore**: a song whose `song.json` lists a stem that is missing has no audio at all (never a partial mix), shows as
+  chart-only ("Stems missing" in Storage) and is not reopened in the player at launch.
+- **Delete**: asks once, names the song and its size, permanent ("It will be deleted from this device and can't be recovered. Frees 142 MB.").
+  The folder is renamed into `.trash` first; only then the player closes, the song's key/tempo settings go and the trash is emptied.
+  Delete never full-swipes (swipe order: Rename, Delete). A folder that can't be opened is deleted through the same confirmation
+  ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
+- **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat" / "Chart only" / "Stems missing" / "Can't open
+  this song"); church downloads are a separate section ("Downloaded from Churches"); Remove All never touches device songs.
+
+**Shared test vectors**: `BeatGrid(120 bpm, 4, first 1.5 s, duration 4 s)` = beats 1500, 2000, 2500, 3000, 3500 ms, downbeats at indices 0 and 4;
+`TapTempo([0, 0.5, 1.0, 1.5])` = 120 bpm; `[0, 0.5, 1.0, 3.5]` restarts at the 2 s gap; gaps 0.5, 0.5, 0.6, 0.6 give median 0.55 = 109.1 bpm;
+`TapAlong` with 8 taps at 0.5 s, meter 4: downbeats at taps 0, 4, 8 and the grid continues at 0.5 s to the duration;
+`ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E;
+`DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
+
+**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal; switching to another church needs the network and shows a visible message when it fails. A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch. Saved beats stay the draft in the beat editor until BPM, time signature or first beat is typed, so tap-along timing is kept on save.
+
+**Android must change** to match: ids and `song.json` shape (`added` ms, `schemaVersion`), generated stem names, staged import and sweep,
+delete via trash, the zip contract above, `DisplayName` rule, hidden Click without beats, no cookies, M4A impulse check (AAC priming
+can differ between decoders: line up an m4a with the same track as a wav within 2 frames), new Compose screens in new files.
+Add an import debug extra equivalent to iOS `WORSHIPHUB_IMPORT` (zip or folder path).
+
+**iOS-only**: AIFF/CAF/FLAC; the share-sheet Inbox location on iOS 26 is unverified (nothing is deleted if it isn't the Inbox).

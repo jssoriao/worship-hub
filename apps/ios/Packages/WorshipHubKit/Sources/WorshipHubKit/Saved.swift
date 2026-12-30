@@ -82,6 +82,7 @@ public actor SavedStore {
   /// Asks the server for a song file with the saved copy's ETag and keeps what it answers: the current file (new or the
   /// saved one), or nil when the song has no such file any more (the saved copy goes too).
   public func refreshFile(_ api: WorshipHub, _ songId: String, _ path: String) async throws -> Data? {
+    try WorshipHub.refuseDeviceSong(songId)
     let key = Self.fileKey(songId, path)
     let saved = entry(key)
     switch try await api.songFile(songId, path, etag: saved?.etag) {
@@ -118,8 +119,13 @@ public enum FileAnswer: Sendable {
 }
 
 extension WorshipHub {
+  /// A song of this device's library is never asked for from the server.
+  static func refuseDeviceSong(_ id: String) throws {
+    if DeviceID.looksLikeDevice(id) { throw APIError.refused("This song is on this device only.") }
+  }
   /// A file of a song (`chart.pro`, `analysis.json`, `stems/manifest.json`), downloaded only when it differs from `etag`.
   public func songFile(_ songId: String, _ path: String, etag: String? = nil) async throws -> FileAnswer {
+    try Self.refuseDeviceSong(songId)
     var request = fileRequest(baseURL.appendingPathComponent("api/songs/\(songId)/\(path)"))
     request.cachePolicy = .reloadIgnoringLocalCacheData
     if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }

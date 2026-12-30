@@ -16,6 +16,20 @@ struct WorshipHubApp: App {
         .tint(Theme.highlight)
         .preferredColorScheme(theme.colorScheme)
         .task { await model.start() }
+        // a zip shared to the app always goes to the device library
+        .onOpenURL { model.openIn($0) }
+        #if DEBUG
+          // testing in the simulator: WORSHIPHUB_IMPORT=<zip or folder> (and WORSHIPHUB_IMPORT_TITLE) imports it into the device library
+          .task {
+            guard let path = ProcessInfo.processInfo.environment["WORSHIPHUB_IMPORT"] else { return }
+            await model.debugImport(URL(fileURLWithPath: path), title: ProcessInfo.processInfo.environment["WORSHIPHUB_IMPORT_TITLE"] ?? "Test Song")
+          }
+          // WORSHIPHUB_SELFCHECK=<folder>: the device library's flows on real files (SelfCheck.swift)
+          .task {
+            guard let path = ProcessInfo.processInfo.environment["WORSHIPHUB_SELFCHECK"] else { return }
+            await model.selfCheck(URL(fileURLWithPath: path, isDirectory: true))
+          }
+        #endif
         .onChange(of: scenePhase) { _, now in
           if now == .active { Task { await model.refresh() } }
         }

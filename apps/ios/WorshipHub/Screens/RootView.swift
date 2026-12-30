@@ -32,7 +32,7 @@ struct MainTabs: View {
       Tab("Songs", systemImage: "music.note.list", value: Page.songs) { LibraryView() }
       // services belong to a church
       if !model.showingDevice {
-        Tab("Services", systemImage: "calendar", value: Page.services) { ServicesView() }
+        Tab("Services", systemImage: "calendar", value: Page.services) { ServicesView().id(model.account?.activeChurchId ?? "none") }
       }
     }
     .tabViewStyle(.sidebarAdaptable)

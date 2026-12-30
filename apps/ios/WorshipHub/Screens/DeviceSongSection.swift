@@ -1,0 +1,207 @@
+import SwiftUI
+import WorshipHubKit
+import WorshipHubMusic
+/// The chart of a song page: a church song or a ChordPro chart of the device shows in `ChartView`; a device song with plain
+/// text shows as typed; a device song with no chart says so and offers to add one.
+struct DeviceAwareChartView: View {
+  @Environment(AppModel.self) private var model
+  let song: Song
+  var serviceShift: Int?
+  @State private var text: String??
+  @State private var adding = false
+  var body: some View {
+    if !song.isOnDevice {
+      ChartView(song: song, serviceShift: serviceShift)
+    } else {
+      Group {
+        switch text {
+        case .none: ProgressView()
+        case .some(.none):
+          ContentUnavailableView {
+            Label("No Chart Yet", systemImage: "music.note.list")
+          } actions: {
+            DeviceChartMenuButtons(song: song, hasChart: false)
+          }
+        case .some(.some(let text)):
+          if ChartText.isPlain(text) { PlainChartView(text: text) } else { ChartView(song: song, serviceShift: serviceShift) }
+        }
+      }
+      .task(id: model.chartRevision[song.id, default: 0]) { text = .some(await model.deviceChart(song)) }
+    }
+  }
+}
+/// A chart of plain text (no chords in brackets): shown as typed, in a fixed-width font, and not transposed.
+struct PlainChartView: View {
+  let text: String
+  var body: some View {
+    ScrollView([.vertical, .horizontal]) {
+      VStack(alignment: .leading, spacing: 12) {
+        Text(text).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+        Text("Plain text isn't transposed.").font(.footnote).foregroundStyle(Theme.mutedForeground)
+      }
+      .padding()
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+/// Add or replace a chart: two buttons that open the intake sheet.
+struct DeviceChartMenuButtons: View {
+  @Environment(AppModel.self) private var model
+  let song: Song
+  let hasChart: Bool
+  @State private var intake = false
+  @State private var removing = false
+  var body: some View {
+    Group {
+      Button(hasChart ? "Replace Chart…" : "Add a Chart…", systemImage: "doc.badge.plus") { intake = true }
+      if hasChart { Button("Remove Chart", systemImage: "trash", role: .destructive) { removing = true } }
+    }
+    .sheet(isPresented: $intake) { ChartIntakeSheet(song: song).themedSheet() }
+    .confirmationDialog("Remove the chart of \"\(song.title)\"?", isPresented: $removing, titleVisibility: .visible) {
+      Button("Remove Chart", role: .destructive) { Task { await model.removeDeviceChart(song) } }
+    }
+  }
+}
+/// Edit title, artist and key.
+struct EditDeviceSongSheet: View {
+  @Environment(AppModel.self) private var model
+  @Environment(\.dismiss) private var dismiss
+  let song: Song
+  @State private var title = ""
+  @State private var artist = ""
+  @State private var key = ""
+  @State private var problem: String?
+  var body: some View {
+    NavigationStack {
+      Form {
+        TextField("Title", text: $title).font(.body)
+        TextField("Artist", text: $artist).font(.body)
+        TextField("Key", text: $key).font(.body).textInputAutocapitalization(.characters).autocorrectionDisabled()
+        if let problem { Text(problem).foregroundStyle(Theme.destructive) }
+      }
+      .navigationTitle("Edit Song")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save") {
+            Task {
+              if let error = await model.updateDeviceSong(song, title: title, artist: artist, key: key) { problem = error } else { dismiss() }
+            }
+          }
+          .disabled(DisplayName.clean(title).isEmpty)
+        }
+      }
+      .onAppear {
+        title = song.title
+        artist = song.artist ?? ""
+        key = song.key ?? ""
+      }
+    }
+    .presentationDetents([.medium])
+  }
+}
+/// "Delete "<title>"?": asked once, with the size, permanent.
+struct DeleteSongDialog: ViewModifier {
+  @Environment(AppModel.self) private var model
+  @Binding var song: Song?
+  @State private var sizeText: String?
+  func body(content: Content) -> some View {
+    content
+      .confirmationDialog("Delete \"\(song?.title ?? "")\"?", isPresented: Binding(get: { song != nil }, set: { if !$0 { song = nil } }), titleVisibility: .visible) {
+        Button("Delete", role: .destructive) {
+          if let song { Task { await model.deleteDeviceSong(song) } }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("It will be deleted from this device and can't be recovered.\(sizeText.map { " Frees \($0)." } ?? "")")
+      }
+      .task(id: song?.id) {
+        sizeText = nil
+        guard let song, song.hasStems else { return }
+        sizeText = await model.deviceBytes(song).sizeText
+      }
+  }
+}
+extension View {
+  func deleteSongDialog(_ song: Binding<Song?>) -> some View { modifier(DeleteSongDialog(song: song)) }
+}
+/// "Delete this song?" for a folder that can't be opened: asked once, with the size, permanent.
+struct DeleteBrokenDialog: ViewModifier {
+  @Environment(AppModel.self) private var model
+  @Binding var id: DeviceID?
+  @State private var sizeText: String?
+  func body(content: Content) -> some View {
+    content
+      .confirmationDialog("Delete this song?", isPresented: Binding(get: { id != nil }, set: { if !$0 { id = nil } }), titleVisibility: .visible) {
+        Button("Delete", role: .destructive) {
+          if let id { Task { await model.deleteBroken(id) } }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("It can't be opened. It will be deleted from this device and can't be recovered.\(sizeText.map { " Frees \($0)." } ?? "")")
+      }
+      .task(id: id?.value) {
+        sizeText = nil
+        guard let id else { return }
+        sizeText = await model.brokenBytes(id).sizeText
+      }
+  }
+}
+extension View {
+  func deleteBrokenDialog(_ id: Binding<DeviceID?>) -> some View { modifier(DeleteBrokenDialog(id: id)) }
+}
+/// Swipe (Rename, then Delete; Delete never full-swipes) and long-press for a device song's row.
+struct DeviceSongActions: ViewModifier {
+  let song: Song
+  @Binding var renaming: Song?
+  @Binding var deleting: Song?
+  func body(content: Content) -> some View {
+    if song.isOnDevice {
+      content
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+          Button("Rename", systemImage: "pencil") { renaming = song }.tint(Theme.brand)
+          Button("Delete", systemImage: "trash", role: .destructive) { deleting = song }
+        }
+        .contextMenu {
+          Button("Rename…", systemImage: "pencil") { renaming = song }
+          Button("Delete…", systemImage: "trash", role: .destructive) { deleting = song }
+        }
+    } else {
+      content
+    }
+  }
+}
+/// The song page's "About" sheet part for a song of this device: where it lives, its beat, its chart, edit and delete.
+struct DeviceSongSection: View {
+  @Environment(AppModel.self) private var model
+  let song: Song
+  @State private var entry: DeviceLibrary.Entry?
+  @State private var editing = false
+  @State private var beats = false
+  @State private var deleting: Song?
+  var body: some View {
+    Group {
+      Section {
+        if song.hasStems {
+          Button { beats = true } label: {
+            LabeledContent("Beat", value: entry?.music.map { Beats.describe(bpm: $0.bpm, meter: $0.meter) } ?? "Not set")
+          }
+        } else if entry?.stemsMissing == true {
+          Text("Stems aren't on this device.").foregroundStyle(Theme.mutedForeground)
+        }
+        DeviceChartMenuButtons(song: song, hasChart: entry?.hasChart ?? false)
+        Button("Edit", systemImage: "pencil") { editing = true }
+      } footer: {
+        Text("Saved on this device only.")
+      }
+      Section {
+        Button("Delete Song", systemImage: "trash", role: .destructive) { deleting = song }
+      }
+    }
+    .task(id: model.chartRevision[song.id, default: 0]) { entry = await model.deviceEntry(song) }
+    .sheet(isPresented: $editing) { EditDeviceSongSheet(song: song).themedSheet() }
+    .sheet(isPresented: $beats) { BeatsSheet(song: song).themedSheet() }
+    .deleteSongDialog($deleting)
+  }
+}

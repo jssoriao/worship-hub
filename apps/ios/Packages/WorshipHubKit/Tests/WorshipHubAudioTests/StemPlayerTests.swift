@@ -162,6 +162,18 @@ private func peak(_ samples: [Float]) -> (time: Double, height: Float) {
     #expect(loud(0.6, 0.95) == 0)
   }
 
+  @Test func previewBeatsReplaceTheClickTrack() throws {
+    let player = try offlinePlayer()
+    try player.load([PlayerStem(name: "A", file: try stemFile("a", clicks: []))], beats: [ClickBeat(time: 0.5, downbeat: true)])
+    player.setClick(on: true)
+    // beats not saved yet (a preview): the click follows them, not the loaded ones
+    player.setBeats([ClickBeat(time: 0.8, downbeat: true)])
+    try player.play()
+    let out = try render(player, seconds: 1.2)
+    let loud = { (from: Double, to: Double) in out[Int(from * rate)..<Int(to * rate)].map(abs).max() ?? 0 }
+    #expect(loud(0.5, 0.53) == 0)
+    #expect(loud(0.8, 0.83) > 0.2)
+  }
   @Test func aPartThatArrivesLateJoinsInStep() throws {
     for tempo in [1.0, 1.25] {
       let player = try offlinePlayer()

@@ -46,6 +46,7 @@ public struct SongAudio: Sendable {
 
   /// Reads a stems manifest (the file's bytes) into what the player needs, in quality `tier`.
   public static func read(manifest data: Data, songId: String, baseURL: URL, quality: String) throws -> SongAudio {
+    try WorshipHub.refuseDeviceSong(songId)
     let manifest = try JSONDecoder().decode(Components.Schemas.StemManifest.self, from: data)
     let tiers = (manifest.tiers ?? []).filter { !$0.id.isEmpty }.map { StemTier(id: $0.id, bytes: $0.bytes.map { Int64($0) }) }
     let tier = pick(quality, from: tiers.map(\.id))
@@ -259,6 +260,8 @@ public actor StemFiles {
   /// The stem on the device, downloaded first when it is not there. `urgent`: needed to play now (else it waits behind them).
   public func file(for stem: SongStem, in audio: SongAudio, urgent: Bool = true) async throws -> URL {
     if let url = saved(stem, in: audio) { return url }
+    try WorshipHub.refuseDeviceSong(audio.songId)
+    guard !stem.url.isFileURL else { throw APIError.refused("This song's file is missing from this device.") }
     // the same stem is here already under another song (a song two churches share): one file on the phone, linked, nothing downloaded
     if stem.version != nil, !stem.url.isFileURL, linkTwin(at: place(of: stem, in: audio)) { return place(of: stem, in: audio) }
     var request = await api.fileRequest(stem.url)
@@ -294,6 +297,7 @@ public actor StemFiles {
 
   /// The song was played (or opened) now: it is the last to go.
   public func touch(_ songId: String, at date: Date = Date()) {
+    guard !DeviceID.looksLikeDevice(songId) else { return }
     used[songId] = date
     writeIndex()
   }
@@ -364,6 +368,7 @@ public actor StemFiles {
 
   /// One song's stems, gone from the device.
   public func remove(_ songId: String) {
+    guard !DeviceID.looksLikeDevice(songId) else { return }
     try? FileManager.default.removeItem(at: root.appendingPathComponent(songId, isDirectory: true))
     used[songId] = nil
     writeIndex()
