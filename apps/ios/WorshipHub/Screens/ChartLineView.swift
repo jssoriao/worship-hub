@@ -36,11 +36,11 @@ struct LineView: View {
           if kind != .words {
             HStack(spacing: 4) {
               if let tag = piece.keyTag {
-                Text("Key \(tag)").font(.system(size: 11 * scale, weight: .semibold)).padding(.horizontal, 4).background(.tint.opacity(0.15), in: .capsule)
+                Text("Key \(tag)").font(.system(size: 11 * scale, weight: .semibold)).padding(.horizontal, 4).foregroundStyle(Theme.highlight).background(Theme.brand.opacity(0.15), in: .capsule)
               }
               Text(piece.chord.isEmpty ? " " : piece.chord + (kind == .chords ? "  " : " "))
                 .font(.system(size: 15 * scale, weight: .bold))
-                .foregroundStyle(.tint)
+                .foregroundStyle(Theme.highlight)
             }
           }
           if kind != .chords {

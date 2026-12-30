@@ -24,7 +24,7 @@ struct PlayerView: View {
               if let bytes { Text("About \(bytes.sizeText)") }
             } actions: {
               VStack(spacing: 12) {
-                Button("Download") { player.answerMobileData(true) }.buttonStyle(.borderedProminent)
+                Button("Download") { player.answerMobileData(true) }.buttonStyle(.primary).frame(maxWidth: 240)
                 Button("Always Download") { player.answerMobileData(true, always: true) }
                 Button("Not Now", role: .cancel) { player.answerMobileData(false) }
               }
@@ -45,16 +45,17 @@ struct PlayerView: View {
               transport.padding(.horizontal).padding(.top, 8).padding(.bottom, 12)
               List {
                 ForEach(Array(player.stems.enumerated()), id: \.element.id) { i, stem in
-                  StemControl(index: i, stem: stem)
+                  StemControl(index: i, stem: stem).listRowBackground(Color.clear).listRowSeparatorTint(Theme.glassEdge)
                 }
               }
-              .listStyle(.plain)
+              .sheetList()
             }
             .safeAreaInset(edge: .bottom) { settings }
           }
         }
       }
       .modifier(NoteOverlay(note: $note))
+      .background { SheetBackground() }
       .navigationTitle(player.song?.title ?? "")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -91,10 +92,11 @@ struct PlayerView: View {
     VStack(spacing: 12) {
       if case .loading(let done, let total) = player.phase, total > 0 {
         ProgressView(value: Double(done), total: Double(total))
+          .tint(Theme.brand)
           .frame(maxWidth: 240)
-        Text("Downloading stems \(done) of \(total)").font(.subheadline).foregroundStyle(.secondary)
+        Text("Downloading stems \(done) of \(total)").font(.subheadline).foregroundStyle(Theme.mutedForeground)
       } else {
-        ProgressView()
+        ProgressView().tint(Theme.highlight)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -107,7 +109,7 @@ struct PlayerView: View {
         Button { player.skip(-5) } label: { Image(systemName: "gobackward.5") }
           .accessibilityLabel("Back 5 seconds")
         Button { player.togglePlay() } label: {
-          Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 56))
+          Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 56)).foregroundStyle(Theme.highlight)
         }
         .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
         Button { player.skip(5) } label: { Image(systemName: "goforward.5") }
@@ -115,6 +117,7 @@ struct PlayerView: View {
       }
       .font(.title2)
       .buttonStyle(.plain)
+      .foregroundStyle(Theme.foreground)
       .frame(maxWidth: .infinity)
     }
     .padding(.vertical, 4)
@@ -138,6 +141,7 @@ struct PlayerView: View {
       Button { player.toggleClick() } label: {
         Image(systemName: player.clickOn ? "metronome.fill" : "metronome")
           .font(.title3)
+          .foregroundStyle(player.clickOn ? Theme.highlight : Theme.foreground)
           .frame(width: 44, height: 44)
       }
       .accessibilityLabel("Click")
@@ -170,25 +174,27 @@ private struct StemControl: View {
       HStack(spacing: 4) {
         Text(stem.name)
           .lineLimit(1)
-          .foregroundStyle(heard ? .primary : .secondary)
-        if waiting { ProgressView().controlSize(.mini) }
+          .foregroundStyle(heard ? Theme.foreground : Theme.mutedForeground)
+        if waiting { ProgressView().controlSize(.mini).tint(Theme.highlight) }
       }
       .frame(width: isPart ? 96 : 112, alignment: .leading)
       Slider(value: Binding(get: { Double(state.volume) }, set: { player.setVolume(index, Float($0)) }), in: 0...1)
+        .tint(Theme.brand)
         .accessibilityLabel("\(stem.name) volume")
-      toggle("M", on: state.muted, tint: .orange, label: "Mute \(stem.name)") { player.toggleMute(index) }
-      toggle("S", on: state.solo, tint: .yellow, label: "Solo \(stem.name)") { player.toggleSolo(index) }
+      // Mute on: destructive fill; Solo on: solo fill; off: accent fill (the web's StemRow)
+      toggle("M", on: state.muted, fill: Theme.destructive, text: Theme.destructiveForeground, label: "Mute \(stem.name)") { player.toggleMute(index) }
+      toggle("S", on: state.solo, fill: Theme.solo, text: Theme.soloForeground, label: "Solo \(stem.name)") { player.toggleSolo(index) }
     }
     .padding(.leading, isPart ? 16 : 0)
   }
 
-  private func toggle(_ letter: String, on: Bool, tint: Color, label: String, action: @escaping () -> Void) -> some View {
+  private func toggle(_ letter: String, on: Bool, fill: Color, text: Color, label: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Text(letter)
         .font(.subheadline.bold())
         .frame(width: 44, height: 44)
-        .background(on ? tint : Color.secondary.opacity(0.15), in: .rect(cornerRadius: 8))
-        .foregroundStyle(on ? .black : .primary)
+        .background(on ? fill : Theme.accent, in: .rect(cornerRadius: 8))
+        .foregroundStyle(on ? text : Theme.mutedForeground)
     }
     .buttonStyle(.plain)
     .accessibilityLabel(label)
@@ -211,6 +217,7 @@ private struct StepControl: View {
         .font(.subheadline.monospacedDigit())
         .lineLimit(1)
         .fixedSize()
+        .foregroundStyle(Theme.foreground)
         .accessibilityLabel(name)
         .accessibilityValue(value)
       Button(action: up) { Image(systemName: "plus").frame(width: 40, height: 44) }
@@ -238,6 +245,7 @@ private struct PositionBar: View {
           dragging = nil
         }
       }
+      .tint(Theme.brand)
       .accessibilityLabel("Position")
       HStack {
         Text(Self.clock(dragging ?? player.position))
@@ -245,7 +253,7 @@ private struct PositionBar: View {
         Text("-" + Self.clock(max(0, player.duration - (dragging ?? player.position))))
       }
       .font(.caption.monospacedDigit())
-      .foregroundStyle(.secondary)
+      .foregroundStyle(Theme.mutedForeground)
     }
   }
 

@@ -100,7 +100,7 @@ struct ChartView: View {
       if source != nil {
         sheet
       } else if loading {
-        ProgressView()
+        ProgressView().tint(Theme.highlight)
       } else if let problem {
         ContentUnavailableView {
           Label("Can't Load the Chart", systemImage: "wifi.exclamationmark")
@@ -484,7 +484,7 @@ private struct SectionMark: ViewModifier {
     content
       .padding(.leading, 10)
       .overlay(alignment: .leading) {
-        Rectangle().fill(current ? Color.accentColor : Color.secondary.opacity(0.25)).frame(width: current ? 3 : 1)
+        Rectangle().fill(current ? Theme.highlight : Theme.track).frame(width: current ? 3 : 1)
       }
   }
 }

@@ -6,7 +6,7 @@ struct RootView: View {
 
   var body: some View {
     switch model.phase {
-    case .starting: ProgressView()
+    case .starting: ProgressView().tint(Theme.highlight).frame(maxWidth: .infinity, maxHeight: .infinity)
     // nobody signed in: this device's songs; signing in to a church is in the account menu
     case .signedOut: MainTabs()
     case .choosingChurch: NavigationStack { ChurchPickerView() }
@@ -38,16 +38,19 @@ struct MainTabs: View {
     .tabViewStyle(.sidebarAdaptable)
     .tabBarMinimizeBehavior(.onScrollDown)
     .modifier(Docked(enabled: model.player.song != nil))
-    .sheet(isPresented: $model.showingPlayer) { PlayerView() }
+    .sheet(isPresented: $model.showingPlayer) { PlayerView().presentationBackground { SheetBackground() } }
     .sheet(isPresented: $model.showingSignIn) {
       NavigationStack {
         SignInView()
           .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.showingSignIn = false } } }
       }
+      .presentationBackground { SheetBackground() }
     }
     .onChange(of: model.showingDevice) { _, device in if device { page = .songs } }
     .onChange(of: model.songPageRequest) { _, song in if song != nil { page = .songs } }
     #if DEBUG
+      // testing in the simulator: WORSHIPHUB_SIGNIN=1 opens the sign-in sheet
+      .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_SIGNIN"] == "1" { model.showingSignIn = true } }
       // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> (or "first") opens that song in the player
       .task(id: model.songs.count) {
         guard let id = ProcessInfo.processInfo.environment["WORSHIPHUB_PRACTICE"],

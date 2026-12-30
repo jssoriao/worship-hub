@@ -24,6 +24,7 @@ struct NoteOverlay: ViewModifier {
       if let note {
         Text(note)
           .font(.subheadline)
+          .foregroundStyle(Theme.foreground)
           .padding(.horizontal, 16)
           .padding(.vertical, 10)
           .glassEffect(.regular, in: .capsule)

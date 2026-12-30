@@ -24,7 +24,7 @@ struct NowPlayingBar: View {
       Button { app.showingPlayer = true } label: {
         VStack(alignment: .leading, spacing: 0) {
           Text(player.song?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-          if placement != .inline { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+          if placement != .inline { Text(detail).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -41,10 +41,11 @@ struct NowPlayingBar: View {
         }
         .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
       } else if case .loading = player.phase {
-        ProgressView()
+        ProgressView().tint(Theme.highlight)
       }
     }
     .buttonStyle(.plain)
+    .foregroundStyle(Theme.foreground)
     .padding(.horizontal, 16)
   }
 }

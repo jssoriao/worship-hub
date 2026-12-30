@@ -207,10 +207,17 @@ drum parts.
 ## Platform look
 
 - iOS: system navigation and tab bars, Liquid Glass for the docked player, page buttons and the section strip.
+- iOS theme rules for new screens: colours only from `Theme` (`apps/ios/WorshipHub/Theme`), lists with `appList()`/`themedRow()`, sheets
+  with `SheetBackground`, the main action `.buttonStyle(.primary)`, system bars left alone; see `apps/ios/README.md`, "Theme".
 - Android: Material 3, tonal and mostly solid surfaces, a bottom navigation bar with a pill around the active tab, modal
   bottom sheets for the full player and pickers, and the system Back closes a sheet before it leaves the screen. Edge to
   edge with the system bars' insets. Text and controls follow the system font size.
-- Colours: the system accent for now; church colours come later.
+- Colours: both apps use the web's two themes, Dark (default), Light and System, chosen in the account menu ("Appearance") and kept on the
+  device. The values come from `contracts/theme-tokens.json` (made from the web `index.css` by `pnpm theme-tokens` in `apps/web`; a web
+  test fails when it is out of date). A screen never holds a raw colour: iOS uses `Theme` (`apps/ios/WorshipHub/Theme`), Android
+  `MaterialTheme.colorScheme` plus `WorshipHubTheme.colors`. Each app's tests compare its tokens with the file and check the web's contrast
+  pairs (text 4.5, other 3). The serif font (Cormorant, OFL) is only for the "Worship Hub" wordmark beside the logo mark; the app icons are
+  unchanged. Church colours still come later, and then follow the web rules (`apps/web/src/shared/theme.ts`: `foregroundOn`, `readableOn`).
 - This repo is public: the look is our own. No other product's layout, copy, icons or colours (see
   `.kiro/steering/public-repo.md`).
 

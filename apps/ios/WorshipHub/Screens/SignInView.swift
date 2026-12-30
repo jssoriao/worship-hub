@@ -16,15 +16,15 @@ struct SignInView: View {
     ScrollView {
       VStack(spacing: 20) {
         VStack(spacing: 6) {
-          Text("Worship Hub").font(.largeTitle.bold())
+          BrandHeader()
           Text(codeSent ? "If \(email) is on a team list, a code is on its way. It works once and expires in 10 minutes." : "Sign in with the email address your team list has for you.")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.mutedForeground)
             .multilineTextAlignment(.center)
         }
         if codeSent {
           field {
-            TextField("6-digit code", text: $code)
+            TextField("6-digit code", text: $code, prompt: Text("6-digit code").foregroundStyle(Theme.mutedForeground))
               .textContentType(.oneTimeCode)
               .keyboardType(.numberPad)
               .multilineTextAlignment(.center)
@@ -33,7 +33,7 @@ struct SignInView: View {
               .onChange(of: code) { _, typed in code = String(typed.filter(\.isNumber).prefix(Self.codeLength)) }
           }
           Button { Task { await signIn() } } label: { label("Sign In") }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.primary)
             .disabled(busy || code.count != Self.codeLength)
           HStack {
             Button("Send a New Code") { Task { await send() } }.disabled(busy)
@@ -48,7 +48,7 @@ struct SignInView: View {
           .font(.subheadline)
         } else {
           field {
-            TextField("Email", text: $email)
+            TextField("Email", text: $email, prompt: Text("Email").foregroundStyle(Theme.mutedForeground))
               .textContentType(.emailAddress)
               .keyboardType(.emailAddress)
               .textInputAutocapitalization(.never)
@@ -58,13 +58,13 @@ struct SignInView: View {
               .onSubmit { Task { await send() } }
           }
           Button { Task { await send() } } label: { label("Email Me a Code") }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.primary)
             .disabled(busy || email.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         if let problem = model.problem {
           Label(problem, systemImage: "exclamationmark.triangle")
             .font(.subheadline)
-            .foregroundStyle(.red)
+            .problemText()
             .multilineTextAlignment(.center)
         }
       }
@@ -81,13 +81,14 @@ struct SignInView: View {
     content()
       .padding(.horizontal, 16)
       .frame(minHeight: 50)
-      .background(.background.secondary, in: .rect(cornerRadius: 14))
+      .background(Theme.secondary, in: .rect(cornerRadius: 14))
+      .overlay { RoundedRectangle(cornerRadius: 14).stroke(Theme.glassEdge) }
   }
 
   private func label(_ text: String) -> some View {
     ZStack {
       Text(text).opacity(busy ? 0 : 1)
-      if busy { ProgressView() }
+      if busy { ProgressView().tint(Theme.brandForeground) }
     }
     .frame(maxWidth: .infinity, minHeight: 34)
   }

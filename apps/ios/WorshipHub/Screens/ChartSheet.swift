@@ -84,7 +84,7 @@ struct ChordRowView: View {
       ForEach(Array(names.enumerated()), id: \.offset) { k, name in
         HStack(spacing: 4) {
           if let marker = analysis.keyMarker(at: starts[k]) { KeyTagView(key: marker.key, scale: scale) }
-          Text(name).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(.tint)
+          Text(name).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(Theme.highlight)
         }
       }
     }
@@ -95,6 +95,7 @@ struct ChordRowView: View {
 /// sung (this view alone follows the playhead, so the rest of the chart does not redraw).
 struct SungLineView: View {
   @Environment(AppModel.self) private var app
+  @Environment(\.colorScheme) private var scheme
   let tokens: [Token]
   let analysis: Analysis
   let scale: Double
@@ -112,13 +113,13 @@ struct SungLineView: View {
               HStack(spacing: 3) {
                 ForEach(segment.chords, id: \.t) { chord in
                   if let marker = analysis.keyMarker(at: chord.t) { KeyTagView(key: marker.key, scale: scale) }
-                  Text(chord.name).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(.tint)
+                  Text(chord.name).font(.system(size: 15 * scale, weight: .bold)).foregroundStyle(Theme.highlight)
                 }
                 Text(" ").font(.system(size: 15 * scale, weight: .bold))
               }
               Text(segment.text.isEmpty ? " " : segment.text)
                 .font(.system(size: 17 * scale))
-                .foregroundStyle(sung ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .foregroundStyle(sung ? Theme.highlight : Theme.foreground)
             }
           }
         }
@@ -126,7 +127,7 @@ struct SungLineView: View {
     }
     .padding(.vertical, 2)
     .padding(.horizontal, 6)
-    .background(current ? Color.accentColor.opacity(0.12) : .clear, in: .rect(cornerRadius: 8))
+    .background(current ? Theme.brand.opacity(scheme == .light ? 0.12 : 0.16) : .clear, in: .rect(cornerRadius: 8))
     .padding(.horizontal, -6)
   }
 }
@@ -137,7 +138,7 @@ struct KeyTagView: View {
   let scale: Double
 
   var body: some View {
-    Text("Key \(key)").font(.system(size: 11 * scale, weight: .semibold)).padding(.horizontal, 4).background(.tint.opacity(0.15), in: .capsule)
+    Text("Key \(key)").font(.system(size: 11 * scale, weight: .semibold)).padding(.horizontal, 4).foregroundStyle(Theme.highlight).background(Theme.brand.opacity(0.15), in: .capsule)
   }
 }
 
@@ -154,7 +155,7 @@ struct BlockHeading: View {
       Text(label)
         .font(.system(size: 13 * scale, weight: .semibold))
         .textCase(.uppercase)
-        .foregroundStyle(current ? Color.accentColor : .secondary)
+        .foregroundStyle(current ? Theme.highlight : Theme.mutedForeground)
         .frame(minHeight: 28, alignment: .leading)
     }
     .buttonStyle(.plain)
@@ -271,7 +272,7 @@ struct SectionRail: View {
       ForEach(named) { block in
         Text(Self.short(block.label))
           .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Theme.mutedForeground)
           .lineLimit(1)
           .minimumScaleFactor(0.7)
           .frame(maxWidth: .infinity, minHeight: step, maxHeight: step)
@@ -316,7 +317,7 @@ struct SectionRail: View {
             } label: {
               VStack(alignment: .leading, spacing: 1) {
                 Text(block.label).font(.subheadline.weight(.semibold))
-                if !block.preview.isEmpty { Text(block.preview).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !block.preview.isEmpty { Text(block.preview).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1) }
               }
               .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
               .padding(.horizontal, 14)

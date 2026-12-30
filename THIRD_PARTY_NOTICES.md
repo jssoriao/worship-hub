@@ -232,8 +232,10 @@ The Apache Software Foundation (http://www.apache.org/).
 
 ## Cormorant (via @fontsource/cormorant)
 - Source: https://github.com/CatharsisFonts/Cormorant, packaged by https://fontsource.org (npm `@fontsource/cormorant` 6.0.1)
-- Covers: the Cormorant font files (latin, weights 600 and 700) that the app build bundles from `node_modules/@fontsource/cormorant`;
-  they are not copied into this repository. Used only for the "Worship Hub" wordmark (`apps/web/src/web/components/Wordmark.tsx`).
+- Covers: the Cormorant font files (latin, weights 600 and 700) that the web build bundles from `node_modules/@fontsource/cormorant`
+  (not copied into this repository; used only for the "Worship Hub" wordmark, `apps/web/src/web/components/Wordmark.tsx`), and
+  the native apps' copy of `Cormorant-Bold.ttf`, unmodified, from the CatharsisFonts/Cormorant repository, in
+  `apps/ios/WorshipHub/Resources/Fonts/` and `apps/android/app/src/main/res/font/`, again only for the wordmark.
 - License: SIL Open Font License 1.1, which is not on the permissive list in `.kiro/steering/public-repo.md`: bundling the fonts with the
   app is allowed, the fonts are not sold by themselves, and the notice below stays with them.
 

@@ -26,24 +26,26 @@ struct StorageView: View {
         Picker("Quality", selection: $quality) {
           ForEach(OfflinePrefs.Quality.allCases) { Text($0.label).tag($0) }
         }
-        Toggle("Stems on Mobile Data", isOn: $onMobileData)
+        .themedRow()
+        Toggle("Stems on Mobile Data", isOn: $onMobileData).tint(Theme.brand).themedRow()
       } footer: {
-        Text("Auto: Data Saver on mobile data, Standard on Wi-Fi.")
+        Text("Auto: Data Saver on mobile data, Standard on Wi-Fi.").foregroundStyle(Theme.mutedForeground)
       }
       Section {
-        LabeledContent("Used", value: "\(total.sizeText) of \(StemFiles.limit.sizeText)")
+        LabeledContent("Used", value: "\(total.sizeText) of \(StemFiles.limit.sizeText)").themedRow()
       }
       Section("Songs") {
-        if rows.isEmpty { Text("Nothing saved").foregroundStyle(.secondary) }
+        if rows.isEmpty { Text("Nothing saved").foregroundStyle(Theme.mutedForeground).themedRow() }
         ForEach(rows) { row in
           VStack(alignment: .leading, spacing: 2) {
             HStack {
               Text(row.title).lineLimit(1)
               Spacer()
-              Text(row.bytes.sizeText).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+              Text(row.bytes.sizeText).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.mutedForeground)
             }
-            Text(detail(row)).font(.caption).foregroundStyle(.secondary)
+            Text(detail(row)).font(.caption).foregroundStyle(Theme.mutedForeground)
           }
+          .themedRow()
           .swipeActions {
             Button("Remove", role: .destructive) { Task { await remove(row.id) } }
           }
@@ -51,10 +53,11 @@ struct StorageView: View {
       }
       if !rows.isEmpty {
         Section {
-          Button("Remove All", role: .destructive) { confirmingRemoveAll = true }
+          Button("Remove All", role: .destructive) { confirmingRemoveAll = true }.foregroundStyle(Theme.destructive).themedRow()
         }
       }
     }
+    .appList()
     .navigationTitle("Storage")
     .navigationBarTitleDisplayMode(.inline)
     .task { await load() }
