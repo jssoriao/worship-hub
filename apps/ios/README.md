@@ -58,3 +58,22 @@ so the first launch after installing starts signed out.
 Run `pnpm contract` in `apps/web` and build: the generated client follows `contracts/openapi.json`, and code that uses a
 changed operation stops compiling. `apps/web/src/api/openapi.ts` (`forGenerators`) rewrites two things the generator cannot
 read (tuples' `items: false`, and `X or null` that is not a plain type); a request cannot send `null` for such a field.
+## Theme (Dark, Light, System)
+The app wears the web's two themes. Dark is the default; Appearance (account menu on Songs: Dark, Light, System) is kept on the
+device in `UserDefaults` key `worship-hub.theme` and is not cleared at sign-out. A Debug run can force it with the environment
+variable `WORSHIPHUB_THEME=dark|light|system` (`SIMCTL_CHILD_WORSHIPHUB_THEME` through `simctl launch`).
+- Values: `contracts/theme-tokens.json` is the fixture (the web's `index.css`, resolved to sRGB). `Packages/WorshipHubKit/Sources/WorshipHubTheme/Palette.swift`
+  holds the same values as plain Swift; `ThemeTokenTests` fails when any token differs from the fixture, runs the web's contrast
+  pairs (text 4.5, other 3) on both themes, and checks the mode names, the launch colour and the logo path reader. To change a colour:
+  change the fixture, then `Palette.swift`. Church colours are not used by the app (as before).
+- Use: `WorshipHub/Theme/` is the only place a token becomes a colour. A screen writes `Theme.foreground`, `Theme.mutedForeground`,
+  `Theme.highlight` (brand as text, readable in both themes), `Theme.destructive`, ...; never `.primary`, `.secondary`, `.red`,
+  `Color(...)` or `.tint` as a style. Lists use `.appList()` with `.themedRow()` on rows (`.sheetList()` inside sheets), sheets
+  `.presentationBackground { SheetBackground() }`, the main action `.buttonStyle(.primary)`. Navigation and tab bars stay system
+  (Liquid Glass); the root view sets the tint and the page behind them.
+- Logo and wordmark: `LogoMark` draws the web's hands, star, arch and ripples from `LogoGeometry` in the mark colours of the theme;
+  `Wordmark` / `BrandHeader` use Cormorant Bold (`Resources/Fonts`, SIL OFL, listed in `THIRD_PARTY_NOTICES.md`) only for "Worship Hub".
+  The app icon is unchanged.
+- Check for hard-coded colours (run in `apps/ios`; matches are allowed only in `WorshipHub/Theme/`, `Color.clear`, and the listed exceptions in the task notes):
+  `grep -rnE '(^|[^A-Za-z.])Color[.(]|UIColor|\.(red|orange|yellow|green|blue|purple|pink|mint|teal|indigo|cyan|brown|white|black|gray)\b|\.(primary|secondary|tertiary|quaternary)\b|accentColor|\.tint\b|background\.secondary|#colorLiteral|Color\(red' WorshipHub --include='*.swift'`
+- Debug launch variables for screenshots: `WORSHIPHUB_SIGNIN=1`, `WORSHIPHUB_STORAGE=1`, plus the existing `WORSHIPHUB_TAB`, `WORSHIPHUB_PRACTICE`, `WORSHIPHUB_PAGE`, `WORSHIPHUB_SHEET`.

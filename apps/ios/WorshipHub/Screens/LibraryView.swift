@@ -1,10 +1,12 @@
 import SwiftUI
 import WorshipHubKit
+import WorshipHubTheme
 
 /// The songs of the library on screen: this device's (when nobody is signed in, or chosen) or the active church's. A tap
 /// opens the song's page (its chart, and Play). On the device, stems are imported here.
 struct LibraryView: View {
   @Environment(AppModel.self) private var model
+  @Environment(ThemeSetting.self) private var theme
   @State private var search = ""
   @State private var choosingChurch = false
   @State private var showingStorage = false
@@ -26,12 +28,14 @@ struct LibraryView: View {
     NavigationStack(path: $path) {
       List(shown) { song in
         NavigationLink(value: song) { SongRow(song: song, playing: model.player.song?.id == song.id) }
+          .themedRow()
           .swipeActions {
             if song.isOnDevice {
               Button("Remove", role: .destructive) { removing = song }
             }
           }
       }
+      .appList()
       .overlay { emptyState }
       .refreshable { await model.loadSongs() }
       .searchable(text: $search, prompt: "Songs")
@@ -46,6 +50,10 @@ struct LibraryView: View {
         ToolbarItem(placement: .topBarTrailing) { accountMenu }
       }
       .navigationDestination(isPresented: $showingStorage) { StorageView() }
+      #if DEBUG
+        // testing in the simulator: WORSHIPHUB_STORAGE=1 opens Storage
+        .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_STORAGE"] == "1" { showingStorage = true } }
+      #endif
       .onChange(of: model.songPageRequest, initial: true) { _, song in
         guard let song else { return }
         path = [song]
@@ -53,7 +61,7 @@ struct LibraryView: View {
       }
     }
     .sheet(isPresented: $choosingChurch) {
-      NavigationStack { ChurchPickerView(inSheet: true) }
+      NavigationStack { ChurchPickerView(inSheet: true) }.presentationBackground { SheetBackground() }
     }
     // a folder of stems (its subfolders are groups) or audio files, as one song
     .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .audio], allowsMultipleSelection: true) { result in
@@ -81,14 +89,14 @@ struct LibraryView: View {
   @ViewBuilder private var emptyState: some View {
     if model.songs.isEmpty {
       if model.loadingSongs {
-        ProgressView()
+        ProgressView().tint(Theme.highlight)
       } else if model.showingDevice {
         ContentUnavailableView {
           Label("No Songs Yet", systemImage: "music.note")
         } description: {
           if let problem = model.problem { Text(problem) }
         } actions: {
-          Button("Import Stems") { picking = true }.buttonStyle(.borderedProminent)
+          Button("Import Stems") { picking = true }.buttonStyle(.primary).frame(maxWidth: 240)
         }
       } else if let problem = model.problem {
         ContentUnavailableView {
@@ -126,6 +134,10 @@ struct LibraryView: View {
         Button("Sign In to a Church", systemImage: "person.crop.circle.badge.plus") { model.showingSignIn = true }
       }
       Button("Storage", systemImage: "internaldrive") { showingStorage = true }
+      Picker("Appearance", selection: Binding(get: { theme.mode }, set: { theme.choose($0) })) {
+        ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
+      }
+      .pickerStyle(.menu)
       if model.isSignedIn {
         Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { Task { await model.signOut() } }
       }
@@ -143,11 +155,11 @@ struct SongRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 6) {
-        if playing { Image(systemName: "waveform").foregroundStyle(.tint).accessibilityLabel("Open in the player") }
+        if playing { Image(systemName: "waveform").foregroundStyle(Theme.highlight).accessibilityLabel("Open in the player") }
         Text(song.title)
       }
       let facts = [song.artist, song.key].compactMap { $0 }.joined(separator: " · ")
-      if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(.secondary) }
+      if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(Theme.mutedForeground) }
     }
   }
 }
@@ -162,6 +174,7 @@ struct SongDetailView: View {
 
   var body: some View {
     ChartView(song: song, serviceShift: serviceShift)
+      .background { AppBackground() }
       .navigationTitle(song.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -189,11 +202,13 @@ struct SongDetailView: View {
             if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
             LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
           }
+          .sheetList()
           .navigationTitle("About")
           .navigationBarTitleDisplayMode(.inline)
           .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingFacts = false } } }
         }
         .presentationDetents([.medium])
+        .presentationBackground { SheetBackground() }
       }
   }
 }

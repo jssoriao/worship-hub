@@ -10,6 +10,10 @@ struct ChurchPickerView: View {
 
   var body: some View {
     List {
+      BrandHeader(markSize: 64)
+        .frame(maxWidth: .infinity)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
       ForEach(model.churches) { church in
         Button {
           Task {
@@ -18,14 +22,15 @@ struct ChurchPickerView: View {
           }
         } label: {
           HStack {
-            Text(church.name).foregroundStyle(.primary)
+            Text(church.name).foregroundStyle(Theme.foreground)
             Spacer()
-            if church.id == model.activeChurch?.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            if church.id == model.activeChurch?.id { Image(systemName: "checkmark").foregroundStyle(Theme.highlight) }
           }
         }
+        .themedRow()
       }
       if let problem = model.problem {
-        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        Label(problem, systemImage: "exclamationmark.triangle").problemText().themedRow()
       }
     }
     .overlay {
@@ -33,6 +38,7 @@ struct ChurchPickerView: View {
         ContentUnavailableView("No Churches", systemImage: "building.2", description: Text("Ask a church admin to add you."))
       }
     }
+    .appList()
     .navigationTitle("Churches")
     .toolbar {
       if inSheet {

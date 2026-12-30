@@ -30,11 +30,17 @@ targets:
         product: WorshipHubAudio
       - package: WorshipHubKit
         product: WorshipHubMusic
+      - package: WorshipHubKit
+        product: WorshipHubTheme
     info:
       path: WorshipHub/Info.plist
       properties:
         CFBundleDisplayName: Worship Hub
-        UILaunchScreen: {}
+        # the page colour (Dark or Light, as the system is) until the app draws, so no white flash; WorshipHub/Assets.xcassets
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        # the wordmark's font (OFL, THIRD_PARTY_NOTICES.md)
+        UIAppFonts: [Cormorant-Bold.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

@@ -17,16 +17,17 @@ struct ServicesView: View {
     NavigationStack {
       List {
         if !upcoming.isEmpty {
-          Section("Coming Up") { ForEach(upcoming) { row($0) } }
+          Section("Coming Up") { ForEach(upcoming) { row($0).themedRow() } }
         }
         if !past.isEmpty {
-          Section("Earlier") { ForEach(past) { row($0) } }
+          Section("Earlier") { ForEach(past) { row($0).themedRow() } }
         }
       }
+      .appList()
       .overlay {
         if services.isEmpty {
           if loading {
-            ProgressView()
+            ProgressView().tint(Theme.highlight)
           } else if let problem {
             ContentUnavailableView {
               Label("Can't Load Services", systemImage: "wifi.exclamationmark")
@@ -53,7 +54,7 @@ struct ServicesView: View {
         Text(ServiceText.name(title: s.title, date: s.date))
         Text([ServiceText.when(date: s.date, time: s.time), s.songs == 1 ? "1 song" : "\(s.songs) songs"].joined(separator: " · "))
           .font(.subheadline)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Theme.mutedForeground)
       }
     }
   }
@@ -82,19 +83,20 @@ struct ServiceView: View {
   var body: some View {
     List {
       if let service {
-        if let notes = service.notes, !notes.isEmpty { Section { Text(notes) } }
+        if let notes = service.notes, !notes.isEmpty { Section { Text(notes).themedRow() } }
         Section("Order") {
-          ForEach(service.order) { item in line(item) }
+          ForEach(service.order) { item in line(item).themedRow() }
         }
         if !service.assignments.isEmpty {
           Section("Who Serves") {
             ForEach(service.assignments) { item in
-              LabeledContent(item.title, value: item.people.isEmpty ? "Nobody yet" : item.people.joined(separator: ", "))
+              LabeledContent(item.title, value: item.people.isEmpty ? "Nobody yet" : item.people.joined(separator: ", ")).themedRow()
             }
           }
         }
       }
     }
+    .appList()
     .overlay {
       if service == nil {
         if let problem {
@@ -106,7 +108,7 @@ struct ServiceView: View {
             Button("Try Again") { Task { await load() } }
           }
         } else {
-          ProgressView()
+          ProgressView().tint(Theme.highlight)
         }
       }
     }
@@ -119,7 +121,7 @@ struct ServiceView: View {
   @ViewBuilder private func line(_ item: ServiceItem) -> some View {
     switch item.kind {
     case .header:
-      Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+      Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.mutedForeground).textCase(.uppercase)
     case .song:
       if let song = model.songs.first(where: { $0.id == item.songId }), !item.archived {
         NavigationLink {
@@ -128,12 +130,12 @@ struct ServiceView: View {
           songLabel(item)
         }
       } else {
-        songLabel(item).foregroundStyle(.secondary)
+        songLabel(item).foregroundStyle(Theme.mutedForeground)
       }
     case .item, .assignment:
       VStack(alignment: .leading, spacing: 2) {
         Text(item.title)
-        if let notes = item.notes, !notes.isEmpty { Text(notes).font(.subheadline).foregroundStyle(.secondary) }
+        if let notes = item.notes, !notes.isEmpty { Text(notes).font(.subheadline).foregroundStyle(Theme.mutedForeground) }
       }
     }
   }
@@ -142,10 +144,10 @@ struct ServiceView: View {
     HStack {
       VStack(alignment: .leading, spacing: 2) {
         Text(item.title)
-        if let notes = item.notes, !notes.isEmpty { Text(notes).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
+        if let notes = item.notes, !notes.isEmpty { Text(notes).font(.subheadline).foregroundStyle(Theme.mutedForeground).lineLimit(2) }
       }
       Spacer()
-      if let key = item.key ?? item.songKey { Text(key).font(.subheadline.monospaced()).foregroundStyle(.secondary) }
+      if let key = item.key ?? item.songKey { Text(key).font(.subheadline.monospaced()).foregroundStyle(Theme.mutedForeground) }
     }
   }
 
