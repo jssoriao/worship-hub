@@ -4,19 +4,26 @@ import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.music.ChartFile
 import dev.jssoriao.worshiphub.music.Key
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
+import java.util.UUID
 
 /**
  * Songs that live on this device only (no account, outside every church; see docs/native-apps.md, "Where songs come
- * from"): stems the person imported, and later their chart and beats. Kept in the app's own files folder, which the
- * system does not clear and tidying never touches, one folder per song (`<id>/song.json`, `<id>/stems/...`,
- * `<id>/chart.pro`). Never uploaded.
+ * from"): stems the person imported, and their chart and beats. Kept in the app's own files folder, which the system does
+ * not clear and tidying never touches, one folder per song named by its id (`<id>/song.json`, `<id>/stems/NN.ext`,
+ * `<id>/chart.pro`, `<id>/beats.json`). Never uploaded.
+ *
+ * An import is built in `.staging/<uuid>`, checked, and moved into place with one rename, so a song folder is whole or not
+ * there. A delete moves the folder into `.trash` first. [cleanup] empties both at app start.
  */
 class DeviceLibrary(private val root: File) {
-    /** What is kept about a device song besides its files. */
+    /** What is kept about a device song besides its files (`song.json`, schema version 2; version 1 had `addedAt`). */
     @Serializable
     data class Entry(
         val id: String,
@@ -26,20 +33,28 @@ class DeviceLibrary(private val root: File) {
         val bpm: Double? = null,
         val meter: Int? = null,
         /** milliseconds since 1970 */
-        val addedAt: Long,
+        val added: Long = 0,
         /** the stems, in the order they were found (shown in band order) */
-        val stems: List<Stem>,
+        val stems: List<Stem> = emptyList(),
+        val schemaVersion: Int = SCHEMA,
+        /** version 1's name for `added`; read, never written */
+        val addedAt: Long? = null,
+        /** a stem file `song.json` lists is not on the device: the song is chart-only until it is removed (not stored) */
+        @Transient val missing: Boolean = false,
     ) {
-        /** `file`: path inside the song's `stems/` folder */
+        /** `file`: name inside the song's `stems/` folder (`01.mp3`); `name` and `group` are what is shown */
         @Serializable
         data class Stem(val file: String, val name: String, val group: String, val mix: Boolean)
 
-        val song: Song get() = Song(id, title, artist, key, bpm, meter, hasStems = stems.isNotEmpty())
+        val song: Song get() = Song(id, title, artist, key, bpm, meter, hasStems = stems.isNotEmpty() && !missing)
     }
 
+    /** A folder that looks like a song but cannot be opened (damaged or from a newer app): only Delete is offered. */
+    data class Broken(val id: String, val bytes: Long)
+
     /**
-     * One audio file to import: where it goes in the song (`bass.mp3`, `guitar/guitar.mp3`), its group, its bytes, and its
-     * size when known (-1 when not), to check the free space before copying.
+     * One audio file to import: its path in what the person picked (`bass.mp3`, `guitar/guitar.mp3`: shown names come from
+     * it), its group, its size when known (-1 when not), and its bytes.
      */
     class Found(val file: String, val group: String, val size: Long = -1, val open: () -> InputStream)
 
@@ -49,111 +64,195 @@ class DeviceLibrary(private val root: File) {
     @Serializable
     private class BeatsFile(val bpm: Double, val meter: Int, val beats: List<Long>, val downbeats: List<Int>)
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val staging get() = File(root, STAGING)
+    private val trash get() = File(root, TRASH)
 
     private fun folder(id: String): File {
+        require(DeviceId.isValid(id)) { "bad song id" }
         val dir = File(root, id)
         require(dir.canonicalPath.startsWith(root.canonicalPath + File.separator)) { "bad song id" }
         return dir
     }
 
-    /** Every device song, newest first. */
+    // Reading
+
+    /** Every device song that opens, newest first. */
     @Synchronized
-    fun list(): List<Entry> = root.listFiles().orEmpty().mapNotNull { entry(it.name) }.sortedByDescending { it.addedAt }
+    fun list(): List<Entry> = root.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { entry(it.name) }.sortedByDescending { it.added }
+
+    /** Folders named like a song that do not open: shown with their size and a Delete. */
+    @Synchronized
+    fun broken(): List<Broken> = root.listFiles().orEmpty()
+        .filter { it.isDirectory && DeviceId.isValid(it.name) && entry(it.name) == null }
+        .map { Broken(it.name, folderSize(it)) }
 
     @Synchronized
-    fun entry(id: String): Entry? =
-        runCatching { json.decodeFromString(Entry.serializer(), File(folder(id), "song.json").readText()) }.getOrNull()
+    fun entry(id: String): Entry? {
+        if (!DeviceId.isValid(id)) return null
+        val file = File(folder(id), "song.json")
+        val text = runCatching { if (file.isFile && file.length() <= MAX_JSON_BYTES) file.readText() else null }.getOrNull() ?: return null
+        val read = runCatching { json.decodeFromString(Entry.serializer(), text) }.getOrNull() ?: return null
+        // the folder is the identity; a newer file is never read or rewritten by this app
+        if (read.id != id || read.schemaVersion > SCHEMA || read.schemaVersion < 1) return null
+        val stemsFolder = File(folder(id), "stems")
+        val missing = read.stems.any { !File(stemsFolder, it.file).isFile }
+        return read.copy(added = if (read.added > 0) read.added else read.addedAt ?: 0, addedAt = null, missing = missing)
+    }
 
     /** Writes through a temporary file, so a crash leaves the old file or the new one, never half of it. */
     private fun writeAtomic(file: File, text: String) {
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeText(text)
-        if (!temp.renameTo(file)) {
-            file.delete()
-            if (!temp.renameTo(file)) throw java.io.IOException("could not write ${file.name}")
+        try {
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: java.io.IOException) {
+            temp.delete()
+            throw e
         }
     }
 
+    private fun encode(entry: Entry) = json.encodeToString(Entry.serializer(), entry.copy(addedAt = null, schemaVersion = SCHEMA))
+
     private fun write(entry: Entry) {
-        folder(entry.id).mkdirs()
-        writeAtomic(File(folder(entry.id), "song.json"), json.encodeToString(Entry.serializer(), entry))
+        writeAtomic(File(folder(entry.id), "song.json"), encode(entry))
     }
+
+    // Importing
 
     /**
      * Imports a folder of stems (a plain folder, for tests and debug launches) as one song: audio at the top are single
      * stems; a subfolder is a group (its combined stem is the file named like the folder, `guitar/guitar.mp3`, the rest
      * its parts), as in a published song's folder.
      */
-    fun importFolder(source: File, title: String): Entry = import(foundIn(source), title)
+    fun importFolder(source: File, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry = import(foundIn(source), title, limits)
 
     /** Imports audio files picked one by one as one song (single stems, no groups). */
-    fun importFiles(files: List<File>, title: String): Entry =
-        import(files.filter { isAudio(it.name) }.map { f -> Found(f.name, "", f.length()) { f.inputStream() } }, title)
+    fun importFiles(files: List<File>, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry =
+        import(files.filter { isAudio(it.name) }.map { f -> Found(f.name, "", f.length()) { f.inputStream() } }, title, limits)
 
     /** Imports what was found (from a folder or picked files, wherever they come from) as one song. */
     fun import(found: List<Found>, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry {
         val audio = found.filter { isAudio(it.file) }
         if (audio.isEmpty()) throw ApiError.Refused(NO_AUDIO)
         if (audio.size > limits.maxStems) throw ApiError.Refused("Too many files (${limits.maxStems} at most).")
-        val known = audio.sumOf { maxOf(it.size, 0L) }
-        if (known > limits.maxTotalBytes) throw ApiError.Refused("This song is too big (${limits.maxTotalBytes / MIB} MB at most).")
-        return build(title, known) { stems ->
-            val writer = StemWriter(stems, limits)
-            audio.map { item ->
-                val parts = item.file.split('/', '\\').filter { it.isNotEmpty() }
-                val cleaned = parts.map { ImportRules.cleanName(it) ?: throw ApiError.Refused("That file name can't be used.") }
-                val w = item.open().use { writer.write(cleaned.dropLast(1), cleaned.last(), it) }
-                stemOf(w)
-            }
-        }
-    }
-
-    /** Imports the audio of a zip as one song (see [ZipImport]); folders in it become groups. */
-    fun importZip(open: () -> InputStream, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry =
-        build(title, 0) { stems ->
-            val written = open().use { ZipImport.extract(it, stems, limits) }
-            if (written.isEmpty()) throw ApiError.Refused(NO_AUDIO)
-            written.map(::stemOf)
-        }
-
-    private fun stemOf(w: StemWriter.Written): Entry.Stem {
-        val group = w.dirs.joinToString(" / ")
-        val stem = w.name.substringBeforeLast('.')
-        // a group's combined stem is the file named like its (last) folder
-        return Entry.Stem(w.path, SongAudio.prettyName(w.name), group, w.dirs.isNotEmpty() && stem.equals(w.dirs.last(), ignoreCase = true))
-    }
-
-    /** Makes the song's folder, lets `fill` write the stems, and writes `song.json` last; any failure removes the folder. */
-    @Synchronized
-    private fun build(title: String, needed: Long, fill: (File) -> List<Entry.Stem>): Entry {
         root.mkdirs()
-        if (needed > 0 && root.usableSpace < needed + ImportRules.MIN_FREE_MARGIN) throw ApiError.Refused("There isn't enough space on this device.")
-        val id = ID_PREFIX + randomId()
-        val stems = File(folder(id), "stems")
+        val budget = limits.budget(root)
+        // sizes the source reports are hints: they refuse early, the bytes written are what count
+        audio.forEach { budget.declare(it.size) }
+        budget.reserve(audio.sumOf { maxOf(it.size, 0L) })
+        return build(title, limits) { stemsFolder, _ ->
+            val writer = StemWriter(stemsFolder, limits, budget)
+            val stems = audio.map { item ->
+                val parts = item.file.split('/', '\\').filter { it.isNotEmpty() }
+                if (parts.isEmpty() || parts.any { it == ".." }) throw ApiError.Refused("That file name can't be used.")
+                val name = ImportRules.cleanName(parts.last()) ?: throw ApiError.Refused("That file name can't be used.")
+                val group = item.group.takeIf { it.isNotEmpty() }?.let { ImportRules.cleanName(it) ?: throw ApiError.Refused("That file name can't be used.") }.orEmpty()
+                val file = item.open().use { writer.copy(name.substringAfterLast('.'), it) }
+                stem(file, name, group)
+            }
+            Built(stems, null)
+        }
+    }
+
+    /**
+     * Imports the audio of a zip that is already a file (see [ZipImport]): its top-level folder is removed, folders become
+     * groups, a chart at the top becomes the chart.
+     */
+    fun importZip(zip: File, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry {
+        root.mkdirs()
+        val budget = limits.budget(root)
+        return build(title, limits) { stemsFolder, _ ->
+            val result = ZipImport.extract(zip, stemsFolder, limits, budget)
+            Built(result.stems, result.chart)
+        }
+    }
+
+    /** Copies `open()` into a file of this library's staging folder (counted in the budget), imports it, deletes the copy. */
+    fun importZip(open: () -> InputStream, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry {
+        root.mkdirs()
+        staging.mkdirs()
+        val copy = File(staging, UUID.randomUUID().toString() + ".zip")
         try {
-            stems.mkdirs()
-            val list = fill(stems)
-            val clean = title.trim().take(MAX_TEXT)
-            val entry = Entry(id, clean.ifEmpty { "New Song" }, addedAt = System.currentTimeMillis(), stems = list)
-            write(entry)
+            copyBounded(open, copy, limits)
+            return importZip(copy, title, limits)
+        } finally {
+            copy.delete()
+        }
+    }
+
+    private class Built(val stems: List<Entry.Stem>, val chart: String?)
+
+    /**
+     * Builds the song in `.staging/<uuid>`, writes `song.json` last and reads it back, then moves the folder to its id with
+     * one rename. Any failure leaves nothing behind.
+     */
+    @Synchronized
+    private fun build(title: String, limits: ImportRules.Limits, fill: (stems: File, staged: File) -> Built): Entry {
+        val id = DeviceId.PREFIX + randomId()
+        val staged = File(staging, UUID.randomUUID().toString())
+        try {
+            val stemsFolder = File(staged, "stems")
+            stemsFolder.mkdirs()
+            val built = fill(stemsFolder, staged)
+            if (built.stems.isEmpty()) throw ApiError.Refused(NO_AUDIO)
+            built.chart?.let { writeAtomic(File(staged, "chart.pro"), it) }
+            val entry = Entry(id, DisplayName.clean(title, "New Song"), added = System.currentTimeMillis(), stems = built.stems)
+            val text = encode(entry)
+            writeAtomic(File(staged, "song.json"), text)
+            // read back what was written before it counts
+            if (runCatching { json.decodeFromString(Entry.serializer(), File(staged, "song.json").readText()) }.getOrNull() != entry.copy(schemaVersion = SCHEMA)) {
+                throw ApiError.Refused("This song couldn't be saved.")
+            }
+            if (built.stems.any { !File(stemsFolder, it.file).isFile }) throw ApiError.Refused("This song couldn't be saved.")
+            val target = File(root, id)
+            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             return entry
+        } catch (e: java.io.IOException) {
+            throw ApiError.Refused("This song couldn't be saved.")
+        } finally {
+            staged.deleteRecursively()
+            // `.staging` stays tidy even if it was only used for a copy
+            staging.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete()
+        }
+    }
+
+    /** Copies a zip's bytes to `target`, counting every byte in the budget (a file that is too big or does not fit is refused). */
+    fun copyBounded(open: () -> InputStream, target: File, limits: ImportRules.Limits) {
+        target.parentFile?.mkdirs()
+        val budget = limits.budget(target.parentFile ?: root)
+        try {
+            open().use { input ->
+                target.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        budget.consume(n.toLong())
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
         } catch (e: Throwable) {
-            folder(id).deleteRecursively()
+            target.delete()
             throw e
         }
     }
 
-    /** Removes what a crash left: folders without a `song.json` (an import is written last). Run at app start. */
+    /** Removes what an unfinished import or delete left (`.staging`, `.trash`). Run at app start. */
     @Synchronized
     fun cleanup() {
-        for (f in root.listFiles().orEmpty()) if (f.isDirectory && !File(f, "song.json").isFile) f.deleteRecursively()
+        staging.deleteRecursively()
+        trash.deleteRecursively()
     }
 
-    /** The song's audio as the player reads it: its stems as files on this device, in band order, and its beats. */
+    // Playing
+
+    /** The song's audio as the player reads it: its stems as files on this device, in band order, and its beats. Null when a stem is missing. */
     @Synchronized
     fun audio(id: String): SongAudio? {
         val entry = entry(id) ?: return null
+        if (entry.missing || entry.stems.isEmpty()) return null
         val stemsFolder = File(folder(id), "stems")
         val stems = entry.stems.map { s -> SongStem(s.file, s.name, s.group, s.mix, File(stemsFolder, s.file).toURI().toString(), version = null) }
         val grid = beats(id)?.grid
@@ -170,31 +269,37 @@ class DeviceLibrary(private val root: File) {
         return file
     }
 
+    // Details
+
     @Synchronized
     fun rename(id: String, title: String) {
         val entry = entry(id) ?: return
-        val clean = title.trim().take(MAX_TEXT)
+        val clean = DisplayName.clean(title, "")
         if (clean.isNotEmpty()) write(entry.copy(title = clean))
     }
 
     /**
      * Changes what the person typed about the song: title (required), artist (optional), key (a key name, else none). Text is
-     * trimmed and cut at 200 characters. Gives the song as it is now.
+     * cleaned like any shown name. Gives the song as it is now.
      */
     @Synchronized
     fun updateFacts(id: String, title: String, artist: String?, key: String?): Entry {
         val entry = entry(id) ?: throw ApiError.Refused(GONE)
-        val clean = title.trim().take(MAX_TEXT)
+        val clean = DisplayName.clean(title, "")
         if (clean.isEmpty()) throw ApiError.Refused("Give the song a name.")
-        val updated = entry.copy(title = clean, artist = artist?.trim()?.take(MAX_TEXT)?.ifEmpty { null }, key = key?.let { Key.of(it) }?.name)
+        val updated = entry.copy(title = clean, artist = artist?.let { DisplayName.clean(it, "") }?.ifEmpty { null }, key = key?.let { Key.of(it) }?.name)
         write(updated)
         return updated
     }
 
     /** The song's chart (ChordPro), if it has one. */
-    fun chart(id: String): String? = File(folder(id), "chart.pro").takeIf { it.exists() }?.readText()
+    fun chart(id: String): String? {
+        val file = File(folder(id), "chart.pro")
+        if (!file.isFile) return null
+        return file.inputStream().use { ChartFile.readBounded(it, ChartFile.DEVICE_MAX) }?.toString(Charsets.UTF_8)
+    }
 
-    /** Saves the chart (blank removes it). Over the server's size limit is refused, so it can be uploaded unchanged later. */
+    /** Saves the chart (blank removes it). Over the device limit is refused. */
     @Synchronized
     fun saveChart(id: String, text: String?) {
         val file = File(folder(id), "chart.pro")
@@ -202,8 +307,8 @@ class DeviceLibrary(private val root: File) {
             file.delete()
             return
         }
-        if (text.toByteArray().size > ChartFile.MAX_BYTES) throw ApiError.Refused("This chart is too long.")
-        if (!File(folder(id), "song.json").isFile) throw ApiError.Refused(GONE)
+        if (text.toByteArray().size > ChartFile.DEVICE_MAX) throw ApiError.Refused("This chart is too long.")
+        if (entry(id) == null) throw ApiError.Refused(GONE)
         writeAtomic(file, text)
     }
 
@@ -241,28 +346,45 @@ class DeviceLibrary(private val root: File) {
         write(entry.copy(bpm = null, meter = null))
     }
 
-    /** Bytes the song takes on the device. */
-    fun size(id: String): Long = folder(id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    // Size and removal
 
+    /** Bytes the song takes on the device. */
+    fun size(id: String): Long = folderSize(folder(id))
+
+    private fun folderSize(dir: File): Long = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    /** Deletes the song: its folder is moved into `.trash` first (one rename), then emptied. An id that is not a device song's does nothing. */
     @Synchronized
     fun remove(id: String) {
-        if (!id.startsWith(ID_PREFIX)) return
-        // an id that points outside the library is not a song: nothing to remove
-        runCatching { folder(id) }.getOrNull()?.deleteRecursively()
+        if (!DeviceId.isValid(id)) return
+        val dir = runCatching { folder(id) }.getOrNull()?.takeIf { it.exists() } ?: return
+        trash.mkdirs()
+        val aside = File(trash, UUID.randomUUID().toString())
+        if (dir.renameTo(aside)) aside.deleteRecursively() else dir.deleteRecursively()
+        trash.takeIf { it.isDirectory && it.list().isNullOrEmpty() }?.delete()
     }
 
     companion object {
-        const val ID_PREFIX = "dev_"
+        const val ID_PREFIX = DeviceId.PREFIX
+        const val SCHEMA = 2
+        const val STAGING = ".staging"
+        const val TRASH = ".trash"
 
         /** The audio Android decodes (AIFF and CAF, which iOS takes too, have no Android decoder). */
         val AUDIO_EXTENSIONS = setOf("wav", "mp3", "m4a", "aac", "flac")
-        private const val MAX_TEXT = 200
         private const val MAX_BEATS_BYTES = 1024 * 1024
-        private const val MIB = 1024L * 1024
+        private const val MAX_JSON_BYTES = 1024 * 1024
         private const val GONE = "This song is no longer on this device."
         const val NO_AUDIO = "No audio files there (WAV, MP3, M4A, FLAC)."
 
         fun isAudio(name: String) = name.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
+
+        /** One stem as `song.json` keeps it: the generated file, the shown name, the group and whether it is the group's combined stem. */
+        internal fun stem(file: String, originalName: String, group: String): Entry.Stem {
+            val base = originalName.substringBeforeLast('.')
+            val shown = DisplayName.clean(SongAudio.prettyName(originalName), "Stem")
+            return Entry.Stem(file, shown, group, group.isNotEmpty() && base.equals(group, ignoreCase = true))
+        }
 
         /** What a plain folder holds, as the importer reads it: top-level audio, and one level of groups. */
         fun foundIn(source: File): List<Found> {
@@ -280,7 +402,6 @@ class DeviceLibrary(private val root: File) {
         }
 
         private val random = SecureRandom()
-
         internal fun randomId(): String {
             val alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
             return (1..24).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
@@ -289,4 +410,4 @@ class DeviceLibrary(private val root: File) {
 }
 
 /** A song of this device's library (not of a church). */
-val Song.isOnDevice: Boolean get() = id.startsWith(DeviceLibrary.ID_PREFIX)
+val Song.isOnDevice: Boolean get() = DeviceId.looksLikeDevice(id)

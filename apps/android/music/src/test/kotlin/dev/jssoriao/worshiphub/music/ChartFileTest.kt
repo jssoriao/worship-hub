@@ -27,10 +27,39 @@ class ChartFileTest {
     }
 
     @Test
-    fun theSizeLimitIsTheServers() {
-        assertEquals(204800, ChartFile.MAX_BYTES)
-        ChartFile.read("a.pro", ByteArray(204800) { 'a'.code.toByte() })
-        assertEquals("This chart is too long.", refused("a.pro", ByteArray(204801) { 'a'.code.toByte() }))
+    fun theDeviceLimitAndTheChurchLimit() {
+        assertEquals(204800, ChartFile.CHURCH_MAX)
+        assertEquals(524288, ChartFile.DEVICE_MAX)
+        ChartFile.read("a.pro", ByteArray(524288) { 'a'.code.toByte() })
+        assertEquals("This chart is too long.", refused("a.pro", ByteArray(524289) { 'a'.code.toByte() }))
+        try {
+            ChartFile.read("a.pro", ByteArray(204801) { 'a'.code.toByte() }, ChartFile.CHURCH_MAX)
+            fail("expected a refusal")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    @Test
+    fun aBoundedReadStopsAfterTheLimit() {
+        var served = 0
+        val endless = object : java.io.InputStream() {
+            override fun read() = 'a'.code.also { served++ }
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                served += len
+                java.util.Arrays.fill(b, off, off + len, 'a'.code.toByte())
+                return len
+            }
+        }
+        assertEquals(null, ChartFile.readBounded(endless, 1000))
+        assertEquals(1001, served)
+        assertEquals(3, ChartFile.readBounded("abc".byteInputStream(), 1000)!!.size)
+    }
+
+    @Test
+    fun lineEndsAreNormalisedAndBidiControlsRefused() {
+        assertEquals("a\nb\nc", ChartFile.read("a.pro", "a\r\nb\rc".toByteArray()))
+        refused("a.pro", "a\u202Eb".toByteArray())
+        refused("a.pro", "a\u2066b".toByteArray())
     }
 
     @Test

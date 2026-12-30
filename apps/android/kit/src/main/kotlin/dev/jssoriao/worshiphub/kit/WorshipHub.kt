@@ -93,7 +93,10 @@ class WorshipHub(
     private val servicesApi = ServicesApi(baseUrl, http)
 
     /** A song file's address (`stems/manifest.json`, `chart.pro`, `analysis.json`): plain HTTP, so ETags and Range work. */
-    fun songFileUrl(songId: String, path: String) = "$baseUrl/api/songs/$songId/$path"
+    fun songFileUrl(songId: String, path: String): String {
+        DeviceId.refuseNetwork(songId)
+        return "$baseUrl/api/songs/$songId/$path"
+    }
 
     /** A token is stored. It may still have ended on the server: `account()` says for sure. */
     val hasSession: Boolean get() = tokens.read() != null
@@ -211,8 +214,9 @@ class WorshipHub(
 
     /** Replaces the song's `chart.pro` in the active church (editors and up). */
     suspend fun saveChart(songId: String, text: String) {
+        DeviceId.refuseNetwork(songId)
         val body = text.toByteArray()
-        if (body.size > ChartFile.MAX_BYTES) throw ApiError.Refused("This chart is too long.")
+        if (body.size > ChartFile.CHURCH_MAX) throw ApiError.Refused("This chart is too long.")
         val request = Request.Builder()
             .url(apiUrl("api", "songs", songId, "chart.pro"))
             .put(body.toRequestBody(TEXT_TYPE))

@@ -161,6 +161,7 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
 
     /** The stem on the device, downloaded first when it is not there. */
     suspend fun file(stem: SongStem, audio: SongAudio): File = withContext(Dispatchers.IO) {
+        DeviceId.refuseNetwork(audio.songId)
         saved(stem, audio)?.let { return@withContext it }
         val target = place(stem, audio)
         target.parentFile.mkdirs()
@@ -188,6 +189,8 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
     /** The song was played (or opened) now: it is the last to go. */
     @Synchronized
     fun touch(songId: String, at: Long = System.currentTimeMillis()) {
+        // a device song is not a download: it is never recorded here
+        if (DeviceId.looksLikeDevice(songId)) return
         used[songId] = at
         writeIndex()
     }
@@ -250,6 +253,7 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
     /** One song's stems, gone from the device. */
     @Synchronized
     fun remove(songId: String) {
+        if (DeviceId.looksLikeDevice(songId)) return
         File(root, songId).deleteRecursively()
         used.remove(songId)
         writeIndex()

@@ -144,22 +144,114 @@ class DeviceLibraryTest {
     }
 
     @Test
-    fun namesAreCleanedAndKeptApart() {
-        val entry = library.import(listOf(found("a/B.mp3", "a"), found("A\\b.MP3", "a"), found("x<y>.mp3")), "X")
-        assertEquals(listOf("B.mp3", "b 2.MP3", "x_y_.mp3"), entry.stems.map { it.file.substringAfterLast('/') })
+    fun filesAreStoredUnderGeneratedNamesAndShownNamesAreClean() {
+        val entry = library.import(listOf(found("a/B.mp3", "a"), found("A\\b.MP3", "a"), found("x<y>\u202E.mp3")), "X")
+        assertEquals(listOf("01.mp3", "02.MP3".lowercase(), "03.mp3"), entry.stems.map { it.file })
+        assertEquals(listOf("B", "b", "x y"), entry.stems.map { it.name })
+        assertTrue(File(dir, "library/${entry.id}/stems/01.mp3").isFile)
     }
 
     @Test
-    fun cleanupRemovesHalfWrittenSongsOnly() {
+    fun cleanupEmptiesStagingAndTrashOnly() {
         val good = library.importFiles(listOf(file("x/A.mp3")), "Good")
-        val half = File(dir, "library/dev_halfdone/stems").apply { mkdirs() }
-        File(half, "a.mp3").writeText("x")
+        File(dir, "library/.staging/abc/stems").mkdirs()
+        File(dir, "library/.staging/abc/stems/a.mp3").writeText("x")
+        File(dir, "library/.trash/def").mkdirs()
+        val folder = File(dir, "library/dev_${"a".repeat(24)}/stems").apply { mkdirs() }
         val other = File(dir, "other/keep.txt").apply { parentFile.mkdirs(); writeText("x") }
         library.cleanup()
-        assertFalse(half.exists())
+        assertFalse(File(dir, "library/.staging").exists())
+        assertFalse(File(dir, "library/.trash").exists())
+        // a finished folder is never swept, even without a readable song.json: it shows as a broken song
+        assertTrue(folder.exists())
+        assertEquals(listOf("dev_${"a".repeat(24)}"), library.broken().map { it.id })
         assertEquals(listOf(good.id), library.list().map { it.id })
         assertTrue(library.audio(good.id) != null)
         assertTrue(other.exists())
+    }
+
+    @Test
+    fun theFolderIsTheIdentity() {
+        val e = library.importFiles(listOf(file("x/A.mp3")), "One")
+        // a folder copied under another valid id is not the song it claims to be
+        val other = "dev_" + "b".repeat(24)
+        File(dir, "library/${e.id}").copyRecursively(File(dir, "library/$other"))
+        assertEquals(listOf(e.id), library.list().map { it.id })
+        assertEquals(listOf(other), library.broken().map { it.id })
+        assertTrue(library.broken().single().bytes > 0)
+        // names that are not ids are ignored: not songs, not broken rows
+        File(dir, "library/dev_short/stems").mkdirs()
+        File(dir, "library/dev_${"A".repeat(24)}").mkdirs()
+        File(dir, "library/${DeviceLibrary.STAGING}").mkdirs()
+        assertEquals(listOf(other), library.broken().map { it.id })
+        library.remove(other)
+        assertTrue(library.broken().isEmpty())
+        library.remove("dev_short")
+        assertTrue(File(dir, "library/dev_short").exists())
+    }
+
+    @Test
+    fun aNewerOrOlderSongFile() {
+        val e = library.importFiles(listOf(file("x/A.mp3")), "One")
+        val f = File(dir, "library/${e.id}/song.json")
+        val text = f.readText()
+        assertTrue(text.contains("\"schemaVersion\":2"))
+        assertTrue(text.contains("\"added\":"))
+        // a newer file is never read: a broken row, and never rewritten
+        val newer = text.replace("\"schemaVersion\":2", "\"schemaVersion\":3")
+        f.writeText(newer)
+        assertNull(library.entry(e.id))
+        assertEquals(listOf(e.id), library.broken().map { it.id })
+        refused { library.rename(e.id, "x") ; throw ApiError.Refused("x") }
+        assertEquals(newer, f.readText())
+        // version 1 (addedAt, no version) is read
+        f.writeText("""{"id":"${e.id}","title":"Old","addedAt":1234,"stems":[{"file":"01.mp3","name":"A","group":"","mix":false}]}""")
+        val old = library.entry(e.id)!!
+        assertEquals(1234L, old.added)
+        assertNull(old.addedAt)
+        library.rename(e.id, "Renamed")
+        assertTrue(f.readText().contains("\"added\":1234"))
+        assertFalse(f.readText().contains("addedAt\":1"))
+    }
+
+    @Test
+    fun aMissingStemMakesTheSongChartOnly() {
+        val e = library.importFiles(listOf(file("x/A.mp3"), file("x/B.mp3")), "One")
+        library.saveChart(e.id, "[G]x")
+        assertTrue(library.entry(e.id)!!.song.hasStems)
+        File(dir, "library/${e.id}/stems/02.mp3").delete()
+        val now = library.list().single()
+        assertTrue(now.missing)
+        assertFalse(now.song.hasStems)
+        // never a partial mix
+        assertNull(library.audio(e.id))
+        assertEquals("[G]x", library.chart(e.id))
+    }
+
+    @Test
+    fun removeGoesThroughTheTrashAndLeavesNothing() {
+        val e = library.importFiles(listOf(file("x/A.mp3")), "One")
+        library.remove(e.id)
+        assertFalse(File(dir, "library/${e.id}").exists())
+        assertTrue(File(dir, "library").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun aFailedImportLeavesNoStagingFolder() {
+        refused { library.import(listOf(found("ok.mp3"), found("bad.wav", bytes = "not a wav")), "X") }
+        assertTrue(File(dir, "library").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun theFreeSpaceMarginHoldsWhileCopying() {
+        val bytes = "ID3" + "x".repeat(200_000)
+        // plenty of room at first, then the device fills while the file is copied
+        var free = 1_000_000L
+        val limits = ImportRules.Limits(freeMargin = 900_000, freeSpace = { free.also { free -= 50_000 } })
+        refused { library.import(listOf(DeviceLibrary.Found("a.mp3", "") { bytes.byteInputStream() }), "X", limits) }
+        assertTrue(File(dir, "library").listFiles().orEmpty().isEmpty())
+        // unknown space refuses
+        refused { library.import(listOf(found("a.mp3")), "X", ImportRules.Limits(freeSpace = { 0 })) }
     }
 
     @Test
@@ -169,8 +261,8 @@ class DeviceLibraryTest {
         val u = library.updateFacts(e.id, "  New  ", "  Ann  ", "Ab")
         assertEquals(Triple("New", "Ann", "Ab"), Triple(u.title, u.artist, u.key))
         val c = library.updateFacts(e.id, long, long, "f#m")
-        assertEquals(200, c.title.length)
-        assertEquals(200, c.artist!!.length)
+        assertEquals(100, c.title.length)
+        assertEquals(100, c.artist!!.length)
         assertEquals("F#m", c.key)
         val n = library.updateFacts(e.id, "T", "  ", "not a key")
         assertNull(n.artist)
@@ -184,12 +276,12 @@ class DeviceLibraryTest {
     @Test
     fun chartSizeIsCappedAndSavedAtomically() {
         val e = library.importFiles(listOf(file("x/A.mp3")), "First")
-        library.saveChart(e.id, "a".repeat(204800))
-        refused("This chart is too long.") { library.saveChart(e.id, "a".repeat(204801)) }
+        library.saveChart(e.id, "a".repeat(524288))
+        refused("This chart is too long.") { library.saveChart(e.id, "a".repeat(524289)) }
         // the refused save left the stored chart as it was
-        assertEquals(204800, library.chart(e.id)!!.length)
+        assertEquals(524288, library.chart(e.id)!!.length)
         // bytes count, not characters
-        refused { library.saveChart(e.id, "é".repeat(102401)) }
+        refused { library.saveChart(e.id, "é".repeat(262145)) }
         assertTrue(File(dir, "library/${e.id}").listFiles()!!.none { it.name.endsWith(".tmp") })
         library.saveChart(e.id, "")
         assertNull(library.chart(e.id))

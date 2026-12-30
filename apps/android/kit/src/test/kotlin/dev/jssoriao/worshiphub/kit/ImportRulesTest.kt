@@ -13,12 +13,11 @@ class ImportRulesTest {
     @Test
     fun theLimitsAreTheDecidedOnes() {
         assertEquals(64, ImportRules.MAX_STEMS)
-        assertEquals(512L * 1024 * 1024, ImportRules.MAX_FILE_BYTES)
-        assertEquals(2L * 1024 * 1024 * 1024, ImportRules.MAX_TOTAL_BYTES)
-        assertEquals(2000, ImportRules.MAX_ZIP_ENTRIES)
-        assertEquals(3, ImportRules.MAX_DEPTH)
+        assertEquals(2L * 1024 * 1024 * 1024, ImportRules.MAX_FILE_BYTES)
+        assertEquals(8L * 1024 * 1024 * 1024, ImportRules.MAX_TOTAL_BYTES)
+        assertEquals(5000, ImportRules.MAX_ZIP_ENTRIES)
+        assertEquals(1024L * 1024 * 1024, ImportRules.MIN_FREE_MARGIN)
         assertEquals(120, ImportRules.MAX_NAME)
-        assertEquals(200L * 1024 * 1024, ImportRules.MIN_FREE_MARGIN)
     }
 
     @Test

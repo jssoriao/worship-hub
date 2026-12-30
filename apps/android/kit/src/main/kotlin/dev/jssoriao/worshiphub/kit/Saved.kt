@@ -78,6 +78,8 @@ class SavedStore(private val root: File) {
     /** One song's saved files, gone. */
     @Synchronized
     fun removeSong(songId: String) {
+        // a device song has no saved church files
+        if (DeviceId.looksLikeDevice(songId)) return
         for (f in root.listFiles().orEmpty()) if (f.name.startsWith("file__${songId}__")) f.delete()
     }
 
@@ -105,6 +107,7 @@ class SavedStore(private val root: File) {
      * the new one. Throws [ApiError.Offline] with no network.
      */
     suspend fun refreshFile(api: WorshipHub, songId: String, path: String): ByteArray? = withContext(Dispatchers.IO) {
+        DeviceId.refuseNetwork(songId)
         val key = fileKey(songId, path)
         val request = Request.Builder().url(api.songFileUrl(songId, path)).apply { etag(key)?.let { header("If-None-Match", it) } }.build()
         val response = try {

@@ -1,16 +1,17 @@
 package dev.jssoriao.worshiphub.kit
 
-/** What an import accepts: limits, safe file names, and the check that a file is what its extension says. Pure. */
+import java.io.File
+
+/** What an import accepts: limits, safe file names, and the check that a file is what its extension says. Pure. The numbers are the same as on iOS. */
 object ImportRules {
     const val MAX_STEMS = 64
-    const val MAX_FILE_BYTES = 512L * 1024 * 1024
-    const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
-    const val MAX_ZIP_ENTRIES = 2000
-    /** folder levels (groups) kept from a zip or a folder */
-    const val MAX_DEPTH = 3
+    const val MAX_FILE_BYTES = 2L * 1024 * 1024 * 1024
+    const val MAX_TOTAL_BYTES = 8L * 1024 * 1024 * 1024
+    const val MAX_ZIP_ENTRIES = 5000
     const val MAX_NAME = 120
+
     /** free space that must stay on the device after an import */
-    const val MIN_FREE_MARGIN = 200L * 1024 * 1024
+    const val MIN_FREE_MARGIN = 1024L * 1024 * 1024
 
     /** The limits one import runs under (the defaults; tests pass small ones). */
     data class Limits(
@@ -18,8 +19,12 @@ object ImportRules {
         val maxFileBytes: Long = MAX_FILE_BYTES,
         val maxTotalBytes: Long = MAX_TOTAL_BYTES,
         val maxZipEntries: Int = MAX_ZIP_ENTRIES,
-        val maxDepth: Int = MAX_DEPTH,
-    )
+        val freeMargin: Long = MIN_FREE_MARGIN,
+        /** free bytes where `file` is (tests make it small or unknown) */
+        val freeSpace: (File) -> Long = { ImportBudget.nearestExisting(it).usableSpace },
+    ) {
+        fun budget(where: File) = ImportBudget(maxTotalBytes, freeMargin, where) { freeSpace(where) }
+    }
 
     private val UNSAFE = Regex("""[\u0000-\u001F\u007F<>:"|?*]""")
 

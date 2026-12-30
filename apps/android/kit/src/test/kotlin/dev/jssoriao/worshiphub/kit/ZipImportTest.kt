@@ -1,8 +1,10 @@
 package dev.jssoriao.worshiphub.kit
 
+import dev.jssoriao.worshiphub.kit.ZipBuilder.Entry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -13,7 +15,7 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** Zips built in memory, including the hostile kinds: nothing in a zip is trusted, and a refused one leaves no folder. */
+/** Zips built in memory and byte by byte, including hostile ones: nothing in a zip is trusted, and a refused one leaves no folder. */
 class ZipImportTest {
     private lateinit var dir: File
     private lateinit var library: DeviceLibrary
@@ -31,6 +33,7 @@ class ZipImportTest {
 
     private fun audio(name: String, extra: String = "") = (Audio.head(name) + extra).toByteArray(Charsets.ISO_8859_1)
 
+    /** a zip made by the JDK (deflated entries with data descriptors) */
     private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
@@ -43,25 +46,32 @@ class ZipImportTest {
         return out.toByteArray()
     }
 
-    private fun import(bytes: ByteArray, limits: ImportRules.Limits = ImportRules.Limits()) =
-        library.importZip({ bytes.inputStream() }, "Zip Song", limits)
+    private fun limits(maxStems: Int = 64, maxFile: Long = 1L shl 30, maxTotal: Long = 1L shl 30, maxEntries: Int = 5000, free: Long = 1L shl 40, margin: Long = 0) =
+        ImportRules.Limits(maxStems, maxFile, maxTotal, maxEntries, margin) { free }
 
-    private fun refused(bytes: ByteArray, limits: ImportRules.Limits = ImportRules.Limits(), message: String? = null) {
+    private fun import(bytes: ByteArray, limits: ImportRules.Limits = limits()) = library.importZip({ bytes.inputStream() }, "Zip Song", limits)
+
+    private fun refused(bytes: ByteArray, limits: ImportRules.Limits = limits(), message: String? = null) {
         try {
             import(bytes, limits)
             fail("expected a refusal")
         } catch (e: ApiError.Refused) {
             if (message != null) assertEquals(message, e.message)
         }
-        // nothing is left: no song, no half folder
+        // nothing is left: no song, no half folder, no staged copy
         assertTrue(library.list().isEmpty())
-        assertTrue(File(dir, "library").listFiles().orEmpty().isEmpty())
+        assertTrue(library.broken().isEmpty())
+        assertTrue(File(dir, "library").listFiles().orEmpty().none { it.name != DeviceLibrary.STAGING })
+        assertTrue(File(dir, "library/${DeviceLibrary.STAGING}").listFiles().orEmpty().isEmpty())
     }
 
+    private val unreadable = "This zip can't be read."
+
     @Test
-    fun importsStemsAtTheTop() {
+    fun importsStemsAtTheTopWithGeneratedNames() {
         val e = import(zip("Bass.mp3" to audio("a.mp3"), "Lead_Vocals.wav" to audio("a.wav")))
         assertEquals("Zip Song", e.title)
+        assertEquals(listOf("01.mp3", "02.wav"), e.stems.map { it.file })
         val stems = library.audio(e.id)!!.stems
         assertEquals(listOf("Lead Vocals", "Bass"), stems.map { it.name })
         assertTrue(stems.all { it.group == "" && !it.mix })
@@ -69,7 +79,7 @@ class ZipImportTest {
     }
 
     @Test
-    fun aWrapperFolderIsRemoved() {
+    fun aWrapperFolderIsRemovedAndTheFirstFolderIsTheGroup() {
         val e = import(
             zip(
                 "My Song/Bass.mp3" to audio("a.mp3"),
@@ -78,45 +88,25 @@ class ZipImportTest {
             ),
         )
         val stems = library.audio(e.id)!!.stems
-        assertEquals(setOf("Bass.mp3", "guitar/guitar.mp3", "guitar/Acoustic.m4a"), e.stems.map { it.file }.toSet())
         assertTrue(stems.first { it.name == "guitar" }.mix)
         assertEquals("guitar", stems.first { it.name == "Acoustic" }.group)
-        assertFalse(File(dir, "library/${e.id}/stems/My Song").exists())
-        assertFalse(File(dir, "library/${e.id}/wrapper").exists())
+        assertEquals("", stems.first { it.name == "Bass" }.group)
+        assertTrue(File(dir, "library/${e.id}/stems").listFiles()!!.all { it.isFile })
     }
 
     @Test
-    fun aWrapperFolderNamedLikeAFolderInsideIsStillRemoved() {
-        val e = import(zip("guitar/guitar/guitar.mp3" to audio("a.mp3"), "guitar/guitar/Acoustic.mp3" to audio("a.mp3")))
-        assertEquals(setOf("guitar/guitar.mp3", "guitar/Acoustic.mp3"), e.stems.map { it.file }.toSet())
-        assertEquals(audio("a.mp3").toList(), File(dir, "library/${e.id}/stems/guitar/guitar.mp3").readBytes().toList())
-    }
-
-    @Test
-    fun nestedFoldersBecomeAGroupJoinedByASlash() {
-        val e = import(
-            zip(
-                "Band/Guitars/Electric/Lead.mp3" to audio("a.mp3"),
-                "Band/Guitars/Electric/Electric.mp3" to audio("a.mp3"),
-                "Band/Bass.mp3" to audio("a.mp3"),
-                "Drums.mp3" to audio("a.mp3"),
-            ),
-        )
-        // not every file is under Band/, so nothing is removed
-        assertEquals("Band / Guitars / Electric", e.stems.first { it.name == "Lead" }.group)
-        assertTrue(e.stems.first { it.name == "Electric" }.mix)
+    fun deeperFoldersStillGroupByTheFirstLevel() {
+        val e = import(zip("Band/Guitars/Electric/Lead.mp3" to audio("a.mp3"), "Band/Bass.mp3" to audio("a.mp3"), "Drums.mp3" to audio("a.mp3")))
+        assertEquals("Band", e.stems.first { it.name == "Lead" }.group)
         assertEquals("Band", e.stems.first { it.name == "Bass" }.group)
     }
 
     @Test
-    fun foldersDeeperThanThreeAreSkipped() {
-        val e = import(zip("a/b/c/d/Deep.mp3" to audio("a.mp3"), "a/b/c/Ok.mp3" to audio("a.mp3"), "Top.mp3" to audio("a.mp3")))
-        assertEquals(setOf("Ok", "Top"), e.stems.map { it.name }.toSet())
-        assertFalse(File(dir, "library/${e.id}/stems/a/b/c/d").exists())
-        // one wrapper makes room: the same depth below the wrapper is kept
-        val w = import(zip("W/a/b/c/Ok.mp3" to audio("a.mp3"), "W/a/b/c/d/Deep.mp3" to audio("a.mp3")))
-        assertEquals(listOf("Ok"), w.stems.map { it.name })
-        assertEquals("a / b / c", w.stems.single().group)
+    fun aTopLevelChartBecomesTheChartAndABadOneIsIgnored() {
+        val e = import(zip("Song/Bass.mp3" to audio("a.mp3"), "Song/Song.pro" to "{title: X}\r\n[G]Hi".toByteArray(), "Song/notes.txt" to "x".toByteArray()))
+        assertEquals("{title: X}\n[G]Hi", library.chart(e.id))
+        val bad = import(zip("Bass.mp3" to audio("a.mp3"), "chart.pro" to "a\u0000b".toByteArray()))
+        assertNull(library.chart(bad.id))
     }
 
     @Test
@@ -133,24 +123,40 @@ class ZipImportTest {
                 "empty/" to ByteArray(0),
             ),
         )
-        assertEquals(listOf("Bass.mp3"), e.stems.map { it.file })
+        assertEquals(listOf("01.mp3"), e.stems.map { it.file })
+        assertEquals(listOf("Bass"), e.stems.map { it.name })
+    }
+
+    @Test
+    fun aStoredEntryAndADescriptorEntryAreRead() {
+        val data = audio("a.mp3", "x".repeat(2000))
+        val e = import(ZipBuilder.build(listOf(Entry("a.mp3", data, method = 0, hostByte = 0), Entry("b.mp3", data, descriptor = true, hostByte = 0))).bytes)
+        assertEquals(2, e.stems.size)
+        assertEquals(data.toList(), File(dir, "library/${e.id}/stems/01.mp3").readBytes().toList())
+        assertEquals(data.toList(), File(dir, "library/${e.id}/stems/02.mp3").readBytes().toList())
+    }
+
+    @Test
+    fun namesThatDifferOnlyInCaseKeepTheFirst() {
+        val e = import(zip("a.mp3" to audio("a.mp3", "1"), "A.MP3" to audio("a.mp3", "2")))
+        assertEquals(1, e.stems.size)
+    }
+
+    @Test
+    fun backslashIsASeparator() {
+        val e = import(zip("Song\\guitar\\guitar.mp3" to audio("a.mp3"), "Song\\Bass.mp3" to audio("a.mp3")))
+        assertEquals("guitar", e.stems.first { it.name == "guitar" }.group)
     }
 
     @Test
     fun zipSlipAndUnusableNamesAbortTheWholeImport() {
-        val names = listOf("../x.mp3", "a/../../x.mp3", "/abs/x.mp3", "\\x.mp3", "a\\b.mp3", "C:/x.mp3", "C:x.mp3", "a/..", "a\u0000b.mp3", "../notes.txt")
+        val names = listOf("../x.mp3", "a/../../x.mp3", "/abs/x.mp3", "..\\x.mp3", "C:/x.mp3", "C:x.mp3", "a/..", "a\u0000b.mp3", "../notes.txt")
         for (name in names) {
-            refused(zip("Good.mp3" to audio("a.mp3"), name to audio("a.mp3")), message = "This zip has a file name that isn't allowed.")
+            val bytes = ZipBuilder.build(listOf(Entry("Good.mp3", audio("a.mp3"), hostByte = 0), Entry(name, audio("a.mp3"), hostByte = 0))).bytes
+            refused(bytes, message = "This zip has a file name that isn't allowed.")
         }
         assertFalse(File(dir, "x.mp3").exists())
         assertFalse(File(dir, "library/x.mp3").exists())
-    }
-
-    @Test
-    fun aLinkEntryIsOnlyPlainBytesAndFailsTheSignatureCheck() {
-        // a "symlink" in a zip is an entry whose bytes are the target path; it is never followed
-        refused(zip("link.mp3" to "/etc/passwd".toByteArray()))
-        refused(zip("link.mp3" to "../../../etc/passwd".toByteArray()))
     }
 
     @Test
@@ -159,60 +165,153 @@ class ZipImportTest {
     }
 
     @Test
-    fun aBombIsStoppedByWhatIsWrittenNotByTheHeader() {
-        val small = ImportRules.Limits(maxFileBytes = 1000, maxTotalBytes = 1500)
-        // one file over the per-file cap, highly compressible
-        refused(zip("Big.mp3" to audio("a.mp3", "\u0000".repeat(5000))), small)
-        // many files that together pass the total
-        refused(zip("a.mp3" to audio("a.mp3", "x".repeat(900)), "b.mp3" to audio("a.mp3", "x".repeat(900))), small)
-        // a bomb that is not audio is stopped too
-        refused(zip("a.mp3" to audio("a.mp3"), "junk.bin" to ByteArray(10_000)), small)
-    }
-
-    @Test
     fun tooManyEntriesAndTooManyStemsAreRefused() {
         val many = zip(*(1..6).map { "d$it/" to ByteArray(0) }.toTypedArray(), "a.mp3" to audio("a.mp3"))
-        refused(many, ImportRules.Limits(maxZipEntries = 5), "This zip has too many files.")
-        refused(zip("a.mp3" to audio("a.mp3"), "b.mp3" to audio("a.mp3"), "c.mp3" to audio("a.mp3")), ImportRules.Limits(maxStems = 2))
+        refused(many, limits(maxEntries = 5), "This zip has too many files.")
+        refused(zip("a.mp3" to audio("a.mp3"), "b.mp3" to audio("a.mp3"), "c.mp3" to audio("a.mp3")), limits(maxStems = 2))
     }
 
     @Test
-    fun aTruncatedOrBrokenZipIsRefused() {
-        val whole = zip("a.mp3" to audio("a.mp3", "x".repeat(5000)), "b.mp3" to audio("a.mp3", "y".repeat(5000)))
-        refused(whole.copyOf(whole.size / 2), message = "This zip can't be read.")
-        refused("this is not a zip at all".toByteArray())
-        refused(ByteArray(0))
-    }
-
-    @Test
-    fun anEmptyZipOrOneWithoutAudioHasNoAudio() {
+    fun emptyOrAudioFreeZipsHaveNoAudio() {
         refused(zip(), message = DeviceLibrary.NO_AUDIO)
         refused(zip("notes.txt" to "x".toByteArray()), message = DeviceLibrary.NO_AUDIO)
         refused(zip("__MACOSX/a.mp3" to audio("a.mp3")), message = DeviceLibrary.NO_AUDIO)
     }
 
     @Test
-    fun namesThatDifferOnlyInCaseKeepBoth() {
-        val e = import(zip("a.mp3" to audio("a.mp3", "1"), "A.MP3" to audio("a.mp3", "2")))
-        assertEquals(listOf("a.mp3", "A 2.MP3"), e.stems.map { it.file })
-        assertEquals(2, File(dir, "library/${e.id}/stems").listFiles()!!.size)
+    fun notAZipAtAll() {
+        refused("this is not a zip at all".toByteArray(), message = unreadable)
+        refused(ByteArray(0), message = unreadable)
+    }
+
+    // Hostile fixtures
+
+    private fun good(name: String = "a.mp3", extra: Int = 5000) = Entry(name, audio(name, "x".repeat(extra)), hostByte = 0)
+
+    @Test
+    fun aTruncatedCentralDirectoryIsRefused() {
+        val z = ZipBuilder.build(listOf(good("a.mp3"), good("b.mp3")))
+        // cut ten bytes out of the middle of the directory: its end record no longer sits where the directory ends
+        val cut = z.bytes.copyOfRange(0, z.directoryStart + 20) + z.bytes.copyOfRange(z.directoryStart + 30, z.bytes.size)
+        refused(cut, message = unreadable)
+        // the same, with the end record cut off
+        refused(z.bytes.copyOf(z.eocdStart), message = unreadable)
+        refused(z.bytes.copyOf(z.bytes.size / 2), message = unreadable)
     }
 
     @Test
-    fun unsafeCharactersInNamesAreCleaned() {
-        val e = import(zip("Lead?*.mp3" to audio("a.mp3")))
-        assertEquals(listOf("Lead__.mp3"), e.stems.map { it.file })
+    fun forgedSizesAreRefused() {
+        val real = audio("a.mp3", "x".repeat(5000)).size.toLong()
+        // the central directory alone disagrees with the local header
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(5000)), hostByte = 0, usize = 10))).bytes, message = unreadable)
+        // both agree on a size that is too small: the real data runs past it
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(5000)), hostByte = 0, usize = 10, localUsize = 10))).bytes, message = unreadable)
+        // both agree on a size that is too big: the data stops short
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(5000)), hostByte = 0, usize = real + 100, localUsize = real + 100))).bytes, message = unreadable)
+        // a compressed size that runs past the directory
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(5000)), hostByte = 0, csize = 1L shl 30))).bytes, message = unreadable)
+    }
+
+    @Test
+    fun aBadCrcIsRefused() {
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(500)), hostByte = 0, crc = 12345, localCrc = 12345))).bytes, message = unreadable)
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(500)), method = 0, hostByte = 0, crc = 1, localCrc = 1))).bytes, message = unreadable)
+    }
+
+    @Test
+    fun encryptedEntriesAreRefused() {
+        for (flag in listOf(1, 1 shl 6, 1 shl 13)) refused(ZipBuilder.build(listOf(good().let { Entry(it.name, it.data, flags = flag, hostByte = 0) })).bytes, message = unreadable)
+    }
+
+    @Test
+    fun aSymlinkEntryIsRefusedWhateverItsBytes() {
+        val mode = 0xA1FFL shl 16
+        refused(ZipBuilder.build(listOf(good(), Entry("link.mp3", audio("a.mp3"), hostByte = 3, attributes = mode))).bytes)
+        // a plain file mode is fine
+        import(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3"), hostByte = 3, attributes = 0x81A4L shl 16))).bytes)
+    }
+
+    @Test
+    fun overlappingEntriesAreRefused() {
+        // two directory entries that start at the same place
+        val one = ZipBuilder.build(listOf(good("a.mp3"))).bytes
+        val two = ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(5000)), hostByte = 0), Entry("a.mp3", audio("a.mp3", "x".repeat(5000)), hostByte = 0, offset = 0)))
+        refused(two.bytes, message = unreadable)
+        assertTrue(one.isNotEmpty())
+    }
+
+    @Test
+    fun junkAfterTheEndRecordIsRefused() {
+        val z = ZipBuilder.build(listOf(good()))
+        refused(z.bytes + ByteArray(7), message = unreadable)
+        // a comment that is longer than it says
+        refused(ZipBuilder.build(listOf(good()), comment = "hi".toByteArray()).bytes + byteArrayOf(0), message = unreadable)
+        // and a real comment is fine
+        import(ZipBuilder.build(listOf(good()), comment = "made by a tool".toByteArray()).bytes)
+    }
+
+    @Test
+    fun zip64MultipleDisksAndOtherMethodsAreRefused() {
+        val z = ZipBuilder.build(listOf(good()))
+        val sentinel = z.bytes.copyOf().also { it[z.eocdStart + 10] = 0xFF.toByte(); it[z.eocdStart + 11] = 0xFF.toByte() }
+        refused(sentinel, message = unreadable)
+        val disks = z.bytes.copyOf().also { it[z.eocdStart + 4] = 1 }
+        refused(disks, message = unreadable)
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3"), method = 9, hostByte = 0))).bytes, message = unreadable)
+    }
+
+    @Test
+    fun aDescriptorThatDisagreesIsRefused() {
+        val data = audio("a.mp3", "x".repeat(3000))
+        // the local header claims a CRC the directory does not have
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", data, descriptor = true, hostByte = 0, localCrc = 99))).bytes, message = unreadable)
+        // sizes in the directory differ from the ones after the data
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", data, descriptor = true, hostByte = 0, usize = 5, localUsize = 5))).bytes, message = unreadable)
+    }
+
+    @Test
+    fun aBombIsStoppedByWhatIsWrittenNotByTheHeader() {
+        // one file over the per-file cap, highly compressible
+        refused(zip("Big.mp3" to audio("a.mp3", "\u0000".repeat(5000))), limits(maxFile = 1000))
+        // a header that says small while the data inflates big
+        refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3", "x".repeat(5000)), hostByte = 0, usize = 100, localUsize = 100))).bytes, limits(maxFile = 1000), unreadable)
+    }
+
+    @Test
+    fun junkPlusAudioOverTheTotalIsRefused() {
+        val small = limits(maxTotal = 1500)
+        // many files that together pass the total
+        refused(zip("a.mp3" to audio("a.mp3", "x".repeat(900)), "b.mp3" to audio("a.mp3", "x".repeat(900))), small)
+        // a file that is not audio counts too
+        refused(zip("a.mp3" to audio("a.mp3"), "junk.bin" to ByteArray(10_000)), small)
+        // and so do both together, each under the cap
+        refused(zip("a.mp3" to audio("a.mp3", "x".repeat(700)), "junk.bin" to ByteArray(1000)), small)
+    }
+
+    @Test
+    fun theFreeSpaceIsCheckedWhileCopying() {
+        val bytes = zip("a.mp3" to audio("a.mp3", "x".repeat(5000)))
+        // the zip itself does not fit
+        refused(bytes, limits(free = 100, margin = 0))
+        // unknown space refuses
+        refused(bytes, limits(free = 0, margin = 0))
+        // the margin must stay
+        refused(bytes, limits(free = bytes.size + 10L, margin = 1000))
     }
 
     @Test
     fun aFailedImportDoesNotTouchAnotherSong() {
         val ok = import(zip("a.mp3" to audio("a.mp3")))
+        refused2(zip("../x.mp3" to audio("a.mp3")))
+        assertEquals(listOf(ok.id), library.list().map { it.id })
+        assertTrue(library.audio(ok.id) != null)
+    }
+
+    private fun refused2(bytes: ByteArray) {
         try {
-            import(zip("../x.mp3" to audio("a.mp3")))
+            import(bytes)
             fail("expected a refusal")
         } catch (_: ApiError.Refused) {
         }
-        assertEquals(listOf(ok.id), library.list().map { it.id })
-        assertTrue(library.audio(ok.id) != null)
     }
 }

@@ -1,53 +1,49 @@
 package dev.jssoriao.worshiphub.kit
 
-import java.io.EOFException
+import dev.jssoriao.worshiphub.music.ChartFile
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.util.zip.ZipException
-import java.util.zip.ZipInputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.text.Normalizer
+import java.util.zip.CRC32
+import java.util.zip.DataFormatException
+import java.util.zip.Inflater
 
-/** Writes stems into a song's `stems/` folder one by one, holding every limit and check. Used by every kind of import. */
-internal class StemWriter(private val stemsFolder: File, private val limits: ImportRules.Limits) {
-    /** a stem written: its path inside `stems/` and the folder names above it */
-    class Written(val dirs: List<String>, val name: String) {
-        val path: String get() = (dirs + name).joinToString("/")
-    }
-
-    private val taken = HashMap<String, MutableList<String>>()
-    private var total = 0L
+/** Writes stems into a song's `stems/` folder one by one as `NN.ext`, holding every limit and check. Used by every kind of import. */
+internal class StemWriter(private val stemsFolder: File, private val limits: ImportRules.Limits, val budget: ImportBudget) {
     var count = 0
         private set
 
-    /** Writes `input` as `dirs/name` (already cleaned names). Returns where it went. */
-    fun write(dirs: List<String>, name: String, input: InputStream): Written {
-        if (count >= limits.maxStems) throw ApiError.Refused("Too many files (${limits.maxStems} at most).")
-        val siblings = taken.getOrPut(dirs.joinToString("/").lowercase()) { mutableListOf() }
-        val unique = ImportRules.uniqueName(name, siblings)
-        val target = File(File(stemsFolder, dirs.joinToString("/")), unique)
-        // nothing leaves the song's folder, whatever the names were
-        if (!target.canonicalPath.startsWith(stemsFolder.canonicalPath + File.separator)) throw ApiError.Refused("That file name can't be used.")
-        target.parentFile.mkdirs()
+    /** Copies `input` as the next stem. Returns its file name inside `stems/`. */
+    fun copy(ext: String, input: InputStream): String = write(ext) { out ->
+        val buffer = ByteArray(64 * 1024)
         var size = 0L
-        target.outputStream().use { out ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                size += n
-                total += n
-                if (size > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / MIB} MB at most).")
-                if (total > limits.maxTotalBytes) throw ApiError.Refused("This song is too big (${limits.maxTotalBytes / MIB} MB at most).")
-                out.write(buffer, 0, n)
-            }
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            size += n
+            if (size > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / MIB} MB at most).")
+            budget.consume(n.toLong())
+            out.write(buffer, 0, n)
         }
+    }
+
+    /** Lets `fill` write the next stem's bytes (it counts them in the budget itself). */
+    fun write(ext: String, fill: (OutputStream) -> Unit): String {
+        if (count >= limits.maxStems) throw ApiError.Refused("Too many files (${limits.maxStems} at most).")
+        val name = "%02d.%s".format(count + 1, ext.lowercase())
+        val target = File(stemsFolder, name)
+        stemsFolder.mkdirs()
+        target.outputStream().use { fill(it) }
         val head = target.inputStream().use { it.readNBytes(16) }
-        if (!ImportRules.looksLike(unique.substringAfterLast('.', ""), head)) {
+        if (!ImportRules.looksLike(ext, head)) {
             target.delete()
-            throw ApiError.Refused("\"$unique\" isn't a ${unique.substringAfterLast('.').uppercase()} audio file.")
+            throw ApiError.Refused("A file isn't a ${ext.uppercase()} audio file.")
         }
-        siblings.add(unique)
         count++
-        return Written(dirs, unique)
+        return name
     }
 
     private companion object {
@@ -55,93 +51,282 @@ internal class StemWriter(private val stemsFolder: File, private val limits: Imp
     }
 }
 
+/** What a zip held: its stems (generated file, display name, group, combined) in the order found, and a top-level chart. */
+internal class ZipResult(val stems: List<DeviceLibrary.Entry.Stem>, val chart: String?)
+
 /**
- * Reads a zip in one pass and writes its audio into a song's `stems/` folder. Nothing in the zip is trusted: a name that
- * could leave the folder aborts the import, every file is a plain file, sizes are counted as they are written (a header
- * can lie), and the number of entries, files and folder levels is limited. Folders become the stem's group.
+ * Reads a zip file the way the iOS app does (see docs/native-apps.md, "Zip rules"). Nothing in it is trusted: only the
+ * central directory is read, its end record must be the last thing in the file, ZIP64, several disks, encryption and any
+ * method but stored and deflate are refused, every local header must say what the central one says, no two entries may
+ * overlap, and every inflated byte is counted and checked against the declared size and CRC-32.
  */
 internal object ZipImport {
     const val UNREADABLE = "This zip can't be read."
+    private const val BAD_NAME = "This zip has a file name that isn't allowed."
+    private const val MAX_DIRECTORY = 64 * 1024 * 1024
+    private val DRIVE = Regex("""^[A-Za-z]:""")
+    private val CHART_EXTENSIONS = setOf("pro", "cho", "chordpro")
 
-    /** What was written, in the order found. `stems` is the (empty) folder to fill. */
-    fun extract(input: InputStream, stems: File, limits: ImportRules.Limits): List<StemWriter.Written> {
-        val writer = StemWriter(stems, limits)
-        val written = ArrayList<StemWriter.Written>()
-        var entries = 0
-        var inflated = 0L
+    private class Info(
+        val name: String,
+        val nameBytes: ByteArray,
+        val flags: Int,
+        val method: Int,
+        val crc: Long,
+        val csize: Long,
+        val usize: Long,
+        val localOffset: Long,
+        val hostByte: Int,
+        val attributes: Long,
+    ) {
+        var dataStart = 0L
+    }
+
+    private fun refuse(): Nothing = throw ApiError.Refused(UNREADABLE)
+
+    fun extract(zip: File, stemsFolder: File, limits: ImportRules.Limits, budget: ImportBudget): ZipResult {
         try {
-            ZipInputStream(input).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    if (++entries > limits.maxZipEntries) throw ApiError.Refused("This zip has too many files.")
-                    if (unsafe(entry.name)) throw ApiError.Refused("This zip has a file name that isn't allowed.")
-                    val segments = entry.name.split('/').filter { it.isNotEmpty() }
-                    val name = segments.lastOrNull()
-                    val dirs = segments.dropLast(1)
-                    val keep = !entry.isDirectory && name != null && segments.none { it.startsWith(".") || it == "__MACOSX" } &&
-                        DeviceLibrary.isAudio(name) && dirs.size <= limits.maxDepth + 1
-                    if (!keep) {
-                        // read and count what is skipped too: a bomb need not be audio
-                        inflated += drain(zip, limits.maxTotalBytes - inflated)
-                        continue
-                    }
-                    val cleanDirs = dirs.map { ImportRules.cleanName(it) ?: throw ApiError.Refused("This zip has a file name that isn't allowed.") }
-                    val cleanName = ImportRules.cleanName(name!!) ?: throw ApiError.Refused("This zip has a file name that isn't allowed.")
-                    written.add(writer.write(cleanDirs, cleanName, zip))
-                }
+            RandomAccessFile(zip, "r").use { raf ->
+                val infos = readDirectory(raf, limits)
+                return extractAll(raf, infos, stemsFolder, limits, budget)
             }
         } catch (e: ApiError) {
             throw e
-        } catch (e: ZipException) {
+        } catch (e: java.io.IOException) {
             throw ApiError.Refused(UNREADABLE)
-        } catch (e: EOFException) {
+        } catch (e: ArithmeticException) {
             throw ApiError.Refused(UNREADABLE)
-        } catch (e: IllegalArgumentException) {
-            // a name that is not valid text
+        } catch (e: IndexOutOfBoundsException) {
             throw ApiError.Refused(UNREADABLE)
-        }
-        return settle(written, stems, limits)
-    }
-
-    /** Names that could write outside the folder, or are not names. */
-    private fun unsafe(name: String): Boolean =
-        name.contains('\u0000') || name.startsWith("/") || name.contains('\\') || Regex("""^[A-Za-z]:""").containsMatchIn(name) ||
-            name.split('/').any { it == ".." }
-
-    private fun drain(zip: InputStream, room: Long): Long {
-        val buffer = ByteArray(64 * 1024)
-        var n = 0L
-        while (true) {
-            val r = zip.read(buffer)
-            if (r < 0) return n
-            n += r
-            if (n > room) throw ApiError.Refused("This zip is too big.")
         }
     }
 
-    /**
-     * A single wrapper folder (every file under one top folder) is removed, so a zipped folder imports like a folder; files
-     * deeper than the allowed levels are dropped.
-     */
-    private fun settle(written: List<StemWriter.Written>, stems: File, limits: ImportRules.Limits): List<StemWriter.Written> {
-        var files = written
-        val top = files.firstOrNull()?.dirs?.firstOrNull()
-        if (top != null && files.all { it.dirs.firstOrNull() == top }) {
-            // out of the way first: a folder inside may carry the wrapper's own name
-            val aside = File(stems.parentFile, "wrapper")
-            if (!File(stems, top).renameTo(aside)) throw ApiError.Refused(UNREADABLE)
-            files = files.map { w ->
-                val moved = StemWriter.Written(w.dirs.drop(1), w.name)
-                val to = File(File(stems, moved.dirs.joinToString("/")), moved.name)
-                to.parentFile.mkdirs()
-                if (!File(aside, moved.path).renameTo(to)) throw ApiError.Refused(UNREADABLE)
-                moved
+    // Structure
+
+    private fun u16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
+    private fun u32(b: ByteArray, i: Int) = (u16(b, i).toLong()) or (u16(b, i + 2).toLong() shl 16)
+
+    private fun readAt(raf: RandomAccessFile, at: Long, size: Int): ByteArray {
+        if (at < 0 || size < 0 || Math.addExact(at, size.toLong()) > raf.length()) refuse()
+        val out = ByteArray(size)
+        raf.seek(at)
+        raf.readFully(out)
+        return out
+    }
+
+    private fun readDirectory(raf: RandomAccessFile, limits: ImportRules.Limits): List<Info> {
+        val length = raf.length()
+        if (length < 22) refuse()
+        val tailLength = minOf(length, 22L + 65535).toInt()
+        val tailStart = length - tailLength
+        val tail = readAt(raf, tailStart, tailLength)
+        var end = -1
+        var directoryOffset = 0L
+        var directorySize = 0L
+        for (i in tailLength - 22 downTo 0) {
+            if (u32(tail, i) != 0x06054b50L) continue
+            // the comment ends at the file's end, and the directory ends where this record starts
+            if (i + 22 + u16(tail, i + 20) != tailLength) continue
+            val size = u32(tail, i + 12)
+            val offset = u32(tail, i + 16)
+            if (offset + size != tailStart + i) continue
+            end = i
+            directoryOffset = offset
+            directorySize = size
+            break
+        }
+        if (end < 0) refuse()
+        val disk = u16(tail, end + 4)
+        val directoryDisk = u16(tail, end + 6)
+        val onDisk = u16(tail, end + 8)
+        val total = u16(tail, end + 10)
+        if (disk != 0 || directoryDisk != 0 || onDisk != total) refuse()
+        // ZIP64 (sentinels or its locator)
+        if (total == 0xFFFF || directorySize == 0xFFFFFFFFL || directoryOffset == 0xFFFFFFFFL) refuse()
+        val eocdAt = tailStart + end
+        if (eocdAt >= 20 && u32(readAt(raf, eocdAt - 20, 4), 0) == 0x07064b50L) refuse()
+        if (total > limits.maxZipEntries) throw ApiError.Refused("This zip has too many files.")
+        if (directorySize > MAX_DIRECTORY) refuse()
+        val directory = readAt(raf, directoryOffset, directorySize.toInt())
+        val infos = ArrayList<Info>(total)
+        var p = 0
+        repeat(total) {
+            if (p + 46 > directory.size || u32(directory, p) != 0x02014b50L) refuse()
+            val made = u16(directory, p + 4)
+            val flags = u16(directory, p + 8)
+            val method = u16(directory, p + 10)
+            val crc = u32(directory, p + 16)
+            val csize = u32(directory, p + 20)
+            val usize = u32(directory, p + 24)
+            val nameLength = u16(directory, p + 28)
+            val extraLength = u16(directory, p + 30)
+            val commentLength = u16(directory, p + 32)
+            val diskStart = u16(directory, p + 34)
+            val attributes = u32(directory, p + 38)
+            val localOffset = u32(directory, p + 42)
+            val next = p + 46 + nameLength + extraLength + commentLength
+            if (next > directory.size) refuse()
+            if (csize == 0xFFFFFFFFL || usize == 0xFFFFFFFFL || localOffset == 0xFFFFFFFFL || diskStart != 0) refuse()
+            // encrypted (bit 0), strong encryption (bit 6), masked headers (bit 13)
+            if (flags and (1 or (1 shl 6) or (1 shl 13)) != 0) refuse()
+            if (method != 0 && method != 8) refuse()
+            if (method == 0 && csize != usize) refuse()
+            val nameBytes = directory.copyOfRange(p + 46, p + 46 + nameLength)
+            val name = decodeName(nameBytes, flags)
+            infos.add(Info(name, nameBytes, flags, method, crc, csize, usize, localOffset, made shr 8, attributes))
+            p = next
+        }
+        if (p != directory.size) refuse()
+        checkLocalHeaders(raf, infos, directoryOffset)
+        return infos
+    }
+
+    private fun decodeName(bytes: ByteArray, flags: Int): String {
+        if (flags and (1 shl 11) == 0) return String(bytes, Charsets.ISO_8859_1)
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        return try {
+            decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            refuse()
+        }
+    }
+
+    /** Local headers agree with the central ones; data and descriptors stay before the directory and never overlap. */
+    private fun checkLocalHeaders(raf: RandomAccessFile, infos: List<Info>, directoryOffset: Long) {
+        val ranges = ArrayList<LongArray>(infos.size)
+        for (info in infos) {
+            val header = readAt(raf, info.localOffset, 30)
+            if (u32(header, 0) != 0x04034b50L) refuse()
+            if (u16(header, 6) != info.flags || u16(header, 8) != info.method) refuse()
+            val nameLength = u16(header, 26)
+            val extraLength = u16(header, 28)
+            if (nameLength != info.nameBytes.size) refuse()
+            if (!readAt(raf, info.localOffset + 30, nameLength).contentEquals(info.nameBytes)) refuse()
+            info.dataStart = Math.addExact(Math.addExact(info.localOffset, 30L), (nameLength + extraLength).toLong())
+            var end = Math.addExact(info.dataStart, info.csize)
+            if (end > directoryOffset) refuse()
+            val crc = u32(header, 14)
+            val csize = u32(header, 18)
+            val usize = u32(header, 22)
+            if (info.flags and 8 == 0) {
+                if (crc != info.crc || csize != info.csize || usize != info.usize) refuse()
+            } else {
+                // the sizes may be zero here; they follow the data (12 bytes, with an optional signature in front)
+                if ((crc != 0L && crc != info.crc) || (csize != 0L && csize != info.csize) || (usize != 0L && usize != info.usize)) refuse()
+                val first = readAt(raf, end, 4)
+                val signed = u32(first, 0) == 0x08074b50L
+                val descriptor = readAt(raf, end + if (signed) 4 else 0, 12)
+                if (u32(descriptor, 0) != info.crc || u32(descriptor, 4) != info.csize || u32(descriptor, 8) != info.usize) refuse()
+                end = Math.addExact(end, if (signed) 16L else 12L)
+                if (end > directoryOffset) refuse()
             }
-            aside.deleteRecursively()
+            ranges.add(longArrayOf(info.localOffset, end))
         }
-        val (kept, deep) = files.partition { it.dirs.size <= limits.maxDepth }
-        deep.forEach { File(stems, it.path).delete() }
-        stems.walkBottomUp().filter { it.isDirectory && it != stems && it.list().isNullOrEmpty() }.forEach { it.delete() }
-        return kept
+        ranges.sortBy { it[0] }
+        for (i in 1 until ranges.size) if (ranges[i][0] < ranges[i - 1][1]) refuse()
+    }
+
+    // Choosing and writing
+
+    private class Wanted(val info: Info, val dirs: List<String>, val name: String, val ext: String)
+
+    private fun extractAll(raf: RandomAccessFile, infos: List<Info>, stemsFolder: File, limits: ImportRules.Limits, budget: ImportBudget): ZipResult {
+        val seen = HashSet<String>()
+        val audio = ArrayList<Wanted>()
+        val charts = ArrayList<Wanted>()
+        for (info in infos) {
+            val raw = Normalizer.normalize(info.name, Normalizer.Form.NFC)
+            if (raw.contains('\u0000')) throw ApiError.Refused(BAD_NAME)
+            // a symbolic link is never followed or written; its presence refuses the zip
+            if (info.hostByte == 3 && ((info.attributes shr 16) and 0xF000L) == 0xA000L) throw ApiError.Refused("This zip has a link in it.")
+            val path = raw.replace('\\', '/')
+            if (path.startsWith("/") || DRIVE.containsMatchIn(path)) throw ApiError.Refused(BAD_NAME)
+            val segments = path.split('/').filter { it.isNotEmpty() }
+            if (segments.any { it == ".." }) throw ApiError.Refused(BAD_NAME)
+            budget.declare(info.usize)
+            if (path.endsWith("/") || segments.isEmpty()) continue
+            if (segments.any { it.startsWith(".") || it == "__MACOSX" }) continue
+            val file = segments.last()
+            val ext = file.substringAfterLast('.', "").lowercase()
+            val isAudio = ext in DeviceLibrary.AUDIO_EXTENSIONS
+            val isChart = ext in CHART_EXTENSIONS
+            if (!isAudio && !isChart) continue
+            // the same name twice (also by case): the first one stays
+            if (!seen.add(segments.joinToString("/").lowercase())) continue
+            val clean = segments.map { ImportRules.cleanName(it) ?: throw ApiError.Refused(BAD_NAME) }
+            (if (isAudio) audio else charts).add(Wanted(info, clean.dropLast(1), clean.last(), ext))
+        }
+        if (audio.isEmpty()) throw ApiError.Refused(DeviceLibrary.NO_AUDIO)
+        if (audio.size > limits.maxStems) throw ApiError.Refused("Too many files (${limits.maxStems} at most).")
+        // a single wrapper folder around everything goes
+        val top = audio.first().dirs.firstOrNull()
+        val strip = top != null && (audio + charts).all { it.dirs.firstOrNull() == top }
+        fun dirsOf(w: Wanted) = if (strip) w.dirs.drop(1) else w.dirs
+        val writer = StemWriter(stemsFolder, limits, budget)
+        val stems = audio.map { w ->
+            val dirs = dirsOf(w)
+            val group = dirs.firstOrNull().orEmpty()
+            val file = writer.write(w.ext) { out -> inflate(raf, w.info, out, limits, budget) }
+            DeviceLibrary.stem(file, w.name, group)
+        }
+        val chartEntry = charts.firstOrNull { dirsOf(it).isEmpty() && it.info.usize <= ChartFile.DEVICE_MAX }
+        val chart = chartEntry?.let { w ->
+            val bytes = ByteArrayOutputStream()
+            inflate(raf, w.info, bytes, limits, budget)
+            runCatching { ChartFile.text(bytes.toByteArray(), ChartFile.DEVICE_MAX) }.getOrNull()
+        }
+        return ZipResult(stems, chart)
+    }
+
+    /** Writes one entry's bytes to `out`: counted as they come out, stopped at the declared size, CRC-32 checked. */
+    private fun inflate(raf: RandomAccessFile, info: Info, out: OutputStream, limits: ImportRules.Limits, budget: ImportBudget) {
+        if (info.usize > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / (1024 * 1024)} MB at most).")
+        raf.seek(info.dataStart)
+        val crc = CRC32()
+        var remaining = info.csize
+        var produced = 0L
+        val input = ByteArray(32 * 1024)
+        val output = ByteArray(64 * 1024)
+        fun emit(n: Int) {
+            produced += n
+            if (produced > info.usize) refuse()
+            budget.consume(n.toLong())
+            crc.update(output, 0, n)
+            out.write(output, 0, n)
+        }
+        if (info.method == 0) {
+            while (remaining > 0) {
+                val n = raf.read(output, 0, minOf(output.size.toLong(), remaining).toInt())
+                if (n <= 0) refuse()
+                remaining -= n
+                emit(n)
+            }
+        } else {
+            val inflater = Inflater(true)
+            try {
+                while (!inflater.finished()) {
+                    if (inflater.needsInput()) {
+                        if (remaining <= 0) refuse()
+                        val n = raf.read(input, 0, minOf(input.size.toLong(), remaining).toInt())
+                        if (n <= 0) refuse()
+                        remaining -= n
+                        inflater.setInput(input, 0, n)
+                    }
+                    val n = try {
+                        inflater.inflate(output)
+                    } catch (_: DataFormatException) {
+                        refuse()
+                    }
+                    if (n > 0) emit(n) else if (inflater.needsDictionary() || (!inflater.needsInput() && !inflater.finished())) refuse()
+                }
+                // every byte of the entry was used
+                if (remaining != 0L || inflater.remaining != 0) refuse()
+            } finally {
+                inflater.end()
+            }
+        }
+        if (produced != info.usize || crc.value != info.crc) refuse()
     }
 }
