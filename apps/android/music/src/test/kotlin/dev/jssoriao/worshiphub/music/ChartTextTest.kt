@@ -81,4 +81,14 @@ class ChartTextTest {
         val cue = ChartText.insertLine(ChartText.cue(65.3), "{comment: Verse 1}\n", 19, 19)
         assertEquals(65.3, Chart.parse(cue.text).sections.single().t!!, 0.0001)
     }
+    @Test
+    fun manyShortLinesParseQuicklyAndKeepTheirOrder() {
+        val n = 100_000
+        val source = "{c: Verse}\n" + (0 until n).joinToString("\n") { "[C]a$it" }
+        val start = System.nanoTime()
+        val chart = Chart.parse(source)
+        assertEquals(n, chart.sections.single().lines.size)
+        assertEquals("a${n - 1}", chart.sections.single().lines.last().last().text)
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
+    }
 }

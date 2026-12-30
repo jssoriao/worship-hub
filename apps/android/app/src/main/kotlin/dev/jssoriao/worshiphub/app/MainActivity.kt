@@ -64,13 +64,17 @@ class MainActivity : ComponentActivity() {
     /** The zip somebody opened or shared to the app (a content address), or null. The intent's own type and name are not trusted. */
     private fun sharedZip(intent: Intent?): Uri? = when (intent?.action) {
         Intent.ACTION_VIEW -> intent.data
-        Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_STREAM)
-        }
+        Intent.ACTION_SEND -> sharedStream(intent)
         else -> null
     }
 
+    /** The shared stream as a Uri; a wrong type or a malformed extra gives null instead of a crash. */
+    private fun sharedStream(intent: Intent): Uri? = try {
+        @Suppress("DEPRECATION")
+        intent.extras?.get(Intent.EXTRA_STREAM) as? Uri
+    } catch (_: Exception) {
+        null
+    }
     /** A debug launch changed the API address: start over so every part uses it. */
     private fun restart() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))

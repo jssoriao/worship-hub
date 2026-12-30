@@ -95,7 +95,12 @@ data class Chart(
             var changed: String? = null
             var pending: String? = null
             var seenChord = false
-            fun open(label: String) = sections.add(ChartSection(label))
+            // lines are collected per section and attached once at the end (copying the list per line is quadratic)
+            val bodies = mutableListOf<MutableList<ChartLine>>()
+            fun open(label: String) {
+                sections.add(ChartSection(label))
+                bodies.add(mutableListOf())
+            }
             val text = source.removePrefix("\uFEFF")
             for (raw in text.split(Regex("\r?\n"))) {
                 val line = TRAILING.replace(raw, "")
@@ -145,9 +150,9 @@ data class Chart(
                     }
                     changed?.let { parsed[i] = parsed[i].copy(key = it) }
                 }
-                sections[sections.lastIndex] = sections.last().let { it.copy(lines = it.lines + listOf(parsed.toList())) }
+                bodies.last().add(parsed.toList())
             }
-            return Chart(title, artist, key, sections)
+            return Chart(title, artist, key, sections.mapIndexed { i, s -> s.copy(lines = bodies[i]) })
         }
     }
 }
