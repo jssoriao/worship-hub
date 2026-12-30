@@ -268,6 +268,7 @@ scripts/runner setup                                                       # dow
   1.0 while the apps are in testing. Both apps carry the same number while they match in features. The first: `0.2.0`
   (songs on this device).
 - Built only from `main` as it is on GitHub. The build number is the number of commits on `main`, so it only goes up.
-- Each release is a git tag, `android-v<version>` (and `ios-v<version>`), so any build traces back to its commit. The app
-  files and their "What's new" are shared privately (a link in the team chat), never as a GitHub release.
+- Each release is a git tag, `android-v<version>` (and `ios-v<version>`), so any build traces back to its commit. The Android app
+  files and their "What's new" are shared privately (a link in the team chat), never as a GitHub release; iOS builds go to TestFlight
+  (`apps/ios/scripts/release`, see `apps/ios/README.md`).
 - The app shows "Version <version> (<build>)" at the bottom of the account menu.
