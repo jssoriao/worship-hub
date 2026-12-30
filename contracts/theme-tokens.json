@@ -1,0 +1,502 @@
+{
+  "source": "apps/web/src/web/index.css",
+  "note": "oklch values converted to sRGB hex; alpha is 0..1; glows are shares of brand, brand-2 and accent-2 over the page. Written by `pnpm theme-tokens` in apps/web.",
+  "glows": {
+    "dark": [
+      0.13,
+      0.14,
+      0.12
+    ],
+    "light": [
+      0.35,
+      0.2,
+      0.12
+    ]
+  },
+  "themes": {
+    "dark": {
+      "paper": {
+        "hex": "#fffaf1",
+        "alpha": 1
+      },
+      "paper-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "paper-muted": {
+        "hex": "#6b4f3a",
+        "alpha": 1
+      },
+      "paper-line": {
+        "hex": "#e3d3b8",
+        "alpha": 1
+      },
+      "paper-hover": {
+        "hex": "#f3e4cc",
+        "alpha": 1
+      },
+      "night": {
+        "hex": "#0f2038",
+        "alpha": 1
+      },
+      "night-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "night-muted": {
+        "hex": "#b9c2d3",
+        "alpha": 1
+      },
+      "night-line": {
+        "hex": "#2c4466",
+        "alpha": 1
+      },
+      "night-hover": {
+        "hex": "#1a355c",
+        "alpha": 1
+      },
+      "solo": {
+        "hex": "#f5b942",
+        "alpha": 1
+      },
+      "solo-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "card-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "popover-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "primary": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "primary-foreground": {
+        "hex": "#0a162c",
+        "alpha": 1
+      },
+      "secondary-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "sidebar-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "sidebar-primary": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "sidebar-primary-foreground": {
+        "hex": "#0a162c",
+        "alpha": 1
+      },
+      "sidebar-accent-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "sidebar-ring": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "brand": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "brand-2": {
+        "hex": "#b06e4f",
+        "alpha": 1
+      },
+      "brand-foreground": {
+        "hex": "#0a162c",
+        "alpha": 1
+      },
+      "accent-2": {
+        "hex": "#508fac",
+        "alpha": 1
+      },
+      "background": {
+        "hex": "#09162c",
+        "alpha": 1
+      },
+      "foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "card": {
+        "hex": "#152a4c",
+        "alpha": 1
+      },
+      "popover": {
+        "hex": "#152a4c",
+        "alpha": 1
+      },
+      "secondary": {
+        "hex": "#1c345c",
+        "alpha": 1
+      },
+      "muted": {
+        "hex": "#1c345c",
+        "alpha": 1
+      },
+      "muted-foreground": {
+        "hex": "#b8c2d3",
+        "alpha": 1
+      },
+      "accent": {
+        "hex": "#49406a",
+        "alpha": 1
+      },
+      "accent-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "destructive": {
+        "hex": "#ff8a7a",
+        "alpha": 1
+      },
+      "destructive-foreground": {
+        "hex": "#2a0d09",
+        "alpha": 1
+      },
+      "success": {
+        "hex": "#7ddba3",
+        "alpha": 1
+      },
+      "warning": {
+        "hex": "#f5c15a",
+        "alpha": 1
+      },
+      "border": {
+        "hex": "#fbf0dc",
+        "alpha": 0.12
+      },
+      "input": {
+        "hex": "#fbf0dc",
+        "alpha": 0.18
+      },
+      "ring": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "highlight": {
+        "hex": "#f8d08e",
+        "alpha": 1
+      },
+      "mark-top": {
+        "hex": "#f8d08e",
+        "alpha": 1
+      },
+      "mark-bottom": {
+        "hex": "#cf8a52",
+        "alpha": 1
+      },
+      "mark-star": {
+        "hex": "#fff3c8",
+        "alpha": 1
+      },
+      "mark-glow": {
+        "hex": "#fff3c8",
+        "alpha": 1
+      },
+      "sidebar": {
+        "hex": "#08111f",
+        "alpha": 1
+      },
+      "sidebar-accent": {
+        "hex": "#fbf0dc",
+        "alpha": 0.08
+      },
+      "sidebar-border": {
+        "hex": "#fbf0dc",
+        "alpha": 0.09
+      },
+      "glass": {
+        "hex": "#142643",
+        "alpha": 0.6
+      },
+      "glass-shine": {
+        "hex": "#fbf0dc",
+        "alpha": 0.07
+      },
+      "glass-edge": {
+        "hex": "#fbf0dc",
+        "alpha": 0.11
+      },
+      "glass-shadow": {
+        "hex": "#00010b",
+        "alpha": 0.5
+      },
+      "track": {
+        "hex": "#fbf0dc",
+        "alpha": 0.2
+      },
+      "thumb": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "thumb-edge": {
+        "hex": "#01030c",
+        "alpha": 0.5
+      },
+      "scrim": {
+        "hex": "#01030c",
+        "alpha": 0.65
+      },
+      "page-top": {
+        "hex": "#0e2140",
+        "alpha": 1
+      },
+      "night-chord": {
+        "hex": "#f8d08e",
+        "alpha": 1
+      }
+    },
+    "light": {
+      "paper": {
+        "hex": "#fffaf1",
+        "alpha": 1
+      },
+      "paper-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "paper-muted": {
+        "hex": "#6b4f3a",
+        "alpha": 1
+      },
+      "paper-line": {
+        "hex": "#e3d3b8",
+        "alpha": 1
+      },
+      "paper-hover": {
+        "hex": "#f3e4cc",
+        "alpha": 1
+      },
+      "night": {
+        "hex": "#0f2038",
+        "alpha": 1
+      },
+      "night-foreground": {
+        "hex": "#fbf0dc",
+        "alpha": 1
+      },
+      "night-muted": {
+        "hex": "#b9c2d3",
+        "alpha": 1
+      },
+      "night-line": {
+        "hex": "#2c4466",
+        "alpha": 1
+      },
+      "night-hover": {
+        "hex": "#1a355c",
+        "alpha": 1
+      },
+      "solo": {
+        "hex": "#f5b942",
+        "alpha": 1
+      },
+      "solo-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "card-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "popover-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "primary": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "primary-foreground": {
+        "hex": "#0a162c",
+        "alpha": 1
+      },
+      "secondary-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "sidebar-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "sidebar-primary": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "sidebar-primary-foreground": {
+        "hex": "#0a162c",
+        "alpha": 1
+      },
+      "sidebar-accent-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "sidebar-ring": {
+        "hex": "#9a5a2a",
+        "alpha": 1
+      },
+      "brand": {
+        "hex": "#f1b070",
+        "alpha": 1
+      },
+      "brand-2": {
+        "hex": "#b06e4f",
+        "alpha": 1
+      },
+      "brand-foreground": {
+        "hex": "#0a162c",
+        "alpha": 1
+      },
+      "accent-2": {
+        "hex": "#2c6482",
+        "alpha": 1
+      },
+      "background": {
+        "hex": "#fbf3e6",
+        "alpha": 1
+      },
+      "foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "card": {
+        "hex": "#fdfaf5",
+        "alpha": 1
+      },
+      "popover": {
+        "hex": "#fdfaf5",
+        "alpha": 1
+      },
+      "secondary": {
+        "hex": "#f3e4cc",
+        "alpha": 1
+      },
+      "muted": {
+        "hex": "#f3e4cc",
+        "alpha": 1
+      },
+      "muted-foreground": {
+        "hex": "#655335",
+        "alpha": 1
+      },
+      "accent": {
+        "hex": "#f8e1c3",
+        "alpha": 1
+      },
+      "accent-foreground": {
+        "hex": "#281910",
+        "alpha": 1
+      },
+      "destructive": {
+        "hex": "#b42318",
+        "alpha": 1
+      },
+      "destructive-foreground": {
+        "hex": "#ffffff",
+        "alpha": 1
+      },
+      "success": {
+        "hex": "#17653f",
+        "alpha": 1
+      },
+      "warning": {
+        "hex": "#84560a",
+        "alpha": 1
+      },
+      "border": {
+        "hex": "#281910",
+        "alpha": 0.14
+      },
+      "input": {
+        "hex": "#281910",
+        "alpha": 0.24
+      },
+      "ring": {
+        "hex": "#9a5a2a",
+        "alpha": 1
+      },
+      "highlight": {
+        "hex": "#8a4a22",
+        "alpha": 1
+      },
+      "mark-top": {
+        "hex": "#d79a52",
+        "alpha": 1
+      },
+      "mark-bottom": {
+        "hex": "#8f4f1e",
+        "alpha": 1
+      },
+      "mark-star": {
+        "hex": "#b9741f",
+        "alpha": 1
+      },
+      "mark-glow": {
+        "hex": "#f0c47a",
+        "alpha": 1
+      },
+      "sidebar": {
+        "hex": "#f5e8d2",
+        "alpha": 1
+      },
+      "sidebar-accent": {
+        "hex": "#281910",
+        "alpha": 0.07
+      },
+      "sidebar-border": {
+        "hex": "#281910",
+        "alpha": 0.12
+      },
+      "glass": {
+        "hex": "#fefbf7",
+        "alpha": 0.72
+      },
+      "glass-shine": {
+        "hex": "#ffffff",
+        "alpha": 0.5
+      },
+      "glass-edge": {
+        "hex": "#281910",
+        "alpha": 0.14
+      },
+      "glass-shadow": {
+        "hex": "#59441f",
+        "alpha": 0.18
+      },
+      "track": {
+        "hex": "#281910",
+        "alpha": 0.2
+      },
+      "thumb": {
+        "hex": "#fdfaf5",
+        "alpha": 1
+      },
+      "thumb-edge": {
+        "hex": "#281910",
+        "alpha": 0.45
+      },
+      "scrim": {
+        "hex": "#2c1f09",
+        "alpha": 0.45
+      },
+      "page-top": {
+        "hex": "#fefbf8",
+        "alpha": 1
+      },
+      "night-chord": {
+        "hex": "#f8d08e",
+        "alpha": 1
+      }
+    }
+  }
+}
