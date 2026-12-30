@@ -87,6 +87,7 @@ fun StemImporter(model: AppModel, state: StemImport) {
                         folder.launch(null)
                     },
                     leadingContent = { Icon(Icons.Outlined.Folder, null) },
+                    colors = sheetRowColors(),
                 ) { Text("A Folder of Stems") }
                 ListItem(
                     onClick = {
@@ -94,6 +95,7 @@ fun StemImporter(model: AppModel, state: StemImport) {
                         files.launch(arrayOf("audio/*"))
                     },
                     leadingContent = { Icon(Icons.Outlined.AudioFile, null) },
+                    colors = sheetRowColors(),
                 ) { Text("Audio Files") }
             }
         }

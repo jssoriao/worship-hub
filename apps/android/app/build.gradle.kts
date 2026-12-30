@@ -102,4 +102,5 @@ dependencies {
     implementation(libs.androidx.media3.common)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.serialization.json)
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.OfflinePrefs
+import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 import dev.jssoriao.worshiphub.kit.SavedStore
 import dev.jssoriao.worshiphub.kit.SongStorage
 import dev.jssoriao.worshiphub.kit.StemFiles
@@ -86,7 +88,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     ListItem(
                         onClick = { choosing = true },
                         supportingContent = { Text("Auto: Data Saver on mobile data, Standard on Wi-Fi.") },
-                        trailingContent = { Text(quality.label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) },
+                        trailingContent = { Text(quality.label, style = MaterialTheme.typography.bodyLarge, color = WorshipHubTheme.colors.highlight) },
                     ) { Text("Quality") }
                     DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                         for (q in OfflinePrefs.Quality.entries) {
@@ -105,7 +107,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                         onMobileData = !onMobileData
                         offline.stemsOnMobileData = onMobileData
                     },
-                    trailingContent = { Switch(checked = onMobileData, onCheckedChange = null) },
+                    trailingContent = { Switch(checked = onMobileData, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = fillColor(), checkedBorderColor = fillColor(), checkedThumbColor = MaterialTheme.colorScheme.background)) },
                 ) { Text("Stems on Mobile Data") }
             }
             item { HorizontalDivider() }

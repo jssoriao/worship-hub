@@ -44,12 +44,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
+import dev.jssoriao.worshiphub.app.ui.BrandLockup
 import kotlinx.coroutines.launch
 
 private const val CODE_LENGTH = 6
@@ -105,8 +105,8 @@ fun SignInScreen(model: AppModel, cancel: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Worship Hub", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    BrandLockup()
                     Text(
                         if (codeSent) "If $email is on a team list, a code is on its way. It works once and expires in 10 minutes."
                         else "Sign in with the email address your team list has for you.",
@@ -163,7 +163,7 @@ fun SignInScreen(model: AppModel, cancel: () -> Unit) {
 @Composable
 private fun MainButton(text: String, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(text)
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = fillColor()) else Text(text)
     }
 }
 

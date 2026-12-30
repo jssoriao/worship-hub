@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.edit
 import dev.jssoriao.worshiphub.BuildConfig
+import dev.jssoriao.worshiphub.app.ui.ThemeMode
 import dev.jssoriao.worshiphub.kit.WorshipHub
 
 /** Holds the one [AppModel] for the whole app. */
@@ -28,6 +29,7 @@ class WorshipHubApp : Application() {
  * `apiUrl` is remembered until another is given (`--es apiUrl ""` goes back to the live site); `token` signs in with that
  * session; `tab` (songs, services) picks the first tab. For this launch only: `practice <song id or "first">` opens that
  * song in the player (`sheet 0` keeps the sheet closed), `seek <seconds>` starts there, `autoplay 1` plays once it is ready.
+ * `theme dark|light|system` sets the theme setting (kept, like choosing it in the account menu).
  */
 object DebugLaunch {
     private const val PREFS = "debug"
@@ -46,6 +48,7 @@ object DebugLaunch {
         sheet = intent.getStringExtra("sheet") != "0"
         seek = intent.getStringExtra("seek")?.toDoubleOrNull()
         autoplay = intent.getStringExtra("autoplay") == "1"
+        intent.getStringExtra("theme")?.let { ThemePrefs(context).mode = ThemeMode.parse(it) }
         checkSeek = intent.getStringExtra("checkseek") == "1"
         intent.getStringExtra("token")?.takeIf { it.isNotBlank() }?.let { KeystoreTokenStore(context).save(it) }
         val url = intent.getStringExtra("apiUrl") ?: return false

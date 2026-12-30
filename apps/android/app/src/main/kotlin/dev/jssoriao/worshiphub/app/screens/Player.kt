@@ -77,6 +77,7 @@ import dev.jssoriao.worshiphub.app.PlayerModel
 import dev.jssoriao.worshiphub.audio.KeyTempo
 import dev.jssoriao.worshiphub.audio.MixState
 import kotlinx.coroutines.launch
+import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 
 /**
  * The open song, docked above the tab bar: its name, its key and tempo (or the download), back 5 s and play / pause. A tap
@@ -99,7 +100,7 @@ fun NowPlayingBar(model: AppModel) {
                         Icon(if (player.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (player.isPlaying) "Pause" else "Play")
                     }
                 }
-                is PlayerModel.Phase.Loading -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+                is PlayerModel.Phase.Loading -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = fillColor()) }
                 else -> {}
             }
         }
@@ -192,10 +193,10 @@ fun Note(text: String, dismiss: () -> Unit) {
 private fun Loading(phase: PlayerModel.Phase) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         if (phase is PlayerModel.Phase.Loading && phase.of > 0) {
-            LinearProgressIndicator(progress = { phase.done.toFloat() / phase.of }, modifier = Modifier.width(240.dp))
+            LinearProgressIndicator(progress = { phase.done.toFloat() / phase.of }, modifier = Modifier.width(240.dp), color = fillColor())
             Text("Downloading stems ${phase.done} of ${phase.of}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = fillColor())
         }
     }
 }
@@ -268,19 +269,20 @@ private fun StemControl(player: PlayerModel, i: Int) {
                 overflow = TextOverflow.Ellipsis,
                 color = if (heard) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (waiting) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
+            if (waiting) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = fillColor())
         }
         ValueSlider(state.volume, { player.setVolume(i, it) }, Modifier.weight(1f).semantics { contentDescription = "${stem.name} volume" })
-        MixToggle("M", state.muted, Color(0xFFFFA726), "Mute ${stem.name}") { player.toggleMute(i) }
-        MixToggle("S", state.solo, Color(0xFFFFEE58), "Solo ${stem.name}") { player.toggleSolo(i) }
+        // on: Mute is the destructive colour, Solo the solo colour (as on the web); off: the accent with muted text
+        MixToggle("M", state.muted, MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError, "Mute ${stem.name}") { player.toggleMute(i) }
+        MixToggle("S", state.solo, WorshipHubTheme.colors.solo, WorshipHubTheme.colors.soloForeground, "Solo ${stem.name}") { player.toggleSolo(i) }
     }
 }
 
 @Composable
-private fun MixToggle(letter: String, on: Boolean, tint: Color, label: String, toggle: () -> Unit) {
+private fun MixToggle(letter: String, on: Boolean, fill: Color, onFill: Color, label: String, toggle: () -> Unit) {
     Box(
         Modifier.size(48.dp).padding(4.dp).clip(RoundedCornerShape(8.dp))
-            .background(if (on) tint else MaterialTheme.colorScheme.surfaceVariant)
+            .background(if (on) fill else WorshipHubTheme.colors.accent)
             .clickable(onClick = toggle)
             .semantics {
                 contentDescription = label
@@ -288,7 +290,7 @@ private fun MixToggle(letter: String, on: Boolean, tint: Color, label: String, t
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(letter, fontWeight = FontWeight.Bold, color = if (on) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(letter, fontWeight = FontWeight.Bold, color = if (on) onFill else WorshipHubTheme.colors.mutedForeground)
     }
 }
 

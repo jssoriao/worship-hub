@@ -99,6 +99,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 
 /** What the chart draws, built once per change of the files, the key or letters/numbers. */
 private class Sheet(val blocks: List<SheetBlock>, val shown: Analysis?, val display: ChordDisplay) {
@@ -170,7 +174,7 @@ fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier)
     val source = state.source
     if (source == null) {
         when {
-            state.loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            state.loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
             state.problem != null -> {
                 val scope = rememberCoroutineScope()
                 CantLoad("the Chart", state.problem!!, modifier) { scope.launch { state.load() } }
@@ -235,9 +239,11 @@ fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier)
         ) {
             val railRoom = if (sheet.blocks.count { it.label.isNotEmpty() } >= 2) 40.dp else 0.dp
             if (state.pages) {
-                PagedSheet(model, state, sheet, scale, railRoom, nowBlock, nowLine, page, turn, unitPages,
-                    onPages = { pageCount = it },
-                    settle = { page = it })
+                TabletSheet {
+                    PagedSheet(model, state, sheet, scale, railRoom, nowBlock, nowLine, page, turn, unitPages,
+                        onPages = { pageCount = it },
+                        settle = { page = it })
+                }
             } else {
                 ScrollSheet(model, state, sheet, scale, railRoom, nowBlock, nowLine)
             }
@@ -325,7 +331,7 @@ private fun UnitView(
     sung: Boolean,
     gapAbove: androidx.compose.ui.unit.Dp,
 ) {
-    val bar = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val bar = if (current) WorshipHubTheme.colors.highlight else MaterialTheme.colorScheme.outlineVariant
     Column(Modifier.padding(top = gapAbove)) {
         // the bar runs the row's whole height
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -345,7 +351,7 @@ private fun Heading(label: String, scale: Float, current: Boolean, enabled: Bool
         Modifier.heightIn(min = 28.dp).clickable(enabled = enabled, onClickLabel = "Play from here", onClick = play).padding(vertical = 4.dp),
         fontSize = (13 * scale).sp,
         fontWeight = FontWeight.SemiBold,
-        color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (current) WorshipHubTheme.colors.highlight else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -365,7 +371,8 @@ private fun RowView(model: AppModel, state: ChartState, sheet: Sheet, item: Shee
     }
 }
 
-private val chordColor @Composable get() = MaterialTheme.colorScheme.primary
+/** chords: the brand as readable text (gold fails on the Light page) */
+private val chordColor @Composable get() = WorshipHubTheme.colors.highlight
 
 /** A ChordPro line: chords over the words. It wraps like text: every word is a piece, and a chord rides on the word it starts on. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -429,7 +436,7 @@ private fun SungLine(model: AppModel, tokens: List<Token>, shown: Analysis?, sca
     val position = if (current) model.player.position else -1.0
     Box(
         Modifier.fillMaxWidth()
-            .background(if (current) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface.copy(alpha = 0f), RoundedCornerShape(8.dp))
+            .background(if (current) WorshipHubTheme.colors.brand.copy(alpha = if (WorshipHubTheme.colors.dark) 0.16f else 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy((6 * scale).dp), verticalArrangement = Arrangement.spacedBy((4 * scale).dp)) {
@@ -448,7 +455,7 @@ private fun SungLine(model: AppModel, tokens: List<Token>, shown: Analysis?, sca
                             Text(
                                 segment.text.ifEmpty { " " },
                                 fontSize = (17 * scale).sp,
-                                color = if (sung) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                color = if (sung) WorshipHubTheme.colors.highlight else MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -463,7 +470,7 @@ private fun SungLine(model: AppModel, tokens: List<Token>, shown: Analysis?, sca
 private fun KeyTag(key: String, scale: Float) {
     Text(
         "Key $key",
-        Modifier.padding(end = 4.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RoundedCornerShape(50)).padding(horizontal = 4.dp),
+        Modifier.padding(end = 4.dp).background(WorshipHubTheme.colors.brand.copy(alpha = 0.15f), RoundedCornerShape(50)).padding(horizontal = 4.dp),
         fontSize = (11 * scale).sp,
         fontWeight = FontWeight.SemiBold,
     )
@@ -562,6 +569,23 @@ private fun PagedSheet(
     }
 }
 
+/**
+ * On a tablet the pages are a sheet of paper (Light) or of night blue (Dark), like the web's Pages mode: its text, line and
+ * chord colours come from the sheet tokens. A phone keeps the page colours.
+ */
+@Composable
+private fun TabletSheet(content: @Composable () -> Unit) {
+    if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < 600) return content()
+    val c = WorshipHubTheme.colors
+    val scheme = MaterialTheme.colorScheme.copy(
+        background = c.sheet, surface = c.sheet, onSurface = c.sheetForeground, onSurfaceVariant = c.sheetMuted, outlineVariant = c.sheetLine,
+    )
+    MaterialTheme(colorScheme = scheme) {
+        Box(Modifier.fillMaxSize().background(c.sheet)) {
+            CompositionLocalProvider(LocalContentColor provides c.sheetForeground) { content() }
+        }
+    }
+}
 @Composable
 private fun BottomBars(state: ChartState, page: Int, pageCount: Int, pageTurn: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {

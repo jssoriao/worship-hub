@@ -2,6 +2,7 @@ package dev.jssoriao.worshiphub.app.screens
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,7 +23,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.jssoriao.worshiphub.app.AppModel
+import dev.jssoriao.worshiphub.app.ui.BrandLockup
+import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 import kotlinx.coroutines.launch
 
 /** The screen for where the app is: starting, signed out, choosing a church, or the songs and services. */
@@ -30,7 +34,7 @@ import kotlinx.coroutines.launch
 fun Root(model: AppModel, firstTab: String?) {
     when (model.phase) {
         AppModel.Phase.Starting -> Surface(Modifier.fillMaxSize()) {
-            Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
         }
         // nobody signed in: this device's songs; signing in to a church is in the account menu
         AppModel.Phase.SignedOut -> MainTabs(model, firstTab)
@@ -66,6 +70,7 @@ fun ChurchPicker(model: AppModel, onDone: (() -> Unit)?) {
             return@Scaffold
         }
         LazyColumn(Modifier.padding(padding)) {
+            item { BrandLockup(Modifier.fillMaxWidth().padding(vertical = 20.dp), markHeight = 72.dp, size = 32.sp) }
             items(model.churches, key = { it.id }) { church ->
                 ListItem(
                     onClick = {
@@ -75,7 +80,7 @@ fun ChurchPicker(model: AppModel, onDone: (() -> Unit)?) {
                         }
                     },
                     trailingContent = {
-                        if (church.id == model.activeChurch?.id) Icon(Icons.Filled.Check, contentDescription = "Current church", tint = MaterialTheme.colorScheme.primary)
+                        if (church.id == model.activeChurch?.id) Icon(Icons.Filled.Check, contentDescription = "Current church", tint = WorshipHubTheme.colors.highlight)
                     },
                 ) { Text(church.name) }
             }

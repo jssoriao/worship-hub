@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Church
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SdStorage
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.BuildConfig
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.formatBpm
+import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import androidx.compose.foundation.background
@@ -100,7 +102,12 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(if (device) "On This Device" else model.activeChurch?.name ?: "Songs", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        dev.jssoriao.worshiphub.app.ui.LogoMark(height = 28.dp)
+                        Text(if (device) "On This Device" else model.activeChurch?.name ?: "Songs", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
                 actions = {
                     if (device) {
                         IconButton(onClick = { importer.choosing = true }, enabled = !model.importing) {
@@ -119,7 +126,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             LazyColumn(Modifier.fillMaxSize()) {
-                if (model.importing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (model.importing) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = fillColor()) }
                 // a failed import, while there are songs (an empty list says it itself)
                 if (device && model.songs.isNotEmpty()) model.problem?.let { item { Note(it) { model.problem = null } } }
                 item {
@@ -148,7 +155,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
                     "No Songs Yet", model.problem, icon = Icons.Outlined.MusicNote,
                     retry = { importer.choosing = true }.takeUnless { model.importing }, retryLabel = "Import Stems",
                 )
-                model.songs.isEmpty() && model.loadingSongs -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                model.songs.isEmpty() && model.loadingSongs -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
                 model.songs.isEmpty() && model.problem != null -> CantLoad("Songs", model.problem!!) { scope.launch { model.loadSongs() } }
                 model.songs.isEmpty() -> Empty("No Songs Yet", icon = Icons.Outlined.MusicNote)
                 shown.isEmpty() -> Empty("No Results", "Nothing matches “$words”.", icon = Icons.Outlined.Search)
@@ -207,7 +214,9 @@ private fun RemovableRow(remove: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var appearance by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    if (appearance) AppearanceSheet { appearance = false }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.AccountCircle, contentDescription = "Account") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -242,6 +251,10 @@ private fun AccountMenu(model: AppModel, switchChurch: () -> Unit, openStorage: 
                     model.showingSignIn = true
                 })
             }
+            DropdownMenuItem(text = { Text("Appearance") }, leadingIcon = { Icon(Icons.Outlined.Palette, null) }, onClick = {
+                open = false
+                appearance = true
+            })
             DropdownMenuItem(text = { Text("Storage") }, leadingIcon = { Icon(Icons.Outlined.SdStorage, null) }, onClick = {
                 open = false
                 openStorage()
@@ -274,7 +287,7 @@ fun SongRow(song: Song, playing: Boolean, onClick: () -> Unit) {
     val facts = listOfNotNull(song.artist, song.key).joinToString(" · ")
     ListItem(onClick = onClick, supportingContent = if (facts.isEmpty()) null else ({ Text(facts) })) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (playing) Icon(Icons.Filled.GraphicEq, contentDescription = "Open in the player", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            if (playing) Icon(Icons.Filled.GraphicEq, contentDescription = "Open in the player", Modifier.size(18.dp), tint = WorshipHubTheme.colors.highlight)
             Text(song.title)
         }
     }
@@ -333,6 +346,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
                             removing = true
                         },
                         leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        colors = sheetRowColors(),
                     ) { Text("Remove from This Device", color = MaterialTheme.colorScheme.error) }
                 }
             }
@@ -346,5 +360,5 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit) 
 
 @Composable
 private fun Fact(label: String, value: String) {
-    ListItem(trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) }) { Text(label) }
+    ListItem(trailingContent = { Text(value, style = MaterialTheme.typography.bodyLarge) }, colors = sheetRowColors()) { Text(label) }
 }
