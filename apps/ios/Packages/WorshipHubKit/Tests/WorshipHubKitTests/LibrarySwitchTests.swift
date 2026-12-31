@@ -178,3 +178,25 @@ import Testing
     #expect(log == ["third"])
   }
 }
+@Suite @MainActor struct ChoicesCountedWhenAsked {
+  /// Each choice takes its token at once (as `requestSwitch` does); tasks may then start in any order and only the newest writes.
+  @Test func onlyTheNewestChoiceWritesWhateverOrderTheTasksStart() async {
+    let queue = ChoiceQueue()
+    var token = LibraryToken()
+    var log: [String] = []
+    token.advance()
+    let first = token  // church B
+    token.advance()
+    let second = token  // On This Device, asked a moment later
+    // the later choice's task happens to be created first
+    let b = Task { @MainActor in await queue.run(captured: second, current: { token }) { log.append("device") } }
+    let a = Task { @MainActor in await queue.run(captured: first, current: { token }) { log.append("church B") } }
+    await a.value
+    await b.value
+    #expect(log == ["device"])
+  }
+  @Test func offlineActionsSayYoureOffline() {
+    #expect(URLError(.notConnectedToInternet).actionMessage == "You're offline.")
+    #expect(URLError(.notConnectedToInternet).message == "Not saved yet. Connect once to open it.")
+  }
+}

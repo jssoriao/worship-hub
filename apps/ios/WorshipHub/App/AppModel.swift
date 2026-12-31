@@ -69,7 +69,7 @@ final class AppModel {
     player = PlayerModel(api: api, saved: saved, files: files, device: device)
     // the last library is the one that opens again (a signed-in person who left on This Device)
     onDevice = api.hasSession && OfflinePrefs.onDevice
-    Connection.shared.onReconnect = { [weak self] in Task { await self?.reconcile() } }
+    Connection.shared.onReconnect = { [weak self] in Task { await self?.reconcile(); self?.player.retryAfterReconnect() } }
     // any church request that finds the person removed (first after the network came back) runs the one cleanup
     api.onChurchRemoved { [weak self] id in Task { @MainActor in await self?.churchRemoved(id) } }
   }
@@ -96,14 +96,32 @@ final class AppModel {
     if SwitchPolicy.needsPrompt(open: openSongLibrary, destination: destination) {
       switchRequest = request
     } else {
-      Task { await perform(request) }
+      begin(request)
     }
+  }
+  /// The choice is counted here, in the order the person made it, before any task runs (a later choice then overtakes this one
+  /// whatever order the tasks start in).
+  private func begin(_ request: SwitchRequest) {
+    let claim = claim(request)
+    Task { await perform(request, claim: claim) }
+  }
+  /// nil: the request changes no library (sign-in screen, or the current church already on screen).
+  private func claim(_ request: SwitchRequest) -> LibraryToken? {
+    switch request {
+    case .signIn: return nil
+    case .church(let church) where church.id == activeChurch?.id && !onDevice && switchingTo == nil: return nil
+    default: break
+    }
+    libraryToken.advance()
+    // a switch this choice cancels no longer says "Switching to…"
+    if case .church(let church) = request, church.id != activeChurch?.id { switchingTo = church.name } else { switchingTo = nil }
+    return libraryToken
   }
   /// Takes the request in the button's own action (before the dialog's dismissal can clear it), then switches.
   func confirmSwitch() {
     guard let request = switchRequest else { return }
     switchRequest = nil
-    Task { await perform(request) }
+    begin(request)
   }
   func cancelSwitch() {
     // the delivered zip is left where it is, but it no longer waits for the next import
@@ -114,9 +132,9 @@ final class AppModel {
     }
     switchRequest = nil
   }
-  private func perform(_ request: SwitchRequest) async {
+  private func perform(_ request: SwitchRequest, claim: LibraryToken?) async {
     switch request {
-    case .device: await openDevice()
+    case .device: await openDevice(claimed: claim)
     case .church(let church):
       if church.id == activeChurch?.id {
         // the church already on the account: its saved copy shows at once, with or without signal.
@@ -128,22 +146,27 @@ final class AppModel {
             switchFailure = message
             return
           }
-        } else if switchingTo == nil {
+        } else if claim == nil {
           return
         }
-        await returnToActive(church)
+        await returnToActive(church, claimed: claim)
       } else {
-        await choose(church)
+        await choose(church, claimed: claim)
       }
     case .signIn:
       if !isSignedIn { showingSignIn = true }
-    case .openIn: await openDevice()
+    case .openIn: await openDevice(claimed: claim)
     }
-    if request == .openIn { await startPendingImport() }
+    if request == .openIn, claim.map(libraryToken.isCurrent) ?? true { await startPendingImport() }
   }
   /// Shows the device's songs (and closes a church's open song).
-  func openDevice() async {
-    libraryToken.advance()
+  func openDevice(claimed: LibraryToken? = nil) async {
+    if let claimed {
+      guard libraryToken.isCurrent(claimed) else { return }
+    } else {
+      libraryToken.advance()
+      switchingTo = nil
+    }
     loadingSongs = false
     nextService = nil
     problem = nil
@@ -161,10 +184,10 @@ final class AppModel {
   }
   /// Back to the church already on the account, in the same order as every other choice: the server is told this church first
   /// (so an overtaken switch to another church can never answer under its name), then the saved list shows.
-  private func returnToActive(_ church: Church) async {
+  private func returnToActive(_ church: Church, claimed: LibraryToken?) async {
     problem = nil
     switchFailure = nil
-    libraryToken.advance()
+    if claimed == nil { libraryToken.advance(); switchingTo = nil }
     let token = libraryToken
     await switches.run(captured: token, current: { self.libraryToken }) {
       self.api.wantChurch(church.id)
@@ -810,6 +833,7 @@ final class AppModel {
 
   /// Nobody is signed in: the device's songs.
   private func showSignedOut() async {
+    switchingTo = nil
     onDevice = false
     noteReachable()
     phase = .signedOut
@@ -822,7 +846,7 @@ final class AppModel {
       try await api.requestCode(email: email.trimmingCharacters(in: .whitespacesAndNewlines))
       return true
     } catch {
-      problem = error.message
+      problem = error.actionMessage
       return false
     }
   }
@@ -838,7 +862,7 @@ final class AppModel {
       showingSignIn = false
       await start()
     } catch {
-      problem = error.message
+      problem = error.actionMessage
     }
   }
 
@@ -875,11 +899,11 @@ final class AppModel {
   private let switches = ChoiceQueue()
   /// Church switches run one at a time, in the order asked. The choice is counted when it is asked for (a later choice, church or
   /// device, makes every earlier one write nothing, even one still waiting its turn).
-  func choose(_ church: Church) async {
+  func choose(_ church: Church, claimed: LibraryToken? = nil) async {
     problem = nil
     switchFailure = nil
     switchFailureTitle = "Can't Switch"
-    libraryToken.advance()
+    if claimed == nil { libraryToken.advance() }
     let token = libraryToken
     await switches.run(captured: token, current: { self.libraryToken }) { await self.switchChurch(church, token: token) }
   }
@@ -1138,7 +1162,7 @@ final class AppModel {
       if manifest != oldManifest, player.song?.id == song.id { player.reopen() }
       return chart != oldChart || analysis != oldAnalysis || manifest != oldManifest ? "Updated" : "Up to date"
     } catch {
-      return error.message
+      return error.actionMessage
     }
   }
 }

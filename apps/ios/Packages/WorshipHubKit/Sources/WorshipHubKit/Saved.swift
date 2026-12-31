@@ -197,4 +197,8 @@ extension Error {
     if let error = self as? ClientError { return error.underlyingError.message }
     return localizedDescription
   }
+  /// What to show when the person asked for something that needs the server (sign in, refresh): offline says so plainly.
+  public var actionMessage: String {
+    isOffline || isUnreachable ? "You're offline." : message
+  }
 }

@@ -99,6 +99,12 @@ final class PlayerModel {
     open(song)
   }
 
+  /// The network is back: a church song that failed to open (not downloaded while offline) is tried again.
+  func retryAfterReconnect() {
+    guard case .failed = phase, let song, !song.isOnDevice else { return }
+    reopen()
+  }
+
   /// Signed out: nothing of the songs stays on the device.
   func forgetEverything() async {
     // a song of this device's library stays open: signing out of a church does not touch it
