@@ -38,11 +38,11 @@ struct StorageView: View {
         .themedRow()
         Toggle("Stems on Mobile Data", isOn: $onMobileData).tint(Theme.brand).themedRow()
       } header: {
-        Text("Downloaded from Churches")
+        StorageHeader(title: "Church Downloads", systemImage: "arrow.down.circle")
       } footer: {
         Text("Auto: Data Saver on mobile data, Standard on Wi-Fi.").foregroundStyle(Theme.mutedForeground)
       }
-      Section("Church Songs") {
+      Section {
         if rows.isEmpty { Text("Nothing saved").foregroundStyle(Theme.mutedForeground).themedRow() }
         ForEach(rows) { row in
           VStack(alignment: .leading, spacing: 2) {
@@ -64,6 +64,8 @@ struct StorageView: View {
             Button("Remove", role: .destructive) { Task { await remove(row.id) } }
           }
         }
+      } header: {
+        StorageHeader(title: "Church Songs", systemImage: "music.note.list", total: rows.isEmpty ? nil : total)
       }
       if !rows.isEmpty {
         Section {
@@ -115,7 +117,12 @@ struct StorageView: View {
     rows = ids.map { id in
       Row(id: id, title: titles[id] ?? "Removed song", stems: byId[id], files: files[id] ?? [], churchNames: churchNames[id] ?? [])
     }
-    .sorted { ($0.updated ?? .distantPast) > ($1.updated ?? .distantPast) }
+    // by title, like every other song list (the same title in two churches: by church)
+    .sorted {
+      let order = $0.title.localizedStandardCompare($1.title)
+      if order != .orderedSame { return order == .orderedAscending }
+      return $0.churchNames.joined().localizedStandardCompare($1.churchNames.joined()) == .orderedAscending
+    }
   }
 
   private func remove(_ songId: String) async {

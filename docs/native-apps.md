@@ -155,9 +155,10 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   saved before (same name, same size, same bytes). Tidying looks at the total again after each song it removes.
 - **The next service**: its songs' charts, analyses and manifests are saved ahead (small); their stems download only when
   a song is opened. Nobody is asked to download a service.
-- **Storage** (account menu, low key): On This Device first (its songs, or "Nothing saved"), then, when signed in or
-  something is saved, Downloaded from Churches: "Church downloads" (used of the 1 GB limit, church downloads only; a stem two songs
-  share counts once), Quality, Stems on Mobile Data, and Church Songs: each song of any of the person's churches by its real title
+- **Storage** (account menu, low key): three titled sections, each title larger and brighter than its rows with an icon, the size of
+  its songs on the title's right (rows under a title are songs only). On This Device first (its songs A to Z, or "Nothing saved"),
+  then, when signed in or something is saved, Church Downloads: "Church downloads" (used of the 1 GB limit, church downloads only;
+  a stem two songs share counts once), Quality, Stems on Mobile Data; then Church Songs, A to Z: each song of any of the person's churches by its real title
   ("Removed song" only for a song in none of their saved lists), with its size, what it has (stems and qualities, chart, lyrics),
   when it was downloaded and last played. Each row has a ⋯ menu (and a swipe) to remove one; Remove All (church downloads only).
 
@@ -419,8 +420,8 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   Delete never full-swipes (swipe order: Rename, Delete); Storage rows and a folder that can't be opened also have a visible ⋯ menu with Delete. A folder that can't be opened is deleted through the same confirmation
   ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
 - **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat" / "Chart only" / "Stems missing" / "Can't open
-  this song", or one "Nothing saved" row); church downloads are a separate section ("Downloaded from Churches", with "Church downloads"
-  = used of the 1 GB limit, so the limit never reads as the device's); Remove All never touches device songs.
+  this song", or one "Nothing saved" row); church downloads are separate sections ("Church Downloads", with "Church downloads"
+  = used of the 1 GB limit, so the limit never reads as the device's, then "Church Songs"); Remove All never touches device songs.
 
 **Shared test vectors**: `BeatGrid(120 bpm, 4, first 1.5 s, duration 4 s)` = beats 1500, 2000, 2500, 3000, 3500 ms, downbeats at indices 0 and 4;
 `TapTempo([0, 0.5, 1.0, 1.5])` = 120 bpm; `[0, 0.5, 1.0, 3.5]` restarts at the 2 s gap; gaps 0.5, 0.5, 0.6, 0.6 give median 0.55 = 109.1 bpm;
