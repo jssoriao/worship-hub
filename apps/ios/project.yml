@@ -39,6 +39,13 @@ targets:
         # the release script sets both on the command line (see scripts/release)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # a zip of stems shared to the app (Open in…) is imported into the device library
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Zip Archive
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.zip-archive]
+        LSSupportsOpeningDocumentsInPlace: false
         # the page colour (Dark or Light, as the system is) until the app draws, so no white flash; WorshipHub/Assets.xcassets
         UILaunchScreen:
           UIColorName: LaunchBackground

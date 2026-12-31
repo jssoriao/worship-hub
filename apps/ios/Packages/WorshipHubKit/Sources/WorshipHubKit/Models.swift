@@ -7,6 +7,19 @@ public struct Account: Sendable, Hashable, Codable {
   public let email: String
   /// `nil` until a church is chosen (a person in several churches starts in their earliest one).
   public let activeChurchId: String?
+  /// when the server says the session ends (as last reported)
+  public var sessionExpiresAt: Date?
+  public init(id: String, name: String, email: String, activeChurchId: String?, sessionExpiresAt: Date? = nil) {
+    self.id = id
+    self.name = name
+    self.email = email
+    self.activeChurchId = activeChurchId
+    self.sessionExpiresAt = sessionExpiresAt
+  }
+  /// the same person and church, whatever the session's expiry says
+  public func isSame(as other: Account) -> Bool {
+    id == other.id && name == other.name && email == other.email && activeChurchId == other.activeChurchId
+  }
 }
 
 /// A church the person belongs to.
@@ -49,6 +62,12 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
   /// The server's own message (already written for people).
   case refused(String)
   case unexpected(status: Int)
+  /// The person chose a church while offline and the server could not be told yet: nothing is asked of the server until it is.
+  case churchNotSynced
+  /// The server answered with something that is not the API's (a page from a proxy or captive portal).
+  case unavailable
+  /// The server says the person is no longer in the church they chose.
+  case notInChurch
 
   public var errorDescription: String? {
     switch self {
@@ -57,6 +76,8 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
     case .wrongCode: "That code is wrong, expired or already used. Check it, or ask for a new code."
     case .tooManyTries: "Too many tries. Wait a few minutes and try again."
     case .refused(let message): message
+    case .churchNotSynced, .unavailable: "You're offline."
+    case .notInChurch: "You're not in that church."
     case .unexpected(let status): "Something went wrong (HTTP \(status)). Try again."
     }
   }

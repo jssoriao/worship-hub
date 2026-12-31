@@ -1,4 +1,5 @@
 import UIKit
+import WorshipHubKit
 
 /// What this device remembers per song, so the chart and Practice agree: the key it is played in (semitones from the
 /// recording) and the tempo. And for every chart: Numbers or Letters, and the text size.
@@ -51,10 +52,15 @@ enum SongPrefs {
     set { store.set(newValue, forKey: "chart.scale") }
   }
 
-  /// Everything, gone (sign-out).
-  static func forget() {
-    for name in store.dictionaryRepresentation().keys where name.hasPrefix("key.") || name.hasPrefix("tempo.") || name.hasPrefix("chart.") {
+  /// What a church's songs left here (sign-out). Songs of this device's library and the chart display settings stay.
+  static func forgetChurchSongs() {
+    for name in store.dictionaryRepresentation().keys where SongPrefsPolicy.isChurchKey(name) {
       store.removeObject(forKey: name)
     }
+  }
+  /// One song's key and tempo, gone (it was deleted).
+  static func forget(_ songId: String) {
+    store.removeObject(forKey: "key.\(songId)")
+    store.removeObject(forKey: "tempo.\(songId)")
   }
 }

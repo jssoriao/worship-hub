@@ -84,6 +84,10 @@ extension View {
   func appList() -> some View {
     scrollContentBackground(.hidden).background { AppBackground() }
   }
+  /// A form inside a sheet: no system grouped background, so the sheet's glass shows. Put `themedRow()` on each section.
+  func sheetForm() -> some View {
+    scrollContentBackground(.hidden)
+  }
   /// A list inside a sheet: transparent, so the sheet's glass shows.
   func sheetList() -> some View {
     listStyle(.plain).scrollContentBackground(.hidden)

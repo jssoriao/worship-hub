@@ -14,17 +14,36 @@ struct ChurchPickerView: View {
         .frame(maxWidth: .infinity)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+      Button {
+        model.requestSwitch(.device)
+        if inSheet { dismiss() }
+      } label: {
+        HStack {
+          Label("On This Device", systemImage: "iphone").foregroundStyle(Theme.foreground)
+          Spacer()
+          if model.showingDevice { Image(systemName: "checkmark").foregroundStyle(Theme.highlight) }
+        }
+      }
+      .themedRow()
       ForEach(model.churches) { church in
         Button {
+          // counted at the tap, so a quicker later tap always wins
+          let claim = model.claimChoice()
           Task {
-            await model.choose(church)
+            await model.choose(church, claimed: claim)
             if model.problem == nil { dismiss() }
           }
         } label: {
           HStack {
-            Text(church.name).foregroundStyle(Theme.foreground)
+            VStack(alignment: .leading, spacing: 0) {
+              Text(church.name).foregroundStyle(Theme.foreground)
+              if model.offline, !model.churchesWithSaved.contains(church.id) {
+                Text("Nothing saved").font(.footnote).foregroundStyle(Theme.mutedForeground)
+              }
+            }
             Spacer()
-            if church.id == model.activeChurch?.id { Image(systemName: "checkmark").foregroundStyle(Theme.highlight) }
+            if model.switchingTo == church.name { ProgressView() }
+            else if church.id == model.activeChurch?.id { Image(systemName: "checkmark").foregroundStyle(Theme.highlight) }
           }
         }
         .themedRow()
@@ -33,9 +52,9 @@ struct ChurchPickerView: View {
         Label(problem, systemImage: "exclamationmark.triangle").problemText().themedRow()
       }
     }
-    .overlay {
+    .overlay(alignment: .bottom) {
       if model.churches.isEmpty {
-        ContentUnavailableView("No Churches", systemImage: "building.2", description: Text("Ask a church admin to add you."))
+        Text("No churches yet. Ask a church admin to add you.").font(.footnote).foregroundStyle(Theme.mutedForeground).padding()
       }
     }
     .appList()
@@ -44,7 +63,7 @@ struct ChurchPickerView: View {
       if inSheet {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       } else {
-        ToolbarItem(placement: .cancellationAction) { Button("Sign Out") { Task { await model.signOut() } } }
+        ToolbarItem(placement: .cancellationAction) { Button("Sign Out") { model.confirmingSignOut = true } }
       }
     }
   }

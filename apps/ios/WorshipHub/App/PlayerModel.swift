@@ -99,12 +99,38 @@ final class PlayerModel {
     open(song)
   }
 
+  /// The network is back: a church song that failed to open (not downloaded while offline) is tried again.
+  func retryAfterReconnect() {
+    guard case .failed = phase, let song, !song.isOnDevice else { return }
+    reopen()
+  }
+
   /// Signed out: nothing of the songs stays on the device.
   func forgetEverything() async {
-    dismiss()
+    // a song of this device's library stays open: signing out of a church does not touch it
+    if song?.isOnDevice != true { dismiss() }
     allowedOnMobileData = []
     await files.removeAll()
-    SongPrefs.forget()
+    SongPrefs.forgetChurchSongs()
+  }
+  /// Whether the open song has beats (the click needs them).
+  var hasBeats: Bool { !(audio?.beats.isEmpty ?? true) }
+  /// The song's details changed (a rename): the dock and the page show the new ones.
+  func rename(_ renamed: Song) {
+    if song?.id == renamed.id {
+      song = renamed
+      updateNowPlaying()
+    }
+  }
+  /// Where the song is now, read at once (for tapping along).
+  var livePosition: Double { player.position }
+  func seekTo(_ seconds: Double) {
+    player.seek(to: seconds)
+    sync()
+  }
+  func playFromStart() {
+    seekTo(0)
+    if !player.isPlaying { togglePlay() }
   }
 
   /// The answer to "Download on mobile data?": yes (this song, or always), or not now.
@@ -169,6 +195,7 @@ final class PlayerModel {
   }
 
   func close() {
+    clickBeforePreview = nil
     loadTask?.cancel()
     partsTask?.cancel()
     player.stop()
@@ -196,7 +223,7 @@ final class PlayerModel {
         phase = .askingMobileData(audio.bytes)
         return
       }
-      await files.touch(song.id)
+      if !song.isOnDevice { await files.touch(song.id) }
       self.audio = audio
       stems = audio.stems
       let lazy = Mix.lazyFlags(audio.stems.map { StemLayout(group: $0.group, mix: $0.mix) })
@@ -224,7 +251,7 @@ final class PlayerModel {
         zip(audio.stems, urls).map { PlayerStem(name: $0.name, group: $0.group, mix: $0.mix, file: $1) },
         beats: audio.beats.map { ClickBeat(time: $0.time, downbeat: $0.downbeat) }
       )
-      player.setClick(on: clickOn)
+      player.setClick(on: clickOn && !audio.beats.isEmpty)
       player.setKey(startKey ?? SongPrefs.key(song.id))
       player.setTempo(SongPrefs.tempo(song.id))
       duration = player.duration
@@ -242,7 +269,7 @@ final class PlayerModel {
       #endif
     } catch is CancellationError {
     } catch {
-      if !Task.isCancelled { phase = .failed(error.message) }
+      if !Task.isCancelled { phase = .failed(error.isOffline || error.isUnreachable ? "This song isn't downloaded yet. Connect once to open it." : error.message) }
     }
   }
 
@@ -400,6 +427,24 @@ final class PlayerModel {
     updateNowPlaying()
   }
 
+  /// Plays the click over the song with beats that are not saved yet (the beat sheet's Preview).
+  func previewBeats(_ set: BeatSet) {
+    guard phase == .ready else { return }
+    if clickBeforePreview == nil { clickBeforePreview = player.clickOn }
+    player.setBeats(set.clickBeats.map { ClickBeat(time: $0.time, downbeat: $0.downbeat) })
+    player.setClick(on: true)
+    sync()
+  }
+  /// The saved beats and the click as they were before the preview.
+  func endPreview() {
+    guard let was = clickBeforePreview else { return }
+    clickBeforePreview = nil
+    guard let audio, phase == .ready else { return }
+    player.setBeats(audio.beats.map { ClickBeat(time: $0.time, downbeat: $0.downbeat) })
+    player.setClick(on: was && !audio.beats.isEmpty)
+    sync()
+  }
+  private var clickBeforePreview: Bool?
   func toggleClick() {
     player.setClick(on: !player.clickOn)
     sync()

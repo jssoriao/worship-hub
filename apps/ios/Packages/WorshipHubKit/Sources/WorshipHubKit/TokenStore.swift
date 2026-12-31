@@ -29,6 +29,8 @@ public final class KeychainTokenStore: TokenStore {
     ask[kSecReturnData as String] = true
     ask[kSecMatchLimit as String] = kSecMatchLimitOne
     guard SecItemCopyMatching(ask as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
+    // an item saved by an older build is moved to this device only, in place (nobody is signed out)
+    SecItemUpdate(query as CFDictionary, [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
     return String(data: data, encoding: .utf8)
   }
 

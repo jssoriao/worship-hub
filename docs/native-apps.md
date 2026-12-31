@@ -36,18 +36,24 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - After sign-in: the person's churches (`GET /api/auth/organization/list`); if the session has no active church, a church
   picker. Switching church (`POST /api/auth/organization/set-active`) answers with a renewed token in `set-auth-token`:
   keep it. A church switch closes the open song.
-- 401 on any call: the session ended, forget the token and show sign-in. 409 `no-active-church`: show the church picker.
+- Only a definite answer that the session ended signs out: a 401 in the API's own JSON, or `get-session` answering `null`.
+  Then forget the token and show On This Device (sign-in is in the account menu). A timeout, no network, a DNS or TLS
+  failure, a 5xx, a 429, any other 4xx, an empty or unreadable body, or a 401 that is not JSON (a captive portal's or a
+  proxy's page) never signs out: it is "offline" (see "Offline rules"). 409 `no-active-church`: show the church picker.
   429: "Too many tries".
-- Sign-out ends the session on the server (best effort) and removes everything saved for the person: saved answers,
-  stems, per-song settings.
+- Sign Out asks first ("Sign out? Saved church songs are removed from this device."; offline it adds that signing in again needs the internet). It then ends here at once, also offline, and removes everything saved for the person: saved answers, stems, per-song
+  settings, the church waiting to be told to the server. The server is told in the background (best effort, 10 s, with
+  the old token sent explicitly); offline, the server's session lives until it expires.
 - A fresh install starts signed out, even if the platform kept the secure store from an earlier install.
 
 ## Screens
 
 - Two tabs: **Songs** and **Services** (bottom navigation; a sidebar on tablets where the platform does that).
-- **Songs**: the active church's songs (title, then artist and key; a mark on the one open in the player), with search
-  and pull to refresh. The title bar is the church's name. Its account menu: the email, Switch Church (when there are
-  several), Storage, Sign Out.
+- **Songs**: the open library's songs (title, then artist and key; a mark on the one open in the player), with search
+  and pull to refresh. The title bar is the library's name (On This Device, or the church). Its account menu (the person icon):
+  signed in, the email and a Library section (On This Device, then each church, a check on the open one), Storage, Appearance,
+  Sign Out; signed out, "Sign In to a Church", Storage, Appearance. A signed-in person with no active church sees the church
+  picker, which also has On This Device.
 - **Song page** (from Songs or a service): the song's chart (see "Charts") with a key bar at the bottom, and Play. A song
   opened from a service starts in that service's key (`Chords.serviceShift(songKey:serviceKey:)` on iOS) unless a key is
   already saved for the song.
@@ -140,19 +146,71 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - **Mobile data**: before stems download on mobile data (or a hotspot, or Low Data Mode), the player asks "Download on
   Mobile Data?" with the size: Download, Always Download (turns on the setting), Not Now ("Waiting for Wi-Fi.").
   Setting: "Stems on Mobile Data".
-- **Tidying** (on launch): songs not played for 5 days go, then the least recently played while over 1 GB. The next
+- **Tidying** (on launch): songs not played for 5 days go, then the least recently played while over 5 GB. The next
   service's songs and the open song stay.
 - **A stem is on the phone once**: a song two churches share is two songs (two song ids, each church's own chart and
   analysis, saved apart) with the same audio. A stem with the same quality, name and fingerprint is never downloaded
   twice: it is a hard link to the file the other song already has, each song keeps its own folder (removing one song
-  never takes the file from the other), and "used" and the 1 GB limit count it once. On launch a pass joins copies that were
+  never takes the file from the other), and "used" and the 5 GB limit count it once. On launch a pass joins copies that were
   saved before (same name, same size, same bytes). Tidying looks at the total again after each song it removes.
 - **The next service**: its songs' charts, analyses and manifests are saved ahead (small); their stems download only when
   a song is opened. Nobody is asked to download a service.
-- **Storage** (account menu, low key): Quality, Stems on Mobile Data, space used of 1 GB (a shared stem counts once), and
-  each song of any of the person's churches or of this device, by its real title ("Removed song" only for a song in none
-  of their saved lists), with its size, what it has (stems and qualities, chart, lyrics), when it was downloaded and last played. Swipe (or a
-  button) to remove one; Remove All.
+- **Storage** (account menu, low key): three titled sections, each title larger and brighter than its rows with an icon, the size of
+  its songs on the title's right (rows under a title are songs only). On This Device first (its songs A to Z, or "Nothing saved"),
+  then, when signed in or something is saved, Church Downloads: "Church downloads" (used of the 5 GB limit, church downloads only;
+  a stem two songs share counts once), Quality, Stems on Mobile Data; then Church Songs, A to Z: each song of any of the person's churches by its real title
+  ("Removed song" only for a song in none of their saved lists), with its size, what it has (stems and qualities, chart, lyrics),
+  when it was downloaded and last played. Each row has a ⋯ menu (and a swipe) to remove one; Remove All (church downloads only).
+
+## Offline rules (iOS; Android follows)
+Replaced rule: a church switch used to need the network. Now a church whose song list is saved on the device opens offline.
+- **Never stuck on sign-in.** A stored session with no answer from the server opens the last library from its saved copy:
+  the church on screen last time when its song list is saved, else On This Device with the session kept. Only a definite
+  "session ended" (see "Sign-in and session") signs out.
+- **Offline means** any failure that is not that answer and not a real refusal: no network, timeout, DNS, TLS, 5xx, a page
+  that is not the API's, a body that can't be read (iOS `Error.isUnreachable`). Saved songs, charts, analysis, manifests,
+  downloaded stems, services, service pages and Storage keep working. Raw errors are never shown.
+- **The offline note**: a small pill under the title on Songs and Services, "Offline · showing saved copy"; once the saved
+  song list is over a day old it adds "from <date, time>". A church opened offline and not yet told to the server keeps the same pill (no second line; the choice is kept across launches,
+  observed state), never for a wish that only puts the server back where the screen is. While a switch waits for the network the pill
+  reads "Switching to <church>…" with a spinner; `set-active` and the session check give up after 8 s (`WorshipHub.networkWait`), so
+  a network that accepts and never answers opens the saved copy after about 8 s, not a minute. Not red, not a button; it goes with the next
+  church request that works. A saved copy, even an empty list (no services), shows as the saved copy, not as an error. Saved data is
+  shown as is (never hidden or blocked for its age).
+- **The account's churches and the account** are saved at every confirmation, so the church menu works offline.
+- **Switching church offline**: allowed when that church's song list (`<churchId>/songs`) is saved. The switch runs as online
+  (one at a time, latest choice wins, "Stop playing?", the open song closes, the list clears) and shows that church's saved
+  songs, services, analysis and manifests. The account on screen takes the church; the server's active church can't change
+  yet, so the church is kept as the one to tell the server (iOS `pendingChurch`, account level, wiped by sign-out). A church
+  with nothing saved: no switch, "Nothing saved for <church> yet. Connect once to open it." (offline, its menu row says
+  "Nothing saved"). On This Device and back work offline as before.
+- **Telling the server, before anything else.** While a church waits, no church request (songs, services, a service, the
+  next service, charts, analysis, manifests, stems) is sent before `set-active` for that church succeeds: one gate in the
+  client for every church operation and every song file (iOS `ChurchGateMiddleware` and `ensureChurch`), account calls
+  (session, church list, set-active, sign-in, sign-out) pass. Concurrent requests share one `set-active`; a choice made
+  meanwhile is told next (the waiting church is always the latest choice). If it can't be sent, the request is not sent
+  either and counts as offline. The renewed `set-auth-token` replaces the stored token before the held request goes out
+  (checked against the local Worker: the old token also stays valid for the same session).
+- **Back online** (the network path returns, the app comes to the foreground, pull to refresh, Try Again): tell the server the
+  waiting church, then check the session and church list and save them, then reload the screen. The server's own active
+  church never overwrites a church still waiting.
+- **Removed meanwhile** (`set-active` answers 400/403/404 in the API's JSON): that church's saved answers and the stems of
+  its songs that no other church's saved list has are deleted, it leaves the church list, and "You're no longer in
+  <church>. Its saved songs were removed from this device." shows; then the server's active church, or the church picker
+  (which offers On This Device). Nothing is read or written under that church after this. The same cleanup runs for a church the
+  fresh church list no longer has (removed while another church was open). The church named is the one whose activation was
+  refused, even if the wish moved on meanwhile.
+- **Background saving of the next service** (charts, analyses, manifests) is tied to the library it started in: every library change cancels it, it checks the library before each request and before any write or removal, so a switch never deletes the previous church's saved files.
+- **Offline church access expires**: church libraries open offline only while the server confirmed the session (a working
+  `get-session`) less than 14 days ago (`offlineChurchLimit`, iOS `SessionLease`) and the session's own end, as last
+  reported, has not passed. A clock set back by up to a day is tolerated; an earlier one counts as expired. Each confirmation starts the 14 days
+  again. On lapse the app signs out of churches here, as Sign Out does (token and every saved church answer and stem gone;
+  device songs untouched), and opens On This Device with "Signed Out of Churches": signing in again needs the network. A
+  session never confirmed on the device has nothing saved to lapse: On This Device, session kept. When the church has nothing
+  saved and the network is down, On This Device is shown for now but not remembered as the person's choice: the church opens
+  again when the network returns.
+- **Server actions offline are disabled, not queued**: Refresh Song is disabled while the note shows. Sign Out always works
+  (see "Sign-in and session"). The only thing kept for later is the church choice (it is state); the app sends no other writes.
 
 ## Where songs come from (planned)
 
@@ -178,7 +236,7 @@ a song lives and what the song has, not the app's mode.
   file picker (Android), or shared to the app. WAV, MP3, M4A/AAC and FLAC on both; AIFF and CAF on iOS only (Android
   has no decoder for them). A folder's subfolders are groups, as in a published song. One song per import; the
   stems take their names from the files and are put in band order. Copied into the app's own storage (iOS Application
-  Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 1 GB) never removes
+  Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 5 GB) never removes
   them; Storage shows them apart and removes one only when asked.
 - Nothing imported is uploaded anywhere. The person must have the right to use the audio (it stays on their device).
 - **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.txt`) or write one in the ChordPro editor.
@@ -230,12 +288,17 @@ drum parts.
 ## Testing
 
 - Unit tests: the golden file (chords, charts, sheets), the mix rules, saved answers and stem storage (tidy by idle days
-  and size, what is kept), and the API calls against a fake server (token from the header, 401 signs out, 409, 429).
+  and size, what is kept), and the API calls against a fake server (token from the header, only the API's own 401 signs out, offline-like failures
+  keep the session, the church gate, the 14-day lapse, 409, 429).
 - Against the local Worker: `pnpm dev:api --var DEV_LOGIN:on` in `apps/web` (after `pnpm build` once), then
   `POST /api/auth/dev/sign-in {churchId, role}` gives a token in `set-auth-token` (church ids: `GET /api/dev/people`).
   Debug builds read the API address and a starting token (iOS: `WORSHIPHUB_API_URL`, `WORSHIPHUB_TOKEN` and a few more in
   `apps/ios/README.md`; Android: the `apiUrl`, `token` and `tab` extras of `adb shell am start`, see `apps/android/README.md`).
   From an Android emulator the Mac's `127.0.0.1` is `10.0.2.2`.
+- Offline in the simulator: stop the local Worker (offline mid-use, cold start offline), start it again (back online:
+  its log shows `set-active` before the first church request), point `WORSHIPHUB_API_URL` at an address nothing
+  answers, and `WORSHIPHUB_OFFLINE_AGE_DAYS=<n>` (iOS Debug) makes the server's last confirmation n days old to check the
+  14-day lapse. `WORSHIPHUB_SWITCH=<church id>,device,wait,confirm` makes library choices as taps would.
 - Then a real device. Offline: airplane mode, close the app, open it again.
 - CI: each app's workflow runs only when that app or what it builds on changed: its own folder, `contracts/`, and the
   web API (`apps/web/src/api`, `src/shared`, `src/db`), never for docs alone (`.github/workflows/ios.yml`; Android's
@@ -278,3 +341,103 @@ scripts/runner setup                                                       # dow
   files and their "What's new" are shared privately, never as a GitHub release; iOS builds go to TestFlight
   (`apps/ios/scripts/release`, see `apps/ios/README.md`).
 - The app shows "Version <version> (<build>)" at the bottom of the account menu.
+
+## Standalone rules both apps follow (On This Device)
+
+Built on iOS first (Dec 2026); the Android app follows these rules. Divergences are listed at the end.
+
+- **One app, libraries switched between, never combined.** Signed out the app opens on On This Device. Signed in it opens the
+  active church. The account menu lists the libraries (On This Device, then each church; "Sign In to a Church" when signed out);
+  the list's title stays the plain library name (no title menu, so the shared screen keeps its look). A switch asks "Stop playing
+  <title>?" exactly when a song is open and it does not belong to the library being opened (church to device, device to church,
+  church A to church B, and signing in while a device song is open); a switch to the library the open song belongs to never asks.
+  Every library switch advances a library token. A church loader captures the church id and the token before its first await and
+  writes the screen or the offline cache only while both still hold, under the captured church's key (a slow church A answer is
+  never saved as church B's copy, nor written after switching to the device).
+- **One latest choice** (iOS `ChoiceQueue` over `LibraryToken`): every choice (a church, On This Device, sign-in, sign-out) advances the
+  token when it is asked for, not when it starts. Church switches run one at a time in the order asked, but a queued one that was
+  overtaken by a newer choice never starts, and one already running writes nothing to the screen or the cache. So church B, church C,
+  then On This Device ends on the device with nothing of B or C shown or saved. On This Device applies at once (it needs no network).
+- **A church switch is all or nothing.** The new church's account is fetched before the screen leaves its current library. If that
+  fails after the server already moved, the church still on screen becomes the one to tell the server, and the gate puts the server
+  back before the next church request (see "Offline rules"); the previous library and its offline copy stay. A switch overtaken after
+  the server moved does the same. Offline, a church with a saved song list switches from its saved copy (see "Offline rules"). The church's songs list is
+  cleared when the switch lands, so no other library's rows show. A signed-in person with no church can still choose On This Device.
+- **Beat draft** (iOS `BeatDraft`): the saved beats stay the draft while a tap along runs; Cancel brings them back untouched. Done
+  applies the chosen downbeat once. A downbeat shift of 0 never rebuilds bar lines, so reopening and saving keeps them.
+- **Device songs stay out of church features**: never in services, the Home next-service card, live mode, church storage or any
+  request to the server.
+- **Id**: `dev_` + 24 chars of `0-9a-z`, checked with a loop (no regex). The folder name is the identity (`song.json` must hold the same id).
+  Anything that starts with `dev_` is never sent to the server (songFile, songAudio, refresh, cache touch/remove refuse it).
+- **`song.json`**: `id, title, artist?, key?, bpm?, meter?, beats? (ms ints), downbeats? (indices), added (epoch ms Int), stems[], schemaVersion (2)`.
+  A file without a version is v1 (an older `addedAt` Date is read and rewritten as `added`). A newer version is shown as a broken
+  row (Delete only) and never rewritten. Written through a temp file read back, then one rename.
+- **Import**: scan first (summary "12 stems in 3 groups, 842 MB", title prefilled from the file or folder name), then copy. Build in
+  `.staging/<uuid>`, verify, one rename into place. Stems are stored as `stems/NN.ext` (generated names; display name and group live in
+  `song.json`). Copy with no-follow descriptors in 1 MB chunks, counting bytes. Limits: 64 stems, 5,000 scanned entries, 512 KB per chart,
+  2 GB per stem, 8 GB per song, free space must stay 1 GB after the import (unknown free space = refused). Symlinks, hidden files, and
+  non-audio files are skipped and reported only as "N files weren't imported". iCloud placeholders (`.name.icloud`) stop the import.
+  Launch sweep: delete `.staging` and `.trash`, and `dev_*` folders with no `song.json` older than 1 hour; never delete a folder with an
+  unreadable `song.json`. Stems are excluded from backup. Audio: wav, mp3, m4a, aac (iOS also aif, aiff, caf, flac).
+- **Display names** (`DisplayName.clean`): NFC, remove control and format characters (bidi, zero-width), collapse whitespace, trim, at most
+  100 grapheme clusters and 255 UTF-8 bytes; empty falls back to "Untitled" / "Stem N".
+- **Zip rules (the contract; `java.util.zip` is too lenient to validate with)**: read the central directory only; the end record is the
+  last one whose comment ends at the file end and whose directory ends where it starts; refuse ZIP64 (sentinels or locator), multi-disk,
+  encryption bits (0, 6, 13), methods other than 0 and 8; checked offset arithmetic; local header must agree with the central one (flags,
+  method, sizes, CRC; data descriptor 12 bytes with optional signature must equal the central values); data and descriptor ranges must
+  not overlap and must end before the directory. Names: backslash is a separator, NFC; skip absolute, drive letters, `..`, empty parts,
+  control/format characters, parts over 255 bytes, `__MACOSX`, hidden (`.x`), directories, Unix symlinks (host byte 3 only), non-audio
+  and non-chart files; duplicates after NFC and case folding keep the first. Inflate counts bytes, stops at the declared size, checks
+  CRC-32; a failure refuses the whole import and removes staging. No compression-ratio rule (silence compresses extremely). A single
+  wrapper folder is stripped, then the first folder level is the group. A chart at the top (`.pro .cho .chordpro .crd`) is the chart.
+- **Open in / share**: zips only. The app always imports into the device library (asks "Stop playing?" first when a church song is
+  open). The app-owned copy is deleted when its import ends however it ends (imported, refused, failed, cancelled, or the
+  "Stop playing?" answer was Cancel, or another import was busy). Only a zip inside the Documents Inbox or the app's `.incoming`
+  folder is deleted (the exact canonical path); every other location is kept.
+  Android: `ACTION_VIEW`/`SEND` with `application/zip`, copy the content URI to the cache, same importer, delete the cache copy.
+- **Chart changes are journalled** (`DeviceLibrary`): replace writes `chart.pro.tmp` and reads it back, writes `chart.op` (operation and the
+  key to set), renames over `chart.pro`, saves the key, removes the marker; remove renames to `chart.pro.trash`, deletes it, removes the
+  marker. Before any read of a song a leftover marker is finished (never undone once the rename happened), a temp file with no marker is
+  discarded, and a trashed chart with no live one and no marker is restored. A failure before the rename is undone and reported; the
+  only valid chart is never deleted. Android needs the same.
+- **Chart (stopgap, no editor yet)**: one `chart.pro` per song from Import a Chart File (`.pro .cho .chordpro .crd`, or `.txt` picked by
+  hand) or Paste Lyrics & Chords, always through a preview with Save / Replace Chart. Text rule `ChartFileText.validate`: at most 512 KB
+  before decoding, NUL refused, UTF-8, else UTF-16 with BOM, else Latin-1, control and format characters removed except newline, tab,
+  return; empty refused. A chart with no chord in brackets and no `{directive}` is plain text, shown monospaced and not transposed
+  (a bracket counts as a chord only if it parses as a strict chord name: `[Chorus]` is not). A chart-only song (title + chart, no stems)
+  can be created; stems cannot be added to it later (a new song is imported instead). When the chart editor merges its save replaces this.
+- **Beats (optional)**: without beats the Click is hidden, in both libraries (nothing is drawn in its place). Device songs set them in the player (Beat button) or the song's
+  About sheet: typed BPM 30-300 and time signature (labels `4/4`, `6/8`, `12/8`), first beat, tap tempo, and tap along (at least 8 taps).
+  Tap tempo, tap along and Preview need tempo 100 % and key 0; the sheet shows "Reset Key and Tempo" when they are not. Preview plays
+  the song with the unsaved beats as a click and puts the saved beats and the click back when it ends. Cancel stops only playback
+  the sheet started itself (`SheetPlayback`); a song already playing when tap along starts keeps playing. A nudge earlier drops beats that would fall before 0 (spacing and bar lines of the rest stay); it never
+  stacks beats on 0. Heard position = `position - (now - eventTimestamp) - (outputLatency + ioBuffer)`.
+  Storage is integer milliseconds; the player uses seconds.
+- **Partial restore**: a song whose `song.json` lists a stem that is missing has no audio at all (never a partial mix), shows as
+  chart-only ("Stems missing" in Storage) and is not reopened in the player at launch.
+- **Delete**: asks once, names the song and its size, permanent ("It will be deleted from this device and can't be recovered. Frees 142 MB.").
+  The folder is renamed into `.trash` first; only then the player closes, the song's key/tempo settings go and the trash is emptied.
+  Delete never full-swipes (swipe order: Rename, Delete); Storage rows and a folder that can't be opened also have a visible ⋯ menu with Delete. A folder that can't be opened is deleted through the same confirmation
+  ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
+- **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat" / "Chart only" / "Stems missing" / "Can't open
+  this song", or one "Nothing saved" row); church downloads are separate sections ("Church Downloads", with "Church downloads"
+  = used of the 5 GB limit, so the limit never reads as the device's, then "Church Songs"); Remove All never touches device songs.
+
+**Shared test vectors**: `BeatGrid(120 bpm, 4, first 1.5 s, duration 4 s)` = beats 1500, 2000, 2500, 3000, 3500 ms, downbeats at indices 0 and 4;
+`TapTempo([0, 0.5, 1.0, 1.5])` = 120 bpm; `[0, 0.5, 1.0, 3.5]` restarts at the 2 s gap; gaps 0.5, 0.5, 0.6, 0.6 give median 0.55 = 109.1 bpm;
+`TapAlong` with 8 taps at 0.5 s, meter 4: downbeats at taps 0, 4, 8 and the grid continues at 0.5 s to the duration;
+`ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E;
+`DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
+
+**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal (offline with nothing saved for it: "Nothing saved for <church> yet", the device library stays); switching to another church offline works from its saved copy (see "Offline rules") and a church with nothing saved shows "Nothing saved for <church> yet". A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch. Saved beats stay the draft in the beat editor until BPM, time signature or first beat is typed, so tap-along timing is kept on save.
+
+**Android must change** to match: ids and `song.json` shape (`added` ms, `schemaVersion`), generated stem names, staged import and sweep,
+delete via trash, the zip contract above, `DisplayName` rule, hidden Click without beats, no cookies, M4A impulse check (AAC priming
+can differ between decoders: line up an m4a with the same track as a wav within 2 frames), new Compose screens in new files.
+Add an import debug extra equivalent to iOS `WORSHIPHUB_IMPORT` (zip or folder path).
+
+**iOS-only**: AIFF/CAF/FLAC; the share-sheet Inbox location on iOS 26 is unverified (nothing is deleted if it isn't the Inbox).
+
+**Offline polish (iOS, Android follows)**: Storage names every song of every saved church list (read from disk, not from the screen's church list). A refused or failed church switch uses the alert only (no second inline message). Removal and lapse alerts live on the root view so they show on any screen. Every church loader (songs, services, a service, chart and analysis files, stems and manifests) that is first to find the person removed runs the same removal cleanup once: the client tells `onChurchRemoved` (the gate and the file loaders), and the app handles repeats within 5 s once. The removed church's songs leave the screen before the fallback church takes its place. Offline coverage is what was opened or kept ready (opened songs, the next service's songs, visited service pages); more prefetching is an open decision. A signed-in person who left on This Device gets it again on the next launch (`OfflinePrefs.onDevice`). Storage names the churches that keep a song; audio two churches share has its own song id in each, so it shows as two rows while the stem files are stored once (hard links) and counted once. Choosing the church already on the account while a switch to another church is waiting cancels that switch, and returning to it from This Device goes through the same serial queue (the server is told this church first), so an overtaken switch never answers under its name. The church picker shows a spinner on the church being switched to and "Nothing saved" on offline rows without a saved copy; an undownloaded song says "Not downloaded" in the dock. Remove All asks "Remove all church downloads? Songs on This Device stay." When the server ends the session (401, or the person was removed from the church the session was in) the app signs out, deletes the church downloads and shows a "Signed Out" alert (This Device songs stay); signing out oneself shows no alert. Open-in goes through the same choice claim as a library tap: a later choice overtakes a delayed import and its app-owned copy is deleted. A library choice (church, This Device, the current church) is counted the moment it is tapped or confirmed, before any background work starts, so a later tap always wins whatever order the work runs in; the "Switching to <church>…" note goes as soon as a later choice or sign-out replaces it. Actions that need the server (requesting a sign-in code, signing in, Refresh Song) say "You're offline." without signal; "Not saved yet. Connect once to open it." is only for something that was never saved. A church song that failed to open offline opens again by itself when the network comes back.
+
+**Security (iOS, Android follows)**: the session token is in the Keychain as AfterFirstUnlockThisDeviceOnly (an older item is updated in place on read, nobody is signed out). Church content never leaves the app (no share, export or Files exposure; `LSSupportsOpeningDocumentsInPlace` false, no file sharing). Saved answers are excluded from backup and written with protection until first unlock; stems live in Caches (not backed up). No in-app Face ID lock (the system's per-app "Require Face ID" covers it). Follow-up (needs server work): "Sign out of all devices" on the web, to end a lost phone's session.

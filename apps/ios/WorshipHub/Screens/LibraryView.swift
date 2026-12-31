@@ -8,16 +8,13 @@ struct LibraryView: View {
   @Environment(AppModel.self) private var model
   @Environment(ThemeSetting.self) private var theme
   @State private var search = ""
-  @State private var choosingChurch = false
   @State private var showingStorage = false
   /// the pages open over the list (a song's page)
   @State private var path: [Song] = []
-  // importing stems: pick, then name the song
-  @State private var picking = false
-  @State private var picked: [URL] = []
-  @State private var naming = false
-  @State private var title = ""
-  @State private var removing: Song?
+  @State private var pick: ImportPick?
+  @State private var renaming: Song?
+  @State private var deleting: Song?
+  @State private var deletingBroken: DeviceID?
   private var shown: [Song] {
     let words = search.trimmingCharacters(in: .whitespaces)
     guard !words.isEmpty else { return model.songs }
@@ -26,26 +23,44 @@ struct LibraryView: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      List(shown) { song in
-        NavigationLink(value: song) { SongRow(song: song, playing: model.player.song?.id == song.id) }
-          .themedRow()
-          .swipeActions {
-            if song.isOnDevice {
-              Button("Remove", role: .destructive) { removing = song }
+      List {
+        ForEach(shown) { song in
+          NavigationLink(value: song) { SongRow(song: song, playing: model.player.song?.id == song.id) }
+            .themedRow()
+            .modifier(DeviceSongActions(song: song, renaming: $renaming, deleting: $deleting))
+        }
+        if model.showingDevice, search.isEmpty {
+          ForEach(model.brokenDevice, id: \.value) { id in
+            HStack {
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Can't open this song")
+                Text("Delete it to free the space").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+              }
+              Spacer()
+              Menu {
+                Button("Delete…", systemImage: "trash", role: .destructive) { deletingBroken = id }
+              } label: {
+                Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+              }
+              .accessibilityLabel("More for this song")
+            }
+            .themedRow()
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+              Button("Delete", role: .destructive) { deletingBroken = id }
             }
           }
+        }
       }
       .appList()
+      .safeAreaInset(edge: .top) { if model.isSignedIn || model.api.hasSession { OfflinePill() } }
       .overlay { emptyState }
-      .refreshable { await model.loadSongs() }
+      .refreshable { await model.retry() }
       .searchable(text: $search, prompt: "Songs")
       .navigationTitle(model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "Songs")
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar {
         if model.showingDevice {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button { picking = true } label: { Label("Import Stems", systemImage: "plus") }
-          }
+          ToolbarItem(placement: .topBarTrailing) { ImportMenu(pick: $pick) }
         }
         ToolbarItem(placement: .topBarTrailing) { accountMenu }
       }
@@ -60,51 +75,24 @@ struct LibraryView: View {
         model.songPageRequest = nil
       }
     }
-    .sheet(isPresented: $choosingChurch) {
-      NavigationStack { ChurchPickerView(inSheet: true) }.presentationBackground { SheetBackground() }
-    }
-    // a folder of stems (its subfolders are groups) or audio files, as one song
-    .fileImporter(isPresented: $picking, allowedContentTypes: [.folder, .audio], allowsMultipleSelection: true) { result in
-      guard case .success(let urls) = result, !urls.isEmpty else { return }
-      picked = urls
-      title = urls.count == 1 ? urls[0].deletingPathExtension().lastPathComponent : ""
-      naming = true
-    }
-    .alert("Name the Song", isPresented: $naming) {
-      TextField("Title", text: $title)
-      Button("Import") { Task { await model.importSong(picked, title: title) } }
-      Button("Cancel", role: .cancel) { picked = [] }
-    }
-    .confirmationDialog(
-      "Remove \"\(removing?.title ?? "")\" and its stems from this device?",
-      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-      titleVisibility: .visible
-    ) {
-      Button("Remove", role: .destructive) {
-        if let song = removing { Task { await model.removeDeviceSong(song) } }
-      }
-    }
+    .deviceLibraryTools(pick: $pick)
+    .deleteSongDialog($deleting)
+    .deleteBrokenDialog($deletingBroken)
+    .sheet(item: $renaming) { EditDeviceSongSheet(song: $0).themedSheet() }
   }
-
   @ViewBuilder private var emptyState: some View {
     if model.songs.isEmpty {
       if model.loadingSongs {
         ProgressView().tint(Theme.highlight)
       } else if model.showingDevice {
-        ContentUnavailableView {
-          Label("No Songs Yet", systemImage: "music.note")
-        } description: {
-          if let problem = model.problem { Text(problem) }
-        } actions: {
-          Button("Import Stems") { picking = true }.buttonStyle(.primary).frame(maxWidth: 240)
-        }
+        if model.brokenDevice.isEmpty { DeviceEmptyState(pick: $pick) }
       } else if let problem = model.problem {
         ContentUnavailableView {
-          Label("Can't Load Songs", systemImage: "wifi.exclamationmark")
+          Label(model.offline ? "Nothing Saved Yet" : "Can't Load Songs", systemImage: "wifi.exclamationmark")
         } description: {
           Text(problem)
         } actions: {
-          Button("Try Again") { Task { await model.loadSongs() } }
+          Button("Try Again") { Task { await model.retry() } }
         }
       } else {
         ContentUnavailableView("No Songs Yet", systemImage: "music.note")
@@ -119,19 +107,9 @@ struct LibraryView: View {
       if let account = model.account {
         Section(account.email) {}
         // the libraries: this device, then the person's churches (one at a time, never mixed)
-        Section {
-          if !model.onDevice {
-            Button("On This Device", systemImage: "iphone") { Task { await model.openDevice() } }
-          }
-          if model.onDevice, let church = model.activeChurch {
-            Button(church.name, systemImage: "building.2") { Task { await model.choose(church) } }
-          }
-          if model.churches.count > 1 || (model.onDevice && model.activeChurch == nil) {
-            Button("Switch Church", systemImage: "building.2") { choosingChurch = true }
-          }
-        }
+        Section("Library") { LibraryMenuContent() }
       } else {
-        Button("Sign In to a Church", systemImage: "person.crop.circle.badge.plus") { model.showingSignIn = true }
+        Button("Sign In to a Church", systemImage: "person.crop.circle.badge.plus") { model.requestSwitch(.signIn) }
       }
       Button("Storage", systemImage: "internaldrive") { showingStorage = true }
       Picker("Appearance", selection: Binding(get: { theme.mode }, set: { theme.choose($0) })) {
@@ -139,10 +117,10 @@ struct LibraryView: View {
       }
       .pickerStyle(.menu)
       if model.isSignedIn {
-        Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { Task { await model.signOut() } }
+        Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { model.confirmingSignOut = true }
       }
     } label: {
-      Label("Account", systemImage: "person.crop.circle")
+      Label("Libraries and Account", systemImage: "person.crop.circle")
     }
   }
 }
@@ -158,7 +136,7 @@ struct SongRow: View {
         if playing { Image(systemName: "waveform").foregroundStyle(Theme.highlight).accessibilityLabel("Open in the player") }
         Text(song.title)
       }
-      let facts = [song.artist, song.key].compactMap { $0 }.joined(separator: " · ")
+      let facts = [song.artist, song.key, song.isOnDevice && !song.hasStems ? "Chart only" : nil].compactMap { $0 }.joined(separator: " · ")
       if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(Theme.mutedForeground) }
     }
   }
@@ -167,13 +145,20 @@ struct SongRow: View {
 /// A song: its chart, with Play (into the player at the bottom) and the song's facts a tap away.
 struct SongDetailView: View {
   @Environment(AppModel.self) private var model
-  let song: Song
+  @Environment(\.dismiss) private var dismiss
+  /// the song as it was when the page opened; `song` is its current state (a rename shows at once)
+  let opened: Song
+  var song: Song { model.songs.first { $0.id == opened.id } ?? opened }
+  init(song: Song, serviceShift: Int? = nil) {
+    opened = song
+    self.serviceShift = serviceShift
+  }
   /// semitones a service plays it from the recording
   var serviceShift: Int?
   @State private var showingFacts = false
 
   var body: some View {
-    ChartView(song: song, serviceShift: serviceShift)
+    DeviceAwareChartView(song: song, serviceShift: serviceShift)
       .background { AppBackground() }
       .navigationTitle(song.title)
       .navigationBarTitleDisplayMode(.inline)
@@ -192,6 +177,13 @@ struct SongDetailView: View {
           Button { showingFacts = true } label: { Label("About", systemImage: "info.circle") }
         }
       }
+      // a device song deleted from its About sheet: the sheet and the page go with it
+      .onChange(of: model.songs.contains { $0.id == opened.id }) { _, present in
+        if !present, opened.isOnDevice {
+          showingFacts = false
+          dismiss()
+        }
+      }
       .sheet(isPresented: $showingFacts) {
         NavigationStack {
           List {
@@ -201,6 +193,7 @@ struct SongDetailView: View {
             if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
             if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
             LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
+            if song.isOnDevice { DeviceSongSection(song: song) }
           }
           .sheetList()
           .navigationTitle("About")

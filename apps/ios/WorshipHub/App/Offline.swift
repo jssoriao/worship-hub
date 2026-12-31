@@ -11,6 +11,9 @@ final class Connection {
   /// mobile data, a hotspot or Low Data Mode: stems wait for a yes, and come in the smaller quality
   private(set) var metered = false
 
+  /// called when the path comes back (a hint to catch up: whether the server answers is decided by the request itself)
+  var onReconnect: (@MainActor () -> Void)?
+
   private let monitor = NWPathMonitor()
 
   private init() {
@@ -18,8 +21,10 @@ final class Connection {
       let online = path.status == .satisfied
       let metered = path.isExpensive || path.isConstrained
       Task { @MainActor in
+        let back = online && !Connection.shared.online
         Connection.shared.online = online
         Connection.shared.metered = metered
+        if back { Connection.shared.onReconnect?() }
       }
     }
     monitor.start(queue: DispatchQueue(label: "connection"))
@@ -55,7 +60,20 @@ enum OfflinePrefs {
     set { store.set(newValue, forKey: "offline.stemsOnMobileData") }
   }
 
-  static func forget() {}
+  /// The church opened offline that the server has not been told about (kept across launches, gone with the saved data).
+  static var offlineChoice: String? {
+    get { store.string(forKey: "offline.choice") }
+    set { store.set(newValue, forKey: "offline.choice") }
+  }
+  /// The signed-in person last had This Device's songs open (the next launch opens them again).
+  static var onDevice: Bool {
+    get { store.bool(forKey: "library.onDevice") }
+    set { store.set(newValue, forKey: "library.onDevice") }
+  }
+  static func forget() {
+    store.removeObject(forKey: "offline.choice")
+    store.removeObject(forKey: "library.onDevice")
+  }
 }
 
 extension Int64 {

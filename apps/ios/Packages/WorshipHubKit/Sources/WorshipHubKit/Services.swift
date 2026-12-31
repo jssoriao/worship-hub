@@ -52,37 +52,43 @@ public struct Service: Sendable, Hashable, Identifiable, Codable {
 extension WorshipHub {
   /// The church's services, newest first.
   public func services() async throws -> [ServiceSummary] {
-    switch try await client.listServices() {
-    case .ok(let r):
-      return try r.body.json.services.map { ServiceSummary(id: $0.id, date: $0.date, time: $0.time, title: $0.title, notes: $0.notes, songs: Int($0.songs)) }
-    case .unauthorized: throw signedOut()
-    case .conflict: throw APIError.noActiveChurch
-    case .forbidden(let r): throw APIError.refused(try r.body.json.error)
-    case .undocumented(let status, _): throw APIError.unexpected(status: status)
+    try await call { () async throws -> [ServiceSummary] in
+      switch try await client.listServices() {
+      case .ok(let r):
+        return try r.body.json.services.map { ServiceSummary(id: $0.id, date: $0.date, time: $0.time, title: $0.title, notes: $0.notes, songs: Int($0.songs)) }
+      case .unauthorized: throw signedOut()
+      case .conflict: throw APIError.noActiveChurch
+      case .forbidden(let r): throw APIError.refused(try r.body.json.error)
+      case .undocumented(let status, _): throw APIError.unexpected(status: status)
+      }
     }
   }
 
   /// A service with its lines, in order.
   public func service(_ id: String) async throws -> Service? {
-    switch try await client.getService(path: .init(serviceId: id)) {
-    case .ok(let r): return Self.service(try r.body.json.service)
-    case .notFound: return nil
-    case .unauthorized: throw signedOut()
-    case .conflict: throw APIError.noActiveChurch
-    case .forbidden(let r): throw APIError.refused(try r.body.json.error)
-    case .undocumented(let status, _): throw APIError.unexpected(status: status)
+    try await call { () async throws -> Service? in
+      switch try await client.getService(path: .init(serviceId: id)) {
+      case .ok(let r): return Self.service(try r.body.json.service)
+      case .notFound: return nil
+      case .unauthorized: throw signedOut()
+      case .conflict: throw APIError.noActiveChurch
+      case .forbidden(let r): throw APIError.refused(try r.body.json.error)
+      case .undocumented(let status, _): throw APIError.unexpected(status: status)
+      }
     }
   }
 
   /// The first service on or after `from` ("2027-01-03", today by default), with its lines; nil when there is none.
   public func nextService(from: String = WorshipHub.today()) async throws -> Service? {
-    switch try await client.getNextService(query: .init(from: from)) {
-    case .ok(let r): return try r.body.json.service.map(Self.service)
-    case .badRequest(let r): throw APIError.refused(try r.body.json.error)
-    case .unauthorized: throw signedOut()
-    case .conflict: throw APIError.noActiveChurch
-    case .forbidden(let r): throw APIError.refused(try r.body.json.error)
-    case .undocumented(let status, _): throw APIError.unexpected(status: status)
+    try await call { () async throws -> Service? in
+      switch try await client.getNextService(query: .init(from: from)) {
+      case .ok(let r): return try r.body.json.service.map(Self.service)
+      case .badRequest(let r): throw APIError.refused(try r.body.json.error)
+      case .unauthorized: throw signedOut()
+      case .conflict: throw APIError.noActiveChurch
+      case .forbidden(let r): throw APIError.refused(try r.body.json.error)
+      case .undocumented(let status, _): throw APIError.unexpected(status: status)
+      }
     }
   }
 

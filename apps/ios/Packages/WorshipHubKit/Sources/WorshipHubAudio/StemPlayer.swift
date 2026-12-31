@@ -292,6 +292,11 @@ public final class StemPlayer {
   }
 
   // MARK: Click
+  /// Replaces the click track (a preview of beats not saved yet); while playing, the clicks start again from the position.
+  public func setBeats(_ beats: [ClickBeat]) {
+    self.beats = beats.sorted { $0.time < $1.time }
+    if isPlaying { seek(to: position) }
+  }
 
   /// The click on or off, and its volume (0...1). From the next beat.
   public func setClick(on: Bool, volume: Float? = nil) {
