@@ -157,7 +157,15 @@ final class AppModel {
       if !isSignedIn { showingSignIn = true }
     case .openIn: await openDevice(claimed: claim)
     }
-    if request == .openIn, claim.map(libraryToken.isCurrent) ?? true { await startPendingImport() }
+    if request == .openIn {
+      if claim.map(libraryToken.isCurrent) ?? true {
+        await startPendingImport()
+      } else {
+        // a later choice overtook the import: an app-owned copy goes, a file the person owns is never touched
+        if let copy = pendingImport?.cleanup { try? FileManager.default.removeItem(at: copy) }
+        pendingImport = nil
+      }
+    }
   }
   /// Shows the device's songs (and closes a church's open song).
   func openDevice(claimed: LibraryToken? = nil) async {
@@ -188,7 +196,7 @@ final class AppModel {
     problem = nil
     switchFailure = nil
     if claimed == nil { libraryToken.advance(); switchingTo = nil }
-    let token = libraryToken
+    let token = claimed ?? libraryToken
     await switches.run(captured: token, current: { self.libraryToken }) {
       self.api.wantChurch(church.id)
       if !self.offline && Connection.shared.online { try? await self.api.ensureChurch() }
@@ -395,7 +403,7 @@ final class AppModel {
     if SwitchPolicy.needsPrompt(open: openSongLibrary, destination: .device) {
       switchRequest = .openIn
     } else {
-      Task { await startPendingImport() }
+      begin(.openIn)
     }
   }
   func startPendingImport() async {
@@ -623,8 +631,7 @@ final class AppModel {
     if player.song?.isOnDevice != true { showingPlayer = false }
     await player.forgetEverything()
     _ = api.takeSession()
-    await forgetSaved()
-    await showSignedOut()
+    await sessionEnded()
     switchFailureTitle = "Signed Out of Churches"
     switchFailure = "It's been too long without a connection. Sign in again when you're online to open your church's songs."
   }
@@ -731,8 +738,7 @@ final class AppModel {
         }
       }
       guard let fromServer = try await api.account() else {
-        await forgetSaved()
-        await showSignedOut()
+        await sessionEnded()
         return
       }
       await confirmed(fromServer)
@@ -791,8 +797,7 @@ final class AppModel {
     } catch {
       guard libraryToken.isCurrent(token) else { return }
       if SessionVerdict.classify(error) == .ended {
-        await forgetSaved()
-        await showSignedOut()
+        await sessionEnded()
         return
       }
       if !api.hasSession {
@@ -831,6 +836,13 @@ final class AppModel {
     }
   }
 
+  /// The server ended the session (not the person): signed out, church downloads gone, and the person is told.
+  private func sessionEnded() async {
+    await forgetSaved()
+    await showSignedOut()
+    switchFailureTitle = "Signed Out"
+    switchFailure = "Your session ended or you were removed from your church. Sign in again to open your church's songs. Songs on This Device stay."
+  }
   /// Nobody is signed in: the device's songs.
   private func showSignedOut() async {
     switchingTo = nil
@@ -875,8 +887,7 @@ final class AppModel {
     let old = api.takeSession()
     Task { [api] in await api.endOnServer(old) }
     await player.forgetEverything()
-    await forgetSaved()
-    await showSignedOut()
+    await sessionEnded()
   }
 
   /// Nothing of the church stays on the device.
@@ -904,7 +915,7 @@ final class AppModel {
     switchFailure = nil
     switchFailureTitle = "Can't Switch"
     if claimed == nil { libraryToken.advance() }
-    let token = libraryToken
+    let token = claimed ?? libraryToken
     await switches.run(captured: token, current: { self.libraryToken }) { await self.switchChurch(church, token: token) }
   }
   /// What the server must be on for the library on screen: the church shown, told before any church request.
@@ -938,8 +949,7 @@ final class AppModel {
         return
       }
       guard let found else {
-        await forgetSaved()
-        await showSignedOut()
+        await sessionEnded()
         return
       }
       await confirmed(found)
@@ -951,8 +961,7 @@ final class AppModel {
         return
       }
       if SessionVerdict.classify(error) == .ended {
-        await forgetSaved()
-        await showSignedOut()
+        await sessionEnded()
         return
       }
       if OfflineSwitch.wasRemoved(error) {
@@ -1048,8 +1057,7 @@ final class AppModel {
     } catch {
       guard libraryToken.isCurrent(token) else { return }
       if SessionVerdict.classify(error) == .ended {
-        await forgetSaved()
-        await showSignedOut()
+        await sessionEnded()
         return
       }
       if OfflineSwitch.wasRemoved(error) {
