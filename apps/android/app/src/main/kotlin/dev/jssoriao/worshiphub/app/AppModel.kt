@@ -100,6 +100,22 @@ class AppModel(val api: WorshipHub, context: Context) {
 
     /** The saved copy of an answer about the active church, if any. */
     fun <T> savedValue(serializer: KSerializer<T>, name: String): T? = saved.value(serializer, savedKey(name))
+    /**
+     * Every song title this device can name: the saved song list of each church, this device's own songs, and what is on screen. The storage list
+     * uses it, because it shows what is saved for the church while the screen may be showing this device's songs (or the other way round).
+     */
+    suspend fun knownTitles(): Map<String, String> {
+        val onScreen = songs
+        val onChurches = churches
+        return withContext(Dispatchers.IO) {
+            val titles = mutableMapOf<String, String>()
+            // the saved song list of every church this person is in: files are kept by song id, whichever church the song belongs to
+            for (church in onChurches) saved.value(SONGS, "${church.id}/songs").orEmpty().forEach { titles[it.id] = it.title }
+            device.list().forEach { titles[it.song.id] = it.song.title }
+            onScreen.forEach { titles[it.id] = it.title }
+            titles
+        }
+    }
 
     /** Asks the server, and saves what it answers (for showing at once next time, and offline). */
     suspend fun <T> fresh(serializer: KSerializer<T>, name: String, fetch: suspend () -> T): T =
@@ -341,6 +357,8 @@ class AppModel(val api: WorshipHub, context: Context) {
 
     /** Old and least played songs go (5 days unplayed, then the least recently played while over 1 GB). */
     fun tidy() {
+        // a stem two songs share (the same song in two churches) is kept once
+        player.files.dedupe()
         player.files.tidy(keep = kept)
     }
 

@@ -142,10 +142,16 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   Setting: "Stems on Mobile Data".
 - **Tidying** (on launch): songs not played for 5 days go, then the least recently played while over 1 GB. The next
   service's songs and the open song stay.
+- **A stem is on the phone once**: a song two churches share is two songs (two song ids, each church's own chart and
+  analysis, saved apart) with the same audio. A stem with the same quality, name and fingerprint is never downloaded
+  twice: it is a hard link to the file the other song already has, each song keeps its own folder (removing one song
+  never takes the file from the other), and "used" and the 1 GB limit count it once. On launch a pass joins copies that were
+  saved before (same name, same size, same bytes). Tidying looks at the total again after each song it removes.
 - **The next service**: its songs' charts, analyses and manifests are saved ahead (small); their stems download only when
   a song is opened. Nobody is asked to download a service.
-- **Storage** (account menu, low key): Quality, Stems on Mobile Data, space used of 1 GB, and each song on the device
-  with its size, what it has (stems and qualities, chart, lyrics), when it was downloaded and last played. Swipe (or a
+- **Storage** (account menu, low key): Quality, Stems on Mobile Data, space used of 1 GB (a shared stem counts once), and
+  each song of any of the person's churches or of this device, by its real title ("Removed song" only for a song in none
+  of their saved lists), with its size, what it has (stems and qualities, chart, lyrics), when it was downloaded and last played. Swipe (or a
   button) to remove one; Remove All.
 
 ## Where songs come from (planned)

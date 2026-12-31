@@ -30,10 +30,10 @@ private func tempFolder() -> URL {
 }
 
 @Suite struct StemStorage {
-  private func song(_ id: String, bytes: Int, in root: URL) throws {
+  private func song(_ id: String, bytes: Int, in root: URL, file: String = "bass.mp3", fill: UInt8 = 0) throws {
     let folder = root.appendingPathComponent(id).appendingPathComponent("standard", isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    try Data(count: bytes).write(to: folder.appendingPathComponent("bass.mp3"))
+    try Data(repeating: fill, count: bytes).write(to: folder.appendingPathComponent(file))
   }
 
   @Test func reportsEachSongAndTidiesIdleThenLeastPlayed() async throws {
@@ -53,6 +53,63 @@ private func tempFolder() -> URL {
     let removed = await files.tidy(keep: ["kept"], now: now, limit: 300)
     #expect(removed == ["old", "a"])
     #expect(await files.report().map(\.songId) == ["c", "b", "kept"])
+  }
+
+  @Test func aStemTwoSongsShareIsOnThePhoneOnce() async throws {
+    let root = tempFolder()
+    let files = StemFiles(api: WorshipHub(tokens: MemoryTokenStore()), root: root)
+    // the same song saved by two churches, before stems were linked: two copies
+    try song("church1", bytes: 100, in: root, file: "a1b2-bass.mp3")
+    try song("church2", bytes: 100, in: root, file: "a1b2-bass.mp3")
+    #expect(await files.report().reduce(0) { $0 + $1.bytes } == 200)
+    #expect(await files.dedupe() == 100)
+    #expect(await files.total() == 100)
+    // both songs still have their stem; removing one leaves the other's file
+    #expect(await files.report().map(\.bytes) == [100, 100])
+    await files.remove("church1")
+    #expect(await files.report().map(\.songId) == ["church2"])
+    #expect(await files.total() == 100)
+    // nothing left to join the second time
+    #expect(await files.dedupe() == 0)
+  }
+
+  @Test func differentFilesWithTheSameNameAreLeftAlone() async throws {
+    let root = tempFolder()
+    let files = StemFiles(api: WorshipHub(tokens: MemoryTokenStore()), root: root)
+    try song("a", bytes: 100, in: root, file: "bass.mp3", fill: 0)
+    try song("b", bytes: 100, in: root, file: "bass.mp3", fill: 7)
+    try song("c", bytes: 50, in: root, file: "bass.mp3", fill: 0)
+    #expect(await files.dedupe() == 0)
+    #expect(await files.total() == 250)
+  }
+
+  @Test func aStemAnotherSongHasIsLinkedNotDownloaded() async throws {
+    let root = tempFolder()
+    let files = StemFiles(api: WorshipHub(tokens: MemoryTokenStore()), root: root)
+    try song("church1", bytes: 100, in: root, file: "a1b2-bass.mp3")
+    let target = root.appendingPathComponent("church2/standard/a1b2-bass.mp3")
+    #expect(await files.linkTwin(at: target))
+    #expect(FileManager.default.fileExists(atPath: target.path))
+    #expect(await files.total() == 100)
+    // another fingerprint is another file: nothing to link
+    #expect(await files.linkTwin(at: root.appendingPathComponent("church2/standard/ffff-bass.mp3")) == false)
+    // another quality is another file too
+    #expect(await files.linkTwin(at: root.appendingPathComponent("church2/saver/a1b2-bass.mp3")) == false)
+  }
+
+  @Test func tidyCountsASharedStemOnce() async throws {
+    let root = tempFolder()
+    let files = StemFiles(api: WorshipHub(tokens: MemoryTokenStore()), root: root)
+    try song("a", bytes: 100, in: root, file: "a1b2-bass.mp3")
+    try song("b", bytes: 100, in: root, file: "a1b2-bass.mp3")
+    await files.dedupe()
+    let now = Date()
+    await files.touch("a", at: now.addingTimeInterval(-2))
+    await files.touch("b", at: now.addingTimeInterval(-1))
+    // 100 bytes on the phone, so a 100-byte limit removes nothing (two copies would have removed "a")
+    #expect(await files.tidy(keep: [], now: now, limit: 100).isEmpty)
+    // over the limit: the least played goes, the shared file stays for the other song
+    #expect(await files.tidy(keep: [], now: now, limit: 50) == ["a", "b"])
   }
 
   @Test func aSongNeverPlayedCountsFromItsDownload() async throws {
