@@ -705,6 +705,8 @@ final class AppModel {
       await applyDebugAge()
     #endif
     let token = libraryToken
+    // only a session this device had can end; with none (a fresh install, or after Sign Out) the app just opens signed out
+    let hadSession = api.hasSession
     if api.hasSession, account == nil {
       // shown at once (also offline) while the session is checked, while the offline limit allows
       let savedAccount = await saved.value(Account.self, SavedKey.account)
@@ -738,7 +740,7 @@ final class AppModel {
         }
       }
       guard let fromServer = try await api.account() else {
-        await sessionEnded()
+        if hadSession { await sessionEnded() } else { await showSignedOut() }
         return
       }
       await confirmed(fromServer)
@@ -887,7 +889,9 @@ final class AppModel {
     let old = api.takeSession()
     Task { [api] in await api.endOnServer(old) }
     await player.forgetEverything()
-    await sessionEnded()
+    // the person signed out: no "session ended" alert
+    await forgetSaved()
+    await showSignedOut()
   }
 
   /// Nothing of the church stays on the device.
@@ -910,6 +914,11 @@ final class AppModel {
   private let switches = ChoiceQueue()
   /// Church switches run one at a time, in the order asked. The choice is counted when it is asked for (a later choice, church or
   /// device, makes every earlier one write nothing, even one still waiting its turn).
+  /// Counts a choice at the tap, before its task starts (rapid choices keep their order): pass the result to `choose`.
+  func claimChoice() -> LibraryToken {
+    libraryToken.advance()
+    return libraryToken
+  }
   func choose(_ church: Church, claimed: LibraryToken? = nil) async {
     problem = nil
     switchFailure = nil

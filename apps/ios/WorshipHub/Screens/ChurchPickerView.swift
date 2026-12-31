@@ -27,8 +27,10 @@ struct ChurchPickerView: View {
       .themedRow()
       ForEach(model.churches) { church in
         Button {
+          // counted at the tap, so a quicker later tap always wins
+          let claim = model.claimChoice()
           Task {
-            await model.choose(church)
+            await model.choose(church, claimed: claim)
             if model.problem == nil { dismiss() }
           }
         } label: {
