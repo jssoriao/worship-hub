@@ -33,9 +33,15 @@ struct ChurchPickerView: View {
           }
         } label: {
           HStack {
-            Text(church.name).foregroundStyle(Theme.foreground)
+            VStack(alignment: .leading, spacing: 0) {
+              Text(church.name).foregroundStyle(Theme.foreground)
+              if model.offline, !model.churchesWithSaved.contains(church.id) {
+                Text("Nothing saved").font(.footnote).foregroundStyle(Theme.mutedForeground)
+              }
+            }
             Spacer()
-            if church.id == model.activeChurch?.id { Image(systemName: "checkmark").foregroundStyle(Theme.highlight) }
+            if model.switchingTo == church.name { ProgressView() }
+            else if church.id == model.activeChurch?.id { Image(systemName: "checkmark").foregroundStyle(Theme.highlight) }
           }
         }
         .themedRow()

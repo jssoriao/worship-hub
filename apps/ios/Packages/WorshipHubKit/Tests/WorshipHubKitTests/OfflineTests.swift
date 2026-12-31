@@ -144,7 +144,7 @@ private func tempFolder() -> URL {
       Issue.record("answered")
     } catch {
       #expect(error.isOffline)
-      #expect(error.message == "You're offline.")
+      #expect(error.message == "Not saved yet. Connect once to open it.")
     }
   }
 }

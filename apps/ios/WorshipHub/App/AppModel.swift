@@ -119,16 +119,19 @@ final class AppModel {
     case .device: await openDevice()
     case .church(let church):
       if church.id == activeChurch?.id {
-        // the church already on the account: its saved copy shows at once, with or without signal
+        // the church already on the account: its saved copy shows at once, with or without signal.
+        // A switch to another church still waiting is cancelled by this choice (it is a later choice).
         if onDevice {
           let hasSaved = await saved.entry(savedKey(SavedKey.songs)) != nil
           if let message = OfflineSwitch.returnRefusal(churchName: church.name, hasSavedSongs: hasSaved, offline: offline || !Connection.shared.online) {
             switchFailureTitle = "Can't Switch"
             switchFailure = message
-          } else {
-            await showSavedChurch()
+            return
           }
+        } else if switchingTo == nil {
+          return
         }
+        await returnToActive(church)
       } else {
         await choose(church)
       }
@@ -156,10 +159,22 @@ final class AppModel {
     }
     await reloadDevice()
   }
-  /// Leaves the device library for the active church, from its saved list; the list refreshes when there is signal.
-  private func showSavedChurch() async {
+  /// Back to the church already on the account, in the same order as every other choice: the server is told this church first
+  /// (so an overtaken switch to another church can never answer under its name), then the saved list shows.
+  private func returnToActive(_ church: Church) async {
+    problem = nil
+    switchFailure = nil
     libraryToken.advance()
     let token = libraryToken
+    await switches.run(captured: token, current: { self.libraryToken }) {
+      self.api.wantChurch(church.id)
+      if !self.offline && Connection.shared.online { try? await self.api.ensureChurch() }
+      guard self.libraryToken.isCurrent(token) else { return }
+      await self.showSavedChurch(token: token)
+    }
+  }
+  /// Leaves the device library (or a switch still waiting) for the active church, from its saved list; the list refreshes when there is signal.
+  private func showSavedChurch(token: LibraryToken) async {
     if player.song?.isOnDevice == true {
       player.close()
       showingPlayer = false

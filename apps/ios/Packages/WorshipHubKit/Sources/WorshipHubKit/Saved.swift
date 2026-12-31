@@ -193,7 +193,7 @@ extension Error {
 
   /// What to show for it: short when offline.
   public var message: String {
-    if isOffline || isUnreachable { return "You're offline." }
+    if isOffline || isUnreachable { return "Not saved yet. Connect once to open it." }
     if let error = self as? ClientError { return error.underlyingError.message }
     return localizedDescription
   }

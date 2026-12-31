@@ -127,3 +127,54 @@ import Testing
     #expect(((try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(".staging").path)) ?? []).isEmpty)
   }
 }
+@Suite @MainActor struct ReturningToTheActiveChurch {
+  /// A -> B (blocked on the network) -> device -> A: B must finish before A's job runs, and B must write nothing.
+  @Test func aChoiceOfTheCurrentChurchRunsAfterAnOvertakenSwitchAndOnlyItWrites() async {
+    let queue = ChoiceQueue()
+    var token = LibraryToken()
+    var log: [String] = []
+    var gate: CheckedContinuation<Void, Never>?
+    token.advance()
+    let bToken = token
+    let b = Task { @MainActor in
+      await queue.run(captured: bToken, current: { token }) {
+        log.append("B starts")
+        await withCheckedContinuation { gate = $0 }
+        log.append("B ends")
+      }
+    }
+    while gate == nil { await Task.yield() }
+    token.advance()  // On This Device
+    token.advance()  // back to A (cancels the pending B)
+    let aToken = token
+    let a = Task { @MainActor in
+      await queue.run(captured: aToken, current: { token }) { log.append("A shows") }
+    }
+    await Task.yield()
+    #expect(log == ["B starts"])  // A waits for B's activation to finish
+    gate?.resume()
+    await b.value
+    await a.value
+    #expect(log == ["B starts", "B ends", "A shows"])
+  }
+  @Test func aSwitchStillWaitingWritesNothingOnceTheCurrentChurchIsChosen() async {
+    let queue = ChoiceQueue()
+    var token = LibraryToken()
+    var log: [String] = []
+    var gate: CheckedContinuation<Void, Never>?
+    let first = Task { @MainActor in
+      let t = token
+      await queue.run(captured: t, current: { token }) { await withCheckedContinuation { gate = $0 } }
+    }
+    while gate == nil { await Task.yield() }
+    token.advance()
+    let c = token
+    let second = Task { @MainActor in await queue.run(captured: c, current: { token }) { log.append("current church") } }
+    token.advance()  // a third choice before the second gets its turn
+    let c3 = token
+    let third = Task { @MainActor in await queue.run(captured: c3, current: { token }) { log.append("third") } }
+    gate?.resume()
+    await first.value; await second.value; await third.value
+    #expect(log == ["third"])
+  }
+}
