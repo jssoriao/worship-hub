@@ -160,6 +160,14 @@ private func tempFolder() -> URL {
     let titles = await store.savedSongTitles()
     #expect(titles == ["song_a": "One", "song_b": "Two"])
   }
+  @Test func aSharedSongNamesBothChurches() async throws {
+    let store = SavedStore(root: tempFolder())
+    await store.save([song("song_a", "One")], for: SavedKey.songs(church: "org_a"))
+    await store.save([song("song_a", "One"), song("song_b", "Two")], for: SavedKey.songs(church: "org_b"))
+    let found = await store.savedSongChurches()
+    #expect(found["song_a"]?.sorted() == ["org_a", "org_b"])
+    #expect(found["song_b"] == ["org_b"])
+  }
   @Test func aRemovedChurchTitlesGo() async throws {
     let store = SavedStore(root: tempFolder())
     await store.save([song("song_a", "One")], for: SavedKey.songs(church: "org_a"))

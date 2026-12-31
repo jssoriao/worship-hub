@@ -53,6 +53,7 @@ struct BeatsSheet: View {
         if draft.along == nil { settings } else { tapAlong }
         if let message { Section { Text(message).foregroundStyle(Theme.warning) } }
       }
+      .appList()
       .navigationTitle("Beat")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -114,7 +115,7 @@ struct BeatsSheet: View {
         Text("Tap every beat while the song plays from the start.")
       }
       if hasBeats {
-        Section { Button("Clear Beats", role: .destructive) { save(nil) } }
+        Section { Button("Clear Beats", role: .destructive) { save(nil) }.foregroundStyle(Theme.destructive) }
       }
     }
   }

@@ -54,7 +54,7 @@ struct DeviceChartMenuButtons: View {
   var body: some View {
     Group {
       Button(hasChart ? "Replace Chart…" : "Add a Chart…", systemImage: "doc.badge.plus") { intake = true }
-      if hasChart { Button("Remove Chart", systemImage: "trash", role: .destructive) { removing = true } }
+      if hasChart { Button("Remove Chart", systemImage: "trash", role: .destructive) { removing = true }.foregroundStyle(Theme.destructive) }
     }
     .sheet(isPresented: $intake) { ChartIntakeSheet(song: song).themedSheet() }
     .confirmationDialog("Remove the chart of \"\(song.title)\"?", isPresented: $removing, titleVisibility: .visible) {
@@ -79,6 +79,7 @@ struct EditDeviceSongSheet: View {
         TextField("Key", text: $key).font(.body).textInputAutocapitalization(.characters).autocorrectionDisabled()
         if let problem { Text(problem).foregroundStyle(Theme.destructive) }
       }
+      .appList()
       .navigationTitle("Edit Song")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -196,7 +197,7 @@ struct DeviceSongSection: View {
         Text("Saved on this device only.")
       }
       Section {
-        Button("Delete Song", systemImage: "trash", role: .destructive) { deleting = song }
+        Button("Delete Song", systemImage: "trash", role: .destructive) { deleting = song }.foregroundStyle(Theme.destructive)
       }
     }
     .task(id: model.chartRevision[song.id, default: 0]) { entry = await model.deviceEntry(song) }

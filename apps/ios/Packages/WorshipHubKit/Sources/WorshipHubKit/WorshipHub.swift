@@ -91,6 +91,13 @@ public struct WorshipHub: Sendable {
   public func account() async throws -> Account? {
     guard hasSession else { return nil }
     do {
+      return try await Self.within(Self.networkWait) { try await self.sessionAccount() }
+    } catch APIError.signedOut {
+      return nil
+    }
+  }
+  private func sessionAccount() async throws -> Account? {
+    do {
       return try await call { () async throws -> Account? in
         switch try await client.getSession(query: .init()) {
         case .ok(let r):

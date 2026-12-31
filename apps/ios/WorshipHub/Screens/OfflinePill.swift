@@ -12,16 +12,23 @@ struct OfflinePill: View {
     return "Offline · showing saved copy"
   }
   var body: some View {
-    if model.offline || model.pendingChurch != nil {
+    if let name = model.switchingTo {
+      Label {
+        Text("Switching to \(name)…")
+      } icon: {
+        ProgressView()
+      }
+      .font(.footnote.weight(.medium))
+      .foregroundStyle(Theme.foreground)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 6)
+      .glassEffect(.regular, in: .capsule)
+      .padding(.vertical, 4)
+    } else if model.offline || model.pendingChurch != nil {
       VStack(spacing: 2) {
         Label(line, systemImage: "wifi.slash")
           .font(.footnote.weight(.medium))
           .foregroundStyle(Theme.foreground)
-        if let pending = model.pendingChurch, !model.showingDevice {
-          Text("\(pending.name) opened offline. The server is told when you're back online.")
-            .font(.caption)
-            .foregroundStyle(Theme.mutedForeground)
-        }
       }
       .multilineTextAlignment(.center)
       .padding(.horizontal, 14)

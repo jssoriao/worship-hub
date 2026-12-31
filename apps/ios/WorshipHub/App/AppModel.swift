@@ -41,7 +41,11 @@ final class AppModel {
   /// songs on this device only: no account, outside every church
   let device = DeviceLibrary()
   /// a signed-in person chose this device's songs instead of a church
-  private(set) var onDevice = false
+  private(set) var onDevice = false {
+    didSet { OfflinePrefs.onDevice = onDevice }
+  }
+  /// the church a switch is waiting for (the offline note says so)
+  private(set) var switchingTo: String?
   /// the sign-in screen, over the device's songs
   var showingSignIn = false
 
@@ -57,7 +61,11 @@ final class AppModel {
     self.api = api
     files = StemFiles(api: api)
     player = PlayerModel(api: api, saved: saved, files: files, device: device)
+    // the last library is the one that opens again (a signed-in person who left on This Device)
+    onDevice = api.hasSession && OfflinePrefs.onDevice
     Connection.shared.onReconnect = { [weak self] in Task { await self?.reconcile() } }
+    // any church request that finds the person removed (first after the network came back) runs the one cleanup
+    api.onChurchRemoved { [weak self] id in Task { @MainActor in await self?.churchRemoved(id) } }
   }
 
   // MARK: This device's songs
@@ -451,6 +459,11 @@ final class AppModel {
     for song in songs { titles[song.id] = song.title }
     return titles
   }
+  /// The names of the churches that keep each saved song (the storage list says whose copy a row is).
+  func savedSongChurchNames() async -> [String: [String]] {
+    let names = Dictionary(churches.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+    return await saved.savedSongChurches().mapValues { $0.compactMap { names[$0] }.sorted() }
+  }
   /// The saved copy of an answer, if any.
   func savedValue<T: Decodable & Sendable>(_ type: T.Type, _ name: String) async -> T? { await saved.value(type, savedKey(name)) }
 
@@ -563,14 +576,18 @@ final class AppModel {
     switchFailureTitle = "Signed Out of Churches"
     switchFailure = "It's been too long without a connection. Sign in again when you're online to open your church's songs."
   }
+  private var removedAt: [String: Date] = [:]
   /// The server says the person is no longer in `id`: its saved copies go, and the server's church (or the picker) shows.
-  private func churchRemoved(_ id: String, name known: String? = nil) async {
+  private func churchRemoved(_ id: String, name known: String? = nil, wasShown shown: Bool? = nil) async {
+    // the same removal is found by several requests at once: it is handled once
+    if let at = removedAt[id], Date().timeIntervalSince(at) < 5 { return }
+    removedAt[id] = Date()
     let name = known ?? churches.first { $0.id == id }?.name ?? "that church"
     libraryToken.advance()
     let token = libraryToken
     if api.wantedChurch == id { api.clearWantedChurch() }
     if offlineChoice == id { offlineChoice = nil }
-    let wasShown = !onDevice && account?.activeChurchId == id
+    let wasShown = shown ?? (!onDevice && account?.activeChurchId == id)
     if wasShown {
       player.close()
       showingPlayer = false
@@ -636,7 +653,10 @@ final class AppModel {
       if await leaseAllows(), libraryToken.isCurrent(token) {
         account = savedAccount
         churches = savedChurches
-        if activeChurch != nil, await saved.entry(savedKey(SavedKey.songs)) != nil {
+        if onDevice {
+          phase = .ready
+          await reloadDevice()
+        } else if activeChurch != nil, await saved.entry(savedKey(SavedKey.songs)) != nil {
           songs = Self.sorted(await savedValue([Song].self, SavedKey.songs) ?? [])
           if libraryToken.isCurrent(token) { phase = .ready }
         }
@@ -673,18 +693,21 @@ final class AppModel {
         await saved.save(found, for: SavedKey.account)
       }
       let churchChanged = account?.activeChurchId != found.activeChurchId
+      // the removed church's songs leave the screen before the fallback church takes its place
+      let removedWasShown = removed.map { !onDevice && account?.activeChurchId == $0 }
       account = found
       churches = fetched
       await saved.save(churches, for: SavedKey.churches)
       await refreshSavedChurches()
       if let removed {
-        await churchRemoved(removed, name: removedName)
+        await churchRemoved(removed, name: removedName, wasShown: removedWasShown)
         return
       }
       guard libraryToken.isCurrent(token) else { return }
       if onDevice {
         phase = .ready
         noteReachable()
+        await reloadDevice()
         return
       }
       if activeChurch == nil {
@@ -725,6 +748,7 @@ final class AppModel {
         await noteUnreachable(churchScope)
         if onDevice {
           phase = .ready
+          await reloadDevice()
         } else {
           phase = .ready
           // the saved list, the open song back in the dock
@@ -821,6 +845,8 @@ final class AppModel {
   }
   private func switchChurch(_ church: Church, token: LibraryToken) async {
     let previous = account?.activeChurchId
+    switchingTo = church.name
+    defer { if switchingTo == church.name { switchingTo = nil } }
     do {
       // the choice is a wish until the server confirms it (one at a time, so a slower earlier attempt never lands after it)
       api.wantChurch(church.id)

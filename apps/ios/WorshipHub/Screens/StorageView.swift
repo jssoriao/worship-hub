@@ -19,6 +19,8 @@ struct StorageView: View {
     let title: String
     let stems: SongStorage?
     let files: [SavedStore.SavedFile]
+    /// the churches whose list holds this song (more than one when churches share it)
+    var churchNames: [String] = []
     var bytes: Int64 { (stems?.bytes ?? 0) + files.reduce(0) { $0 + $1.bytes } }
     var updated: Date? { ([stems?.downloaded] + files.map(\.savedAt)).compactMap { $0 }.max() }
   }
@@ -75,13 +77,14 @@ struct StorageView: View {
     .task { await load() }
     .onChange(of: quality) { _, now in OfflinePrefs.quality = now }
     .onChange(of: onMobileData) { _, now in OfflinePrefs.stemsOnMobileData = now }
-    .confirmationDialog("Remove everything saved on this device?", isPresented: $confirmingRemoveAll, titleVisibility: .visible) {
+    .confirmationDialog("Remove all church downloads? Songs on This Device stay.", isPresented: $confirmingRemoveAll, titleVisibility: .visible) {
       Button("Remove All", role: .destructive) { Task { await removeAll() } }
     }
   }
 
   private func detail(_ row: Row) -> String {
     var parts: [String] = []
+    if !row.churchNames.isEmpty { parts.append(row.churchNames.joined(separator: ", ")) }
     if let stems = row.stems {
       parts.append("Stems" + (stems.tiers.isEmpty ? "" : " (\(stems.tiers.map(label).joined(separator: ", ")))"))
     }
@@ -101,9 +104,10 @@ struct StorageView: View {
     let ids = Set(stems.map(\.songId)).union(files.keys).filter { !DeviceID.looksLikeDevice($0) }
     let byId = Dictionary(stems.map { ($0.songId, $0) }, uniquingKeysWith: { a, _ in a })
     let titles = await model.knownTitles()
+    let churchNames = await model.savedSongChurchNames()
     total = await model.files.total() + files.values.reduce(0) { $0 + $1.reduce(0) { $0 + $1.bytes } }
     rows = ids.map { id in
-      Row(id: id, title: titles[id] ?? "Removed song", stems: byId[id], files: files[id] ?? [])
+      Row(id: id, title: titles[id] ?? "Removed song", stems: byId[id], files: files[id] ?? [], churchNames: churchNames[id] ?? [])
     }
     .sorted { ($0.updated ?? .distantPast) > ($1.updated ?? .distantPast) }
   }

@@ -182,6 +182,10 @@ struct ServiceView: View {
       }
     } catch {
       guard model.holds(scope) else { return }
+      if OfflineSwitch.wasRemoved(error) {
+        await model.noteRemoved(scope)
+        return
+      }
       model.noteFailure(error)
       problem = error.isUnreachable && service != nil ? nil : error.message
     }

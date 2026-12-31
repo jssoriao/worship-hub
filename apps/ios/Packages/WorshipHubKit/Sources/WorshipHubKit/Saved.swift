@@ -69,6 +69,16 @@ public actor SavedStore {
     }
     return titles
   }
+  /// The churches (ids) whose saved song list holds each song id: a song two churches share appears under both.
+  public func savedSongChurches() -> [String: [String]] {
+    var found: [String: [String]] = [:]
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] where name.hasSuffix("__songs.plist") && !name.hasPrefix("song__") {
+      let key = String(name.dropLast(6)).replacingOccurrences(of: "__", with: "/")
+      guard let church = key.split(separator: "/").first.map(String.init) else { continue }
+      for song in value([Song].self, key) ?? [] where !(found[song.id]?.contains(church) ?? false) { found[song.id, default: []].append(church) }
+    }
+    return found
+  }
   /// A saved song file, for the storage screen.
   public struct SavedFile: Sendable, Hashable {
     public let path: String
@@ -148,7 +158,7 @@ extension WorshipHub {
   public func songFile(_ songId: String, _ path: String, etag: String? = nil) async throws -> FileAnswer {
     try Self.refuseDeviceSong(songId)
     // a church chosen offline is told to the server first: no file is asked for under the wrong church
-    try await ensureChurch()
+    try await ensureChurch(reportRemoval: true)
     var request = fileRequest(baseURL.appendingPathComponent("api/songs/\(songId)/\(path)"))
     request.cachePolicy = .reloadIgnoringLocalCacheData
     if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }

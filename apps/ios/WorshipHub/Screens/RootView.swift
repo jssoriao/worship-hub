@@ -13,7 +13,7 @@ struct RootView: View {
       } message: {
         Text(model.switchFailure ?? "")
       }
-      .confirmationDialog("Sign out? Saved church songs are removed from this phone.", isPresented: $model.confirmingSignOut, titleVisibility: .visible) {
+      .confirmationDialog("Sign out? Saved church songs are removed from this device.", isPresented: $model.confirmingSignOut, titleVisibility: .visible) {
         Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
         Button("Cancel", role: .cancel) {}
       } message: {

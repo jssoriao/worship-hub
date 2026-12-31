@@ -29,6 +29,10 @@ public actor ServerChurch {
   private var busy = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
   public init(store: any PendingChurchStore) { self.store = store }
+  /// Told the church id when a request found out the person is no longer in it (every loader gets this the same way).
+  private let removal = Mutex<(@Sendable (String) -> Void)?>(nil)
+  public nonisolated func onRemoved(_ handler: (@Sendable (String) -> Void)?) { removal.withLock { $0 = handler } }
+  nonisolated func notifyRemoved(_ churchId: String) { removal.withLock { $0 }?(churchId) }
   /// the church to put the server on, if the person chose one the server was not told about
   public nonisolated var wanted: String? { store.read() }
   public nonisolated func want(_ churchId: String) { store.write(churchId) }
@@ -67,9 +71,12 @@ struct ChurchGateMiddleware: ClientMiddleware {
   ) async throws -> (HTTPResponse, HTTPBody?) {
     guard !Self.open.contains(operationID) else { return try await next(request, body, baseURL) }
     let tokens = tokens
+    let wanted = server.wanted
     do {
       try await server.ensure { id in try await Self.activate(id, like: request, baseURL: baseURL, tokens: tokens, next: next) }
     } catch let error as APIError {
+      // the first request after the network came back may be any loader's: the cleanup is told here, once, for all of them
+      if error == .notInChurch, let wanted { server.notifyRemoved(wanted) }
       throw error
     } catch {
       throw APIError.churchNotSynced
@@ -110,16 +117,36 @@ extension WorshipHub {
     default: throw APIError.unexpected(status: status)
     }
   }
+  /// How long a church switch or the session check waits for a network that accepts and never answers.
+  public static let networkWait: Double = 8
+  /// `work`, or a timed-out error (an unreachable one) after `seconds`.
+  static func within<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+    try await withThrowingTaskGroup(of: T.self) { group in
+      group.addTask { try await work() }
+      group.addTask {
+        try await Task.sleep(for: .seconds(seconds))
+        throw URLError(.timedOut)
+      }
+      defer { group.cancelAll() }
+      guard let first = try await group.next() else { throw URLError(.timedOut) }
+      return first
+    }
+  }
+  /// Reports a removal found by a request (see `ServerChurch.onRemoved`).
+  public func onChurchRemoved(_ handler: (@Sendable (String) -> Void)?) { serverChurch.onRemoved(handler) }
   /// The church the server must be put on before the next church request (nil: none).
   public var wantedChurch: String? { serverChurch.wanted }
   /// The person chose this church while the server could not be told: nothing church-related is asked until it is.
   public func wantChurch(_ churchId: String) { serverChurch.want(churchId) }
   public func clearWantedChurch() { serverChurch.clear() }
   /// Tells the server about a church chosen offline. Throws `churchNotSynced` (cannot reach), `notInChurch` (removed), `signedOut`.
-  public func ensureChurch() async throws {
+  /// `reportRemoval`: a file loader's call, which tells `onChurchRemoved` like the gate does (the app's own start and switch handle the answer themselves).
+  public func ensureChurch(reportRemoval: Bool = false) async throws {
+    let wanted = serverChurch.wanted
     do {
-      try await serverChurch.ensure { id in try await self.setActiveChurch(id) }
+      try await Self.within(Self.networkWait) { try await self.serverChurch.ensure { id in try await self.setActiveChurch(id) } }
     } catch let error as APIError {
+      if reportRemoval, error == .notInChurch, let wanted { serverChurch.notifyRemoved(wanted) }
       throw error
     } catch {
       throw error.isUnreachable ? APIError.churchNotSynced : error

@@ -156,6 +156,39 @@ private let html = ["Content-Type": "text/html"]
     #expect(store.read() == "org_b")
     do { try await api.ensureChurch(); Issue.record("should throw") } catch { #expect(error.apiError == .notInChurch) }
   }
+  @Test(arguments: ["songs", "services", "service", "file", "nextService"])
+  func theFirstRequestOfAnyLoaderTellsTheRemoval(loader: String) async throws {
+    let (api, _, _, store) = hub(pending: "org_b") { request in
+      (request.path ?? "").contains("set-active") ? (403, #"{"message":"not a member"}"#, [:]) : (200, "[]", [:])
+    }
+    let told = Mutex<[String]>([])
+    api.onChurchRemoved { id in told.withLock { $0.append(id) } }
+    do {
+      switch loader {
+      case "songs": _ = try await api.songs()
+      case "services": _ = try await api.services()
+      case "service": _ = try await api.service("svc_a")
+      case "file": _ = try await api.songFile("song_a", "chart.pro")
+      default: _ = try await api.nextService()
+      }
+      Issue.record("should throw")
+    } catch { #expect(OfflineSwitch.wasRemoved(error)) }
+    #expect(told.withLock { $0 } == ["org_b"])
+    #expect(store.read() == "org_b")
+  }
+  @Test func aNetworkThatNeverAnswersTimesOutInsteadOfWaiting() async throws {
+    let started = Date()
+    do {
+      _ = try await WorshipHub.within(0.2) { () async throws -> Int in
+        try await Task.sleep(for: .seconds(30))
+        return 1
+      }
+      Issue.record("should throw")
+    } catch { #expect(error.isUnreachable) }
+    #expect(Date().timeIntervalSince(started) < 5)
+    #expect(try await WorshipHub.within(5) { 7 } == 7)
+    #expect(WorshipHub.networkWait <= 10)
+  }
   @Test func accountCallsAreNotGated() async throws {
     let (api, server, _, _) = hub(pending: "org_b", answer)
     _ = try await api.account()

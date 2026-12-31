@@ -65,7 +65,15 @@ enum OfflinePrefs {
     get { store.string(forKey: "offline.choice") }
     set { store.set(newValue, forKey: "offline.choice") }
   }
-  static func forget() { store.removeObject(forKey: "offline.choice") }
+  /// The signed-in person last had This Device's songs open (the next launch opens them again).
+  static var onDevice: Bool {
+    get { store.bool(forKey: "library.onDevice") }
+    set { store.set(newValue, forKey: "library.onDevice") }
+  }
+  static func forget() {
+    store.removeObject(forKey: "offline.choice")
+    store.removeObject(forKey: "library.onDevice")
+  }
 }
 
 extension Int64 {

@@ -264,7 +264,7 @@ public actor StemFiles {
     guard !stem.url.isFileURL else { throw APIError.refused("This song's file is missing from this device.") }
     // the same stem is here already under another song (a song two churches share): one file on the phone, linked, nothing downloaded
     if stem.version != nil, !stem.url.isFileURL, linkTwin(at: place(of: stem, in: audio)) { return place(of: stem, in: audio) }
-    try await api.ensureChurch()
+    try await api.ensureChurch(reportRemoval: true)
     var request = await api.fileRequest(stem.url)
     request.networkServiceType = urgent ? .responsiveData : .background
     let session = session

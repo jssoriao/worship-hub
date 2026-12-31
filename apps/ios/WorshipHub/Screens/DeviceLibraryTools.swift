@@ -35,12 +35,23 @@ enum ChartPick {
 /// The `+` menu: two entries.
 struct ImportMenu: View {
   @Binding var pick: ImportPick?
+  /// the main action of an empty screen: the brand button
+  var prominent = false
   var body: some View {
     Menu {
       Button("Add Stems…", systemImage: "waveform") { pick = .stems }
       Button("Chart Only…", systemImage: "music.note.list") { pick = .chartOnly }
     } label: {
-      Label("Import", systemImage: "plus")
+      if prominent {
+        Label("Import", systemImage: "plus")
+          .font(.body.weight(.semibold))
+          .foregroundStyle(Theme.brandForeground)
+          .padding(.horizontal, 28)
+          .frame(minHeight: 50)
+          .background(Theme.brandGradient, in: .capsule)
+      } else {
+        Label("Import", systemImage: "plus")
+      }
     }
   }
 }
@@ -55,7 +66,7 @@ struct DeviceEmptyState: View {
       Text("Add a folder or zip of stems, or just a chart.")
       if let problem = model.problem { Text(problem) }
     } actions: {
-      ImportMenu(pick: $pick).buttonStyle(.borderedProminent)
+      ImportMenu(pick: $pick, prominent: true)
       if !model.isSignedIn { Button("Sign In to a Church") { model.requestSwitch(.signIn) } }
     }
   }
@@ -124,6 +135,7 @@ struct ImportingSheet: View {
           }
         }
       }
+      .appList()
       .navigationTitle("Add to On This Device")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -167,6 +179,7 @@ struct ChartPreviewSheet: View {
         }
         if let problem { Section { Text(problem).foregroundStyle(Theme.destructive) } }
       }
+      .appList()
       .navigationTitle(song == nil ? "Chart Only" : "Chart")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -217,6 +230,7 @@ struct ChartIntakeSheet: View {
         }
         if let problem { Section { Text(problem).foregroundStyle(Theme.destructive) } }
       }
+      .appList()
       .navigationTitle(song == nil ? "Chart Only" : "Add a Chart")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
