@@ -159,7 +159,7 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   something is saved, Downloaded from Churches: "Church downloads" (used of the 1 GB limit, church downloads only; a stem two songs
   share counts once), Quality, Stems on Mobile Data, and Church Songs: each song of any of the person's churches by its real title
   ("Removed song" only for a song in none of their saved lists), with its size, what it has (stems and qualities, chart, lyrics),
-  when it was downloaded and last played. Swipe (or a button) to remove one; Remove All (church downloads only).
+  when it was downloaded and last played. Each row has a ⋯ menu (and a swipe) to remove one; Remove All (church downloads only).
 
 ## Offline rules (iOS; Android follows)
 Replaced rule: a church switch used to need the network. Now a church whose song list is saved on the device opens offline.
@@ -199,6 +199,7 @@ Replaced rule: a church switch used to need the network. Now a church whose song
   (which offers On This Device). Nothing is read or written under that church after this. The same cleanup runs for a church the
   fresh church list no longer has (removed while another church was open). The church named is the one whose activation was
   refused, even if the wish moved on meanwhile.
+- **Background saving of the next service** (charts, analyses, manifests) is tied to the library it started in: every library change cancels it, it checks the library before each request and before any write or removal, so a switch never deletes the previous church's saved files.
 - **Offline church access expires**: church libraries open offline only while the server confirmed the session (a working
   `get-session`) less than 14 days ago (`offlineChurchLimit`, iOS `SessionLease`) and the session's own end, as last
   reported, has not passed. A clock set back by up to a day is tolerated; an earlier one counts as expired. Each confirmation starts the 14 days
@@ -415,7 +416,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   chart-only ("Stems missing" in Storage) and is not reopened in the player at launch.
 - **Delete**: asks once, names the song and its size, permanent ("It will be deleted from this device and can't be recovered. Frees 142 MB.").
   The folder is renamed into `.trash` first; only then the player closes, the song's key/tempo settings go and the trash is emptied.
-  Delete never full-swipes (swipe order: Rename, Delete). A folder that can't be opened is deleted through the same confirmation
+  Delete never full-swipes (swipe order: Rename, Delete); Storage rows and a folder that can't be opened also have a visible ⋯ menu with Delete. A folder that can't be opened is deleted through the same confirmation
   ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
 - **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat" / "Chart only" / "Stems missing" / "Can't open
   this song", or one "Nothing saved" row); church downloads are a separate section ("Downloaded from Churches", with "Church downloads"
@@ -427,7 +428,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
 `ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E;
 `DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
 
-**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal; switching to another church offline works from its saved copy (see "Offline rules") and a church with nothing saved shows "Nothing saved for <church> yet". A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch. Saved beats stay the draft in the beat editor until BPM, time signature or first beat is typed, so tap-along timing is kept on save.
+**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal (offline with nothing saved for it: "Nothing saved for <church> yet", the device library stays); switching to another church offline works from its saved copy (see "Offline rules") and a church with nothing saved shows "Nothing saved for <church> yet". A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch. Saved beats stay the draft in the beat editor until BPM, time signature or first beat is typed, so tap-along timing is kept on save.
 
 **Android must change** to match: ids and `song.json` shape (`added` ms, `schemaVersion`), generated stem names, staged import and sweep,
 delete via trash, the zip contract above, `DisplayName` rule, hidden Click without beats, no cookies, M4A impulse check (AAC priming

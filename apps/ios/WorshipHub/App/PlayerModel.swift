@@ -263,7 +263,7 @@ final class PlayerModel {
       #endif
     } catch is CancellationError {
     } catch {
-      if !Task.isCancelled { phase = .failed(error.message) }
+      if !Task.isCancelled { phase = .failed(error.isOffline || error.isUnreachable ? "This song isn't downloaded yet. Connect once to open it." : error.message) }
     }
   }
 

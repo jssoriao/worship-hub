@@ -78,6 +78,10 @@ public enum OfflineSwitch: Sendable, Equatable {
     if !leaseAllows { return .lapse }
     return hasSavedSongs ? .switchLocally : .refuse(nothingSaved(churchName))
   }
+  /// Returning to the church already on the account with no signal: its saved list must exist, else the message (nil = go ahead).
+  public static func returnRefusal(churchName: String, hasSavedSongs: Bool, offline: Bool) -> String? {
+    offline && !hasSavedSongs ? nothingSaved(churchName) : nil
+  }
   /// Whether the person was removed from the church (the server said so when it was told).
   public static func wasRemoved(_ error: Error) -> Bool { error.apiError == .notInChurch }
 }

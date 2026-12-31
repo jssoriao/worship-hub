@@ -77,7 +77,7 @@ final class AppModel {
   // MARK: This device's songs
   /// Which library's answers may still be written: advanced on every switch (device, church, sign-in, sign-out). Every loader
   /// captures it before its first await and writes only if it is still current.
-  private(set) var libraryToken = LibraryToken()
+  private(set) var libraryToken = LibraryToken() { didSet { preparing?.cancel() } }
   /// A switch that waits for "Stop playing?" (a song is playing and the library would change under it).
   enum SwitchRequest: Equatable { case device, church(Church), signIn, openIn }
   var switchRequest: SwitchRequest?
@@ -120,7 +120,15 @@ final class AppModel {
     case .church(let church):
       if church.id == activeChurch?.id {
         // the church already on the account: its saved copy shows at once, with or without signal
-        if onDevice { await showSavedChurch() }
+        if onDevice {
+          let hasSaved = await saved.entry(savedKey(SavedKey.songs)) != nil
+          if let message = OfflineSwitch.returnRefusal(churchName: church.name, hasSavedSongs: hasSaved, offline: offline || !Connection.shared.online) {
+            switchFailureTitle = "Can't Switch"
+            switchFailure = message
+          } else {
+            await showSavedChurch()
+          }
+        }
       } else {
         await choose(church)
       }
@@ -1080,13 +1088,15 @@ final class AppModel {
     guard nextService != nil, preparing == nil, Connection.shared.online else { return }
     let ids = Set((nextService?.items ?? []).filter { $0.kind == .song && !$0.archived }.compactMap(\.songId))
     let songs = self.songs.filter { ids.contains($0.id) }
+    let scope = churchScope
     preparing = Task { [api, saved] in
       defer { self.preparing = nil }
+      let holds: @Sendable () async -> Bool = { [weak self] in await self?.holds(scope) ?? false }
       for song in songs {
-        guard !Task.isCancelled else { return }
-        _ = try? await saved.refreshFile(api, song.id, "chart.pro")
-        _ = try? await saved.refreshFile(api, song.id, "analysis.json")
-        if song.hasStems { _ = try? await saved.refreshFile(api, song.id, "stems/manifest.json") }
+        for path in ["chart.pro", "analysis.json"] + (song.hasStems ? ["stems/manifest.json"] : []) {
+          guard !Task.isCancelled, await holds() else { return }
+          _ = try? await saved.refreshFile(api, song.id, path, holds: holds)
+        }
       }
     }
   }

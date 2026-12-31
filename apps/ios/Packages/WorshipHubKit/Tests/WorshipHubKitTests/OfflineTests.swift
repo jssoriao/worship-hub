@@ -190,3 +190,34 @@ private func tempFolder() -> URL {
     #expect(values.isExcludedFromBackup == true)
   }
 }
+@Suite struct PrefetchAfterSwitch {
+  private func api() -> WorshipHub {
+    let server = FakeServer { _ in (404, "", [:]) }
+    return WorshipHub(baseURL: URL(string: "https://x.test")!, tokens: MemoryTokenStore("t"), transport: server, fetchFile: { try await server.fetch($0) })
+  }
+  @Test func aMissingAnswerRemovesTheFileOnlyWhileTheLibraryHolds() async throws {
+    let store = SavedStore(root: tempFolder())
+    await store.save(Data("[G]La".utf8), etag: "\"a\"", for: SavedStore.fileKey("song_a", "chart.pro"))
+    // the library changed: nothing is requested, nothing is removed
+    await #expect(throws: CancellationError.self) { try await store.refreshFile(api(), "song_a", "chart.pro", holds: { false }) }
+    #expect(await store.entry(SavedStore.fileKey("song_a", "chart.pro")) != nil)
+    // it changed while the request was out: still nothing removed
+    let flips = Flips()
+    await #expect(throws: CancellationError.self) { try await store.refreshFile(api(), "song_a", "chart.pro", holds: { await flips.next() }) }
+    #expect(await store.entry(SavedStore.fileKey("song_a", "chart.pro")) != nil)
+    // still the same library: the server's "no such file" removes it
+    _ = try await store.refreshFile(api(), "song_a", "chart.pro", holds: { true })
+    #expect(await store.entry(SavedStore.fileKey("song_a", "chart.pro")) == nil)
+  }
+}
+private actor Flips {
+  var calls = 0
+  func next() -> Bool { calls += 1; return calls == 1 }
+}
+@Suite struct ReturnToActiveChurch {
+  @Test func activeChurchWithNothingSavedIsRefusedOffline() {
+    #expect(OfflineSwitch.returnRefusal(churchName: "B", hasSavedSongs: false, offline: true) == "Nothing saved for B yet. Connect once to open it.")
+    #expect(OfflineSwitch.returnRefusal(churchName: "B", hasSavedSongs: true, offline: true) == nil)
+    #expect(OfflineSwitch.returnRefusal(churchName: "B", hasSavedSongs: false, offline: false) == nil)
+  }
+}

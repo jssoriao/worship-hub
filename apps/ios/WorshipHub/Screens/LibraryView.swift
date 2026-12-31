@@ -31,9 +31,18 @@ struct LibraryView: View {
         }
         if model.showingDevice, search.isEmpty {
           ForEach(model.brokenDevice, id: \.value) { id in
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Can't open this song")
-              Text("Delete it to free the space").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+            HStack {
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Can't open this song")
+                Text("Delete it to free the space").font(.subheadline).foregroundStyle(Theme.mutedForeground)
+              }
+              Spacer()
+              Menu {
+                Button("Delete…", systemImage: "trash", role: .destructive) { deletingBroken = id }
+              } label: {
+                Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+              }
+              .accessibilityLabel("More for this song")
             }
             .themedRow()
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {

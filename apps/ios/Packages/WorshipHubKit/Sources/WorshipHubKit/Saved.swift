@@ -112,11 +112,16 @@ public actor SavedStore {
 
   /// Asks the server for a song file with the saved copy's ETag and keeps what it answers: the current file (new or the
   /// saved one), or nil when the song has no such file any more (the saved copy goes too).
-  public func refreshFile(_ api: WorshipHub, _ songId: String, _ path: String) async throws -> Data? {
+  /// `holds` (when given) says the library the file belongs to is still the one on screen: it is asked before the request and
+  /// before anything is written or removed, so a church switch in between changes nothing.
+  public func refreshFile(_ api: WorshipHub, _ songId: String, _ path: String, holds: (@Sendable () async -> Bool)? = nil) async throws -> Data? {
     try WorshipHub.refuseDeviceSong(songId)
+    if let holds, !(await holds()) { throw CancellationError() }
     let key = Self.fileKey(songId, path)
     let saved = entry(key)
-    switch try await api.songFile(songId, path, etag: saved?.etag) {
+    let answer = try await api.songFile(songId, path, etag: saved?.etag)
+    if let holds, !(await holds()) { throw CancellationError() }
+    switch answer {
     case .fresh(let data, let etag):
       save(data, etag: etag, for: key)
       return data

@@ -50,6 +50,12 @@ struct StorageView: View {
               Text(row.title).lineLimit(1)
               Spacer()
               Text(row.bytes.sizeText).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.mutedForeground)
+              Menu {
+                Button("Remove", systemImage: "trash", role: .destructive) { Task { await remove(row.id) } }
+              } label: {
+                Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+              }
+              .accessibilityLabel("More for \(row.title)")
             }
             Text(detail(row)).font(.caption).foregroundStyle(Theme.mutedForeground)
           }
