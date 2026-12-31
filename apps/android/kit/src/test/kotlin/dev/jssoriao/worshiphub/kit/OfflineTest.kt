@@ -100,6 +100,61 @@ class OfflineTest {
         assertEquals(listOf("song_2"), files.report().map { it.songId })
     }
 
+    private fun put(song: String, name: String, bytes: Int, fill: Byte = 0, tier: String = "standard") {
+        File(dir, "stems/$song/$tier").mkdirs()
+        File(dir, "stems/$song/$tier/$name").writeBytes(ByteArray(bytes) { fill })
+    }
+    @Test
+    fun aStemTwoSongsShareIsOnThePhoneOnce() {
+        val files = StemFiles(hub, File(dir, "stems"))
+        // the same song saved by two churches, before stems were linked: two copies
+        put("church1", "a1b2-bass.mp3", 100)
+        put("church2", "a1b2-bass.mp3", 100)
+        assertEquals(200L, files.report().sumOf { it.bytes })
+        assertEquals(100L, files.dedupe())
+        assertEquals(100L, files.total())
+        // both songs still have their stem; removing one leaves the other's file
+        assertEquals(listOf(100L, 100L), files.report().map { it.bytes })
+        files.remove("church1")
+        assertEquals(listOf("church2"), files.report().map { it.songId })
+        assertEquals(100L, files.total())
+        // nothing left to join the second time
+        assertEquals(0L, files.dedupe())
+    }
+    @Test
+    fun differentFilesWithTheSameNameAreLeftAlone() {
+        val files = StemFiles(hub, File(dir, "stems"))
+        put("a", "bass.mp3", 100, fill = 0)
+        put("b", "bass.mp3", 100, fill = 7)
+        put("c", "bass.mp3", 50, fill = 0)
+        assertEquals(0L, files.dedupe())
+        assertEquals(250L, files.total())
+    }
+    @Test
+    fun aStemAnotherSongHasIsLinkedNotDownloaded() {
+        val files = StemFiles(hub, File(dir, "stems"))
+        put("church1", "a1b2-bass.mp3", 100)
+        val target = File(dir, "stems/church2/standard/a1b2-bass.mp3")
+        assertTrue(files.linkTwin(target))
+        assertTrue(target.isFile)
+        assertEquals(100L, files.total())
+        // another fingerprint is another file, and so is another quality: nothing to link
+        assertEquals(false, files.linkTwin(File(dir, "stems/church2/standard/ffff-bass.mp3")))
+        assertEquals(false, files.linkTwin(File(dir, "stems/church2/saver/a1b2-bass.mp3")))
+    }
+    @Test
+    fun tidyCountsASharedStemOnce() {
+        val files = StemFiles(hub, File(dir, "stems"))
+        put("a", "a1b2-bass.mp3", 100)
+        put("b", "a1b2-bass.mp3", 100)
+        files.dedupe()
+        files.touch("a", 98)
+        files.touch("b", 99)
+        // 100 bytes on the phone, so a 100-byte limit removes nothing (two copies would have removed "a")
+        assertEquals(emptyList<String>(), files.tidy(keep = emptySet(), now = 100, limit = 100))
+        // over the limit: the least played goes, then the other
+        assertEquals(listOf("a", "b"), files.tidy(keep = emptySet(), now = 100, limit = 50))
+    }
     @Test
     fun keptSongsStay() {
         val files = StemFiles(hub, File(dir, "stems"))

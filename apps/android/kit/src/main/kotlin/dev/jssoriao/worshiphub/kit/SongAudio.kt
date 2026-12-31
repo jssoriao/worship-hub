@@ -13,6 +13,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.net.URLDecoder
 
 /** One stem of a song, as its manifest lists it. `id` is the manifest's `file` (unique within the song). */
@@ -159,10 +161,79 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
     /** Whether every one of `stems` is on the device in this quality. */
     fun has(stems: List<SongStem>, audio: SongAudio) = stems.all { saved(it, audio) != null }
 
+    /** The same stem (its name starts with the content's fingerprint) under another song, if one is on the device. */
+    private fun twin(target: File): File? {
+        val tier = target.parentFile.name
+        val own = target.parentFile.parentFile
+        return root.listFiles().orEmpty().filter { it.isDirectory && it != own }.map { File(File(it, tier), target.name) }.firstOrNull { it.isFile }
+    }
+    /**
+     * Makes [target] a hard link to the same stem under another song, when there is one: both songs keep their own folder, the bytes
+     * are on the phone once, and removing one song never takes the file from the other. False: nothing to link (or no link possible).
+     */
+    internal fun linkTwin(target: File): Boolean {
+        val other = twin(target) ?: return false
+        target.parentFile.mkdirs()
+        return runCatching { Files.createLink(target.toPath(), other.toPath()) }.isSuccess
+    }
+    /** Which file on the disk this is (two hard links of one file have the same identity). */
+    private fun identity(f: File): String =
+        runCatching { Files.readAttributes(f.toPath(), BasicFileAttributes::class.java).fileKey()?.toString() }.getOrNull() ?: f.path
+    private fun sameBytes(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        a.inputStream().buffered().use { x ->
+            b.inputStream().buffered().use { y ->
+                val bx = ByteArray(65536)
+                val by = ByteArray(65536)
+                while (true) {
+                    val n = x.read(bx)
+                    if (n < 0) return true
+                    var got = 0
+                    while (got < n) {
+                        val m = y.read(by, got, n - got)
+                        if (m < 0) return false
+                        got += m
+                    }
+                    if (!bx.copyOf(n).contentEquals(by.copyOf(n))) return false
+                }
+            }
+        }
+    }
+    /** Every stem file under the root: quality folder and file (the song is its parent's parent). */
+    private fun allFiles(): List<File> = root.listFiles().orEmpty().filter { it.isDirectory }.flatMap { song ->
+        song.listFiles().orEmpty().filter { it.isDirectory }.flatMap { tier -> tier.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") } }
+    }
+    /**
+     * Stems that are on the phone twice (the same song in two churches, saved before they were linked) become one file again. Only
+     * files of the same quality and name, the same size and the same bytes are joined. Returns the bytes given back.
+     */
+    @Synchronized
+    fun dedupe(): Long {
+        val first = mutableMapOf<String, File>()
+        var freed = 0L
+        for (f in allFiles().sortedBy { it.path }) {
+            val key = "${f.parentFile.name}/${f.name}"
+            val kept = first[key]
+            if (kept == null) {
+                first[key] = f
+                continue
+            }
+            if (identity(kept) == identity(f) || !sameBytes(kept, f)) continue
+            // link beside it first, then swap, so a failure never leaves the song without its file
+            val swap = File(f.parentFile, f.name + ".link")
+            swap.delete()
+            if (runCatching { Files.createLink(swap.toPath(), kept.toPath()) }.isFailure) continue
+            val size = f.length()
+            if (f.delete() && swap.renameTo(f)) freed += size else swap.delete()
+        }
+        return freed
+    }
     /** The stem on the device, downloaded first when it is not there. */
     suspend fun file(stem: SongStem, audio: SongAudio): File = withContext(Dispatchers.IO) {
         saved(stem, audio)?.let { return@withContext it }
         val target = place(stem, audio)
+        // the same stem is here already under another song (a song two churches share): one file on the phone, linked, nothing downloaded
+        if (stem.version != null && linkTwin(target)) return@withContext target
         target.parentFile.mkdirs()
         val temp = File(target.parentFile, target.name + ".part")
         val response = try {
@@ -215,8 +286,9 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
         SongStorage(folder.name, bytes, files, tiers.sorted(), used[folder.name], newest)
     }.sortedByDescending { it.lastUsed ?: 0 }
 
-    /** All songs' stems together, in bytes. */
-    fun total() = report().sumOf { it.bytes }
+    /** All songs' stems together, in bytes: a stem two songs share counts once. */
+    @Synchronized
+    fun total(): Long = allFiles().distinctBy { identity(it) }.sumOf { it.length() }
 
     /**
      * Removes songs not played for `idleDays`, then the least recently played while the total is over `limit`. Never one in
@@ -236,13 +308,12 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
             }
         }
         songs.removeAll { it.songId in removed }
-        var total = songs.sumOf { it.bytes }
+        // a stem two songs share is on the phone once, so removing one of them may free nothing: look again after each
         for (song in songs.asReversed()) {
-            if (total <= limit) break
+            if (total() <= limit) break
             if (song.songId in keep) continue
             remove(song.songId)
             removed.add(song.songId)
-            total -= song.bytes
         }
         return removed
     }

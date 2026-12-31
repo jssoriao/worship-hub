@@ -5,6 +5,8 @@ import WorshipHubKit
 struct StorageView: View {
   @Environment(AppModel.self) private var model
   @State private var rows: [Row] = []
+  /// what is on the phone: a stem two songs share counts once
+  @State private var total: Int64 = 0
   @State private var quality = OfflinePrefs.quality
   @State private var onMobileData = OfflinePrefs.stemsOnMobileData
   @State private var confirmingRemoveAll = false
@@ -18,7 +20,6 @@ struct StorageView: View {
     var updated: Date? { ([stems?.downloaded] + files.map(\.savedAt)).compactMap { $0 }.max() }
   }
 
-  private var total: Int64 { rows.reduce(0) { $0 + $1.bytes } }
 
   var body: some View {
     List {
@@ -87,8 +88,10 @@ struct StorageView: View {
     let files = await model.saved.songFiles()
     let ids = Set(stems.map(\.songId)).union(files.keys)
     let byId = Dictionary(stems.map { ($0.songId, $0) }, uniquingKeysWith: { a, _ in a })
+    let titles = await model.knownTitles()
+    total = await model.files.total() + files.values.reduce(0) { $0 + $1.reduce(0) { $0 + $1.bytes } }
     rows = ids.map { id in
-      Row(id: id, title: model.songs.first { $0.id == id }?.title ?? "Removed song", stems: byId[id], files: files[id] ?? [])
+      Row(id: id, title: titles[id] ?? "Removed song", stems: byId[id], files: files[id] ?? [])
     }
     .sorted { ($0.updated ?? .distantPast) > ($1.updated ?? .distantPast) }
   }

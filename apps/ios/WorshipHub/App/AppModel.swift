@@ -99,6 +99,18 @@ final class AppModel {
   /// Where an answer about the active church is saved (a church switch never shows another church's copy).
   func savedKey(_ name: String) -> String { "\(account?.activeChurchId ?? "none")/\(name)" }
 
+  /// Every song title this device can name: the saved song list of each church, this device's own songs, and what is on screen. The storage
+  /// list uses it, because it shows what is saved for the church while the screen may be showing this device's songs (or the other way round).
+  func knownTitles() async -> [String: String] {
+    var titles: [String: String] = [:]
+    // the saved song list of every church this person is in: files are kept by song id, whichever church the song belongs to
+    for church in churches {
+      for song in await saved.value([Song].self, "\(church.id)/songs") ?? [] { titles[song.id] = song.title }
+    }
+    for song in await device.list().map(\.song) { titles[song.id] = song.title }
+    for song in songs { titles[song.id] = song.title }
+    return titles
+  }
   /// The saved copy of an answer, if any.
   func savedValue<T: Decodable & Sendable>(_ type: T.Type, _ name: String) async -> T? { await saved.value(type, savedKey(name)) }
 
@@ -301,6 +313,8 @@ final class AppModel {
 
   /// Old and least played songs go (5 days unplayed, then while over 1 GB).
   func tidy() async {
+    // a stem two songs share (the same song in two churches) is kept once
+    await files.dedupe()
     await files.tidy(keep: kept)
   }
 
