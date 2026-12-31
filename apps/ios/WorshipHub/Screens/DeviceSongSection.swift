@@ -74,12 +74,12 @@ struct EditDeviceSongSheet: View {
   var body: some View {
     NavigationStack {
       Form {
-        TextField("Title", text: $title).font(.body)
-        TextField("Artist", text: $artist).font(.body)
-        TextField("Key", text: $key).font(.body).textInputAutocapitalization(.characters).autocorrectionDisabled()
-        if let problem { Text(problem).foregroundStyle(Theme.destructive) }
+        TextField("Title", text: $title).font(.body).themedRow()
+        TextField("Artist", text: $artist).font(.body).themedRow()
+        TextField("Key", text: $key).font(.body).textInputAutocapitalization(.characters).autocorrectionDisabled().themedRow()
+        if let problem { Text(problem).foregroundStyle(Theme.destructive).themedRow() }
       }
-      .appList()
+      .sheetForm()
       .navigationTitle("Edit Song")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -195,10 +195,10 @@ struct DeviceSongSection: View {
         Button("Edit", systemImage: "pencil") { editing = true }
       } footer: {
         Text("Saved on this device only.")
-      }
+      }.themedRow()
       Section {
         Button("Delete Song", systemImage: "trash", role: .destructive) { deleting = song }.foregroundStyle(Theme.destructive)
-      }
+      }.themedRow()
     }
     .task(id: model.chartRevision[song.id, default: 0]) { entry = await model.deviceEntry(song) }
     .sheet(isPresented: $editing) { EditDeviceSongSheet(song: song).themedSheet() }

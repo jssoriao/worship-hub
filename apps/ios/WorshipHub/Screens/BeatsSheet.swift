@@ -51,9 +51,9 @@ struct BeatsSheet: View {
       Form {
         if !normal && ready { resetGate }
         if draft.along == nil { settings } else { tapAlong }
-        if let message { Section { Text(message).foregroundStyle(Theme.warning) } }
+        if let message { Section { Text(message).foregroundStyle(Theme.warning) }.themedRow() }
       }
-      .appList()
+      .sheetForm()
       .navigationTitle("Beat")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -85,7 +85,7 @@ struct BeatsSheet: View {
         Picker("Time Signature", selection: Binding(get: { meter }, set: { meter = $0; draft.clearTapped() })) {
           ForEach(Beats.meters, id: \.self) { Text("\($0) (\(Beats.meterLabel($0)))").tag($0) }
         }
-      }
+      }.themedRow()
       Section("First Beat") {
         HStack {
           TextField("Seconds", text: Binding(get: { first }, set: { first = $0; draft.clearTapped() })).keyboardType(.decimalPad).font(.body)
@@ -93,13 +93,13 @@ struct BeatsSheet: View {
             .disabled(!ready)
         }
         Stepper("Nudge \(nudge) ms", value: $nudge, in: -500...500, step: 10)
-      }
+      }.themedRow()
       Section {
         Button(previewing ? "Stop Preview" : "Preview with Click", systemImage: previewing ? "stop.fill" : "play.fill") { togglePreview() }
           .disabled(!ready || result == nil || !normal)
       } footer: {
         Text("Plays the song with this beat as a click.")
-      }
+      }.themedRow()
       Section("Tap Tempo") {
         ZStack {
           RoundedRectangle(cornerRadius: 12).fill(Theme.highlight.opacity(0.15))
@@ -108,14 +108,14 @@ struct BeatsSheet: View {
         }
         .frame(height: 88)
         .accessibilityLabel("Tap the beat")
-      }
+      }.themedRow()
       Section {
         Button("Tap Along…", systemImage: "hand.tap") { startAlong() }.disabled(!ready || duration == nil)
       } footer: {
         Text("Tap every beat while the song plays from the start.")
-      }
+      }.themedRow()
       if hasBeats {
-        Section { Button("Clear Beats", role: .destructive) { save(nil) }.foregroundStyle(Theme.destructive) }
+        Section { Button("Clear Beats", role: .destructive) { save(nil) }.foregroundStyle(Theme.destructive) }.themedRow()
       }
     }
   }
@@ -124,7 +124,7 @@ struct BeatsSheet: View {
     Section {
       Text("Key or tempo isn't as recorded.")
       Button("Reset Key and Tempo", systemImage: "arrow.uturn.backward") { player.resetKeyAndTempo() }
-    }
+    }.themedRow()
   }
   private var tapAlong: some View {
     let taps = draft.along ?? []
@@ -144,13 +144,13 @@ struct BeatsSheet: View {
           TapPad { tapAlongBeat($0) }
         }
         .frame(height: 140)
-      }
+      }.themedRow()
       Section {
         Button("Undo Last Tap", systemImage: "arrow.uturn.backward") { draft.along?.removeLast() }.disabled(taps.isEmpty)
         Stepper("Shift Downbeat \(draft.downbeatShift)", value: $draft.downbeatShift, in: -(meter - 1)...(meter - 1))
         Button("Done", systemImage: "checkmark") { finishAlong() }.disabled(taps.count < TapAlong.minTaps)
         Button("Cancel Tap Along", role: .cancel) { stopAlong(); draft.cancelAlong() }
-      }
+      }.themedRow()
     }
   }
   // MARK: Time

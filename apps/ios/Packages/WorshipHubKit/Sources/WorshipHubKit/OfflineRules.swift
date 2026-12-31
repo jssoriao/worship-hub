@@ -32,7 +32,8 @@ public struct SessionLease: Codable, Sendable, Equatable {
   /// Church libraries may open (offline) only while the last confirmation is under the limit old, the session's last known end has
   /// not passed, and the clock has not been set back before the confirmation.
   public func allowsChurches(now: Date = Date()) -> Bool {
-    if now < confirmedAt { return false }
+    // a clock corrected by a few hours must not wipe the saved churches: only a clearly earlier clock is refused
+    if now < confirmedAt.addingTimeInterval(-86_400) { return false }
     if now.timeIntervalSince(confirmedAt) >= Self.offlineChurchLimit { return false }
     if let expiresAt, now >= expiresAt { return false }
     return true

@@ -196,13 +196,17 @@ Replaced rule: a church switch used to need the network. Now a church whose song
 - **Removed meanwhile** (`set-active` answers 400/403/404 in the API's JSON): that church's saved answers and the stems of
   its songs that no other church's saved list has are deleted, it leaves the church list, and "You're no longer in
   <church>. Its saved songs were removed from this device." shows; then the server's active church, or the church picker
-  (which offers On This Device). Nothing is read or written under that church after this.
+  (which offers On This Device). Nothing is read or written under that church after this. The same cleanup runs for a church the
+  fresh church list no longer has (removed while another church was open). The church named is the one whose activation was
+  refused, even if the wish moved on meanwhile.
 - **Offline church access expires**: church libraries open offline only while the server confirmed the session (a working
   `get-session`) less than 14 days ago (`offlineChurchLimit`, iOS `SessionLease`) and the session's own end, as last
-  reported, has not passed. A clock set before the last confirmation counts as expired. Each confirmation starts the 14 days
+  reported, has not passed. A clock set back by up to a day is tolerated; an earlier one counts as expired. Each confirmation starts the 14 days
   again. On lapse the app signs out of churches here, as Sign Out does (token and every saved church answer and stem gone;
   device songs untouched), and opens On This Device with "Signed Out of Churches": signing in again needs the network. A
-  session never confirmed on the device has nothing saved to lapse: On This Device, session kept.
+  session never confirmed on the device has nothing saved to lapse: On This Device, session kept. When the church has nothing
+  saved and the network is down, On This Device is shown for now but not remembered as the person's choice: the church opens
+  again when the network returns.
 - **Server actions offline are disabled, not queued**: Refresh Song is disabled while the note shows. Sign Out always works
   (see "Sign-in and session"). The only thing kept for later is the church choice (it is state); the app sends no other writes.
 

@@ -120,22 +120,22 @@ struct ImportingSheet: View {
         if let state = model.importing {
           switch state.stage {
           case .scanning:
-            HStack { ProgressView(); Text("Reading…").padding(.leading, 8) }
+            HStack { ProgressView(); Text("Reading…").padding(.leading, 8) }.themedRow()
           case .ready:
             Section {
               Text(state.summary)
               ForEach(state.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
-            }
-            Section("Title") { TextField("Title", text: $title).font(.body) }
+            }.themedRow()
+            Section("Title") { TextField("Title", text: $title).font(.body) }.themedRow()
           case .copying(let done, let total):
             Section {
               ProgressView(value: Double(done), total: Double(max(total, 1)))
               Text("Keep Worship Hub open.").foregroundStyle(Theme.mutedForeground)
-            }
+            }.themedRow()
           }
         }
       }
-      .appList()
+      .sheetForm()
       .navigationTitle("Add to On This Device")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -166,20 +166,20 @@ struct ChartPreviewSheet: View {
   var body: some View {
     NavigationStack {
       Form {
-        if song == nil { Section("Title") { TextField("Title", text: $title).font(.body) } }
+        if song == nil { Section("Title") { TextField("Title", text: $title).font(.body) }.themedRow() }
         switch parsed {
         case .success(let text):
           Section {
             Text(ChartText.summary(text)).font(.subheadline).foregroundStyle(Theme.mutedForeground)
             ScrollView { Text(text).font(.system(.footnote, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading) }
               .frame(minHeight: 160, maxHeight: 320)
-          }
+          }.themedRow()
         case .failure(let error):
-          Section { Label(error.localizedDescription, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.destructive) }
+          Section { Label(error.localizedDescription, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.destructive) }.themedRow()
         }
-        if let problem { Section { Text(problem).foregroundStyle(Theme.destructive) } }
+        if let problem { Section { Text(problem).foregroundStyle(Theme.destructive) }.themedRow() }
       }
-      .appList()
+      .sheetForm()
       .navigationTitle(song == nil ? "Chart Only" : "Chart")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -227,10 +227,10 @@ struct ChartIntakeSheet: View {
           }
           .labelStyle(.titleAndIcon)
           Button("Import a Chart File…", systemImage: "doc") { picking = true }
-        }
-        if let problem { Section { Text(problem).foregroundStyle(Theme.destructive) } }
+        }.themedRow()
+        if let problem { Section { Text(problem).foregroundStyle(Theme.destructive) }.themedRow() }
       }
-      .appList()
+      .sheetForm()
       .navigationTitle(song == nil ? "Chart Only" : "Add a Chart")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

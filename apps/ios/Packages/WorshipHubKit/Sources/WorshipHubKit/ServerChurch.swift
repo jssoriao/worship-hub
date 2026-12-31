@@ -71,12 +71,16 @@ struct ChurchGateMiddleware: ClientMiddleware {
   ) async throws -> (HTTPResponse, HTTPBody?) {
     guard !Self.open.contains(operationID) else { return try await next(request, body, baseURL) }
     let tokens = tokens
-    let wanted = server.wanted
+    // the church whose activation this call made last: the one a refusal is about (the wish may have moved on meanwhile)
+    let tried = Mutex<String?>(nil)
     do {
-      try await server.ensure { id in try await Self.activate(id, like: request, baseURL: baseURL, tokens: tokens, next: next) }
+      try await server.ensure { id in
+        tried.withLock { $0 = id }
+        try await Self.activate(id, like: request, baseURL: baseURL, tokens: tokens, next: next)
+      }
     } catch let error as APIError {
       // the first request after the network came back may be any loader's: the cleanup is told here, once, for all of them
-      if error == .notInChurch, let wanted { server.notifyRemoved(wanted) }
+      if error == .notInChurch, let failed = tried.withLock({ $0 }) { server.notifyRemoved(failed) }
       throw error
     } catch {
       throw APIError.churchNotSynced
@@ -142,11 +146,16 @@ extension WorshipHub {
   /// Tells the server about a church chosen offline. Throws `churchNotSynced` (cannot reach), `notInChurch` (removed), `signedOut`.
   /// `reportRemoval`: a file loader's call, which tells `onChurchRemoved` like the gate does (the app's own start and switch handle the answer themselves).
   public func ensureChurch(reportRemoval: Bool = false) async throws {
-    let wanted = serverChurch.wanted
+    let tried = Mutex<String?>(nil)
     do {
-      try await Self.within(Self.networkWait) { try await self.serverChurch.ensure { id in try await self.setActiveChurch(id) } }
+      try await Self.within(Self.networkWait) {
+        try await self.serverChurch.ensure { id in
+          tried.withLock { $0 = id }
+          try await self.setActiveChurch(id)
+        }
+      }
     } catch let error as APIError {
-      if reportRemoval, error == .notInChurch, let wanted { serverChurch.notifyRemoved(wanted) }
+      if reportRemoval, error == .notInChurch, let failed = tried.withLock({ $0 }) { serverChurch.notifyRemoved(failed) }
       throw error
     } catch {
       throw error.isUnreachable ? APIError.churchNotSynced : error

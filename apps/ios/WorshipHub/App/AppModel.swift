@@ -42,8 +42,14 @@ final class AppModel {
   let device = DeviceLibrary()
   /// a signed-in person chose this device's songs instead of a church
   private(set) var onDevice = false {
-    didSet { OfflinePrefs.onDevice = onDevice }
+    didSet {
+      // the automatic fallback below is not the person's choice: it is not remembered
+      if !applyingFallback { OfflinePrefs.onDevice = onDevice; fellBack = false }
+    }
   }
+  private var applyingFallback = false
+  /// On This Device is shown only because the church had nothing saved and the network was down; the church comes back with the network
+  private var fellBack = false
   /// the church a switch is waiting for (the offline note says so)
   private(set) var switchingTo: String?
   /// the sign-in screen, over the device's songs
@@ -696,14 +702,25 @@ final class AppModel {
       // the removed church's songs leave the screen before the fallback church takes its place
       let removedWasShown = removed.map { !onDevice && account?.activeChurchId == $0 }
       account = found
+      // churches the list no longer has (removed while another church was open) get the same cleanup as a refused switch
+      let dropped = churches.filter { old in old.id != removed && !fetched.contains { $0.id == old.id } }
       churches = fetched
       await saved.save(churches, for: SavedKey.churches)
       await refreshSavedChurches()
+      for gone in dropped {
+        let wasShown = !onDevice && found.activeChurchId == gone.id
+        await churchRemoved(gone.id, name: gone.name, wasShown: wasShown)
+      }
       if let removed {
         await churchRemoved(removed, name: removedName, wasShown: removedWasShown)
         return
       }
+      if !dropped.isEmpty { return }
       guard libraryToken.isCurrent(token) else { return }
+      if fellBack {
+        fellBack = false
+        onDevice = OfflinePrefs.onDevice
+      }
       if onDevice {
         phase = .ready
         noteReachable()
@@ -756,8 +773,12 @@ final class AppModel {
         }
       default:
         // a session but nothing saved to show: this device's songs, the session kept for when the network is back
+        // shown for now; not remembered as the person's choice, so the church opens again when the network is back
         offline = true
+        applyingFallback = true
         onDevice = account != nil
+        applyingFallback = false
+        fellBack = onDevice
         phase = account != nil ? .ready : .signedOut
         await reloadDevice()
       }

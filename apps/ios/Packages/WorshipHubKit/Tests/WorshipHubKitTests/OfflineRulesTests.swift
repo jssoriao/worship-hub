@@ -156,6 +156,25 @@ private let html = ["Content-Type": "text/html"]
     #expect(store.read() == "org_b")
     do { try await api.ensureChurch(); Issue.record("should throw") } catch { #expect(error.apiError == .notInChurch) }
   }
+  @Test func theRemovalNamesTheChurchThatFailedNotTheOneWantedFirst() async throws {
+    // B is being activated; the person chooses C meanwhile; B is told, then C is refused: C is the one removed
+    let calls = Mutex(0)
+    let storeBox = Mutex<(any PendingChurchStore)?>(nil)
+    let (api, _, _, store) = hub(pending: "org_b") { request in
+      guard (request.path ?? "").contains("set-active") else { return (200, "[]", [:]) }
+      let n = calls.withLock { $0 += 1; return $0 }
+      if n == 1 { storeBox.withLock { $0 }?.write("org_c"); return (200, setActiveJSON, [:]) }
+      return (403, #"{"message":"not a member"}"#, [:])
+    }
+    storeBox.withLock { $0 = store }
+    let told = Mutex<[String]>([])
+    api.onChurchRemoved { id in told.withLock { $0.append(id) } }
+    do { _ = try await api.songs(); Issue.record("should throw") } catch { #expect(error.apiError == .notInChurch) }
+    #expect(told.withLock { $0 } == ["org_c"])
+    told.withLock { $0 = [] }
+    do { try await api.ensureChurch(reportRemoval: true); Issue.record("should throw") } catch { #expect(error.apiError == .notInChurch) }
+    #expect(told.withLock { $0 } == ["org_c"])
+  }
   @Test(arguments: ["songs", "services", "service", "file", "nextService"])
   func theFirstRequestOfAnyLoaderTellsTheRemoval(loader: String) async throws {
     let (api, _, _, store) = hub(pending: "org_b") { request in
@@ -306,7 +325,8 @@ private let html = ["Content-Type": "text/html"]
   }
   @Test func aClockSetBackIsExpired() {
     let lease = SessionLease(confirmedAt: t0)
-    #expect(!lease.allowsChurches(now: t0.addingTimeInterval(-1)))
+    #expect(lease.allowsChurches(now: t0.addingTimeInterval(-3600)))
+    #expect(!lease.allowsChurches(now: t0.addingTimeInterval(-2 * day)))
   }
   @Test func eachConfirmationRenews() {
     let account = Account(id: "u", name: "N", email: "n@example.com", activeChurchId: "org_a", sessionExpiresAt: t0.addingTimeInterval(60 * day))
