@@ -33,8 +33,13 @@ public actor SavedStore {
 
   public func save(_ data: Data, etag: String? = nil, for key: String) {
     try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    // church answers (charts, analysis, lists) stay on this phone: not in backups
+    var folder = root
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? folder.setResourceValues(values)
     let entry = Entry(data: data, etag: etag, savedAt: Date())
-    if let encoded = try? PropertyListEncoder().encode(entry) { try? encoded.write(to: place(key), options: .atomic) }
+    if let encoded = try? PropertyListEncoder().encode(entry) { try? encoded.write(to: place(key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
   }
 
   public func save<T: Encodable & Sendable>(_ value: T, for key: String) {
@@ -55,6 +60,15 @@ public actor SavedStore {
   }
   public func removeAll() { try? FileManager.default.removeItem(at: root) }
 
+  /// Every song title in the saved song list of every church kept on this device (by song id), whatever the screen shows.
+  public func savedSongTitles() -> [String: String] {
+    var titles: [String: String] = [:]
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] where name.hasSuffix("__songs.plist") && !name.hasPrefix("song__") {
+      let key = String(name.dropLast(6)).replacingOccurrences(of: "__", with: "/")
+      for song in value([Song].self, key) ?? [] { titles[song.id] = song.title }
+    }
+    return titles
+  }
   /// A saved song file, for the storage screen.
   public struct SavedFile: Sendable, Hashable {
     public let path: String

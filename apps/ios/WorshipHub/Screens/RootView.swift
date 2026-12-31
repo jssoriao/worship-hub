@@ -5,6 +5,24 @@ struct RootView: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
+    @Bindable var model = model
+    screen
+      // here, not on one library screen: a removal or a lapse can happen while any screen is up
+      .alert(model.switchFailureTitle, isPresented: Binding(get: { model.switchFailure != nil }, set: { if !$0 { model.switchFailure = nil } })) {
+        Button("OK") { model.switchFailure = nil }
+      } message: {
+        Text(model.switchFailure ?? "")
+      }
+      .confirmationDialog("Sign out? Saved church songs are removed from this phone.", isPresented: $model.confirmingSignOut, titleVisibility: .visible) {
+        Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text(model.offline
+          ? "You're offline: signing in again needs the internet. Songs on This Device stay."
+          : "Songs on This Device stay.")
+      }
+  }
+  @ViewBuilder private var screen: some View {
     switch model.phase {
     case .starting: ProgressView().tint(Theme.highlight).frame(maxWidth: .infinity, maxHeight: .infinity)
     // nobody signed in: this device's songs; signing in to a church is in the account menu

@@ -18,7 +18,7 @@ struct OfflinePill: View {
           .font(.footnote.weight(.medium))
           .foregroundStyle(Theme.foreground)
         if let pending = model.pendingChurch, !model.showingDevice {
-          Text("Switching to \(pending.name) when you're back online.")
+          Text("\(pending.name) opened offline. The server is told when you're back online.")
             .font(.caption)
             .foregroundStyle(Theme.mutedForeground)
         }

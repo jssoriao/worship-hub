@@ -108,7 +108,7 @@ struct LibraryView: View {
       }
       .pickerStyle(.menu)
       if model.isSignedIn {
-        Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { Task { await model.signOut() } }
+        Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { model.confirmingSignOut = true }
       }
     } label: {
       Label("Libraries and Account", systemImage: "person.crop.circle")

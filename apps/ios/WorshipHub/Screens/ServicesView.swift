@@ -74,9 +74,15 @@ struct ServicesView: View {
       model.noteReachable()
     } catch {
       guard model.holds(scope) else { return }
+      if OfflineSwitch.wasRemoved(error) {
+        await model.noteRemoved(scope)
+        return
+      }
       model.noteFailure(error)
-      // offline with a saved list: show it, quietly
-      problem = error.isUnreachable && !services.isEmpty ? nil : error.message
+      // offline with a saved copy (even an empty list): show it, quietly
+      let hasSaved = await model.hasSaved(SavedKey.services, scope: scope)
+      guard model.holds(scope) else { return }
+      problem = error.isUnreachable && hasSaved ? nil : error.message
     }
   }
 }

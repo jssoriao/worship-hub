@@ -55,7 +55,7 @@ struct ChurchPickerView: View {
       if inSheet {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       } else {
-        ToolbarItem(placement: .cancellationAction) { Button("Sign Out") { Task { await model.signOut() } } }
+        ToolbarItem(placement: .cancellationAction) { Button("Sign Out") { model.confirmingSignOut = true } }
       }
     }
   }

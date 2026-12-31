@@ -445,9 +445,7 @@ final class AppModel {
   func knownTitles() async -> [String: String] {
     var titles: [String: String] = [:]
     // the saved song list of every church this person is in: files are kept by song id, whichever church the song belongs to
-    for church in churches {
-      for song in await saved.value([Song].self, SavedKey.songs(church: church.id)) ?? [] { titles[song.id] = song.title }
-    }
+    titles = await saved.savedSongTitles()
     // this device's readable songs (a folder that can't be opened has no title)
     for case .song(let song) in await device.list() { titles[song.id] = song.title }
     for song in songs { titles[song.id] = song.title }
@@ -490,7 +488,12 @@ final class AppModel {
   /// when the saved song list on screen was fetched (shown in the offline note once it is over a day old)
   private(set) var offlineSavedAt: Date?
   /// the church chosen while offline, which the server is told about when it can be reached
-  var pendingChurch: Church? { api.wantedChurch.flatMap { id in churches.first { $0.id == id } } }
+  var pendingChurch: Church? { offlineChoice.flatMap { id in churches.first { $0.id == id } } }
+  /// The church the person opened offline and the server has not been told about. Observed (the offline note reads it), and kept
+  /// across launches. A wish that only puts the server back where the screen is (a refused or overtaken switch) is not a choice.
+  private(set) var offlineChoice: String? = OfflinePrefs.offlineChoice {
+    didSet { OfflinePrefs.offlineChoice = offlineChoice }
+  }
   /// churches whose song list is saved on this device (they open offline)
   private(set) var churchesWithSaved: Set<String> = []
   /// the title of the alert that shows `switchFailure`
@@ -508,7 +511,15 @@ final class AppModel {
   func noteReachable() {
     offline = false
     offlineSavedAt = nil
+    offlineChoice = nil
   }
+  /// A church screen (services) was told the person is no longer in the church: the same cleanup as on the songs screen.
+  func noteRemoved(_ scope: ChurchScope) async {
+    guard holds(scope) else { return }
+    await churchRemoved(api.wantedChurch ?? scope.church)
+  }
+  /// Whether an answer is saved for the church the scope names (an empty saved list counts).
+  func hasSaved(_ name: String, scope: ChurchScope) async -> Bool { await saved.entry(scope.key(name)) != nil }
   /// A church request failed for a reason that is not the session ending: offline-like ones show the offline note.
   func noteFailure(_ error: Error) {
     if error.isUnreachable { offline = true }
@@ -558,6 +569,7 @@ final class AppModel {
     libraryToken.advance()
     let token = libraryToken
     if api.wantedChurch == id { api.clearWantedChurch() }
+    if offlineChoice == id { offlineChoice = nil }
     let wasShown = !onDevice && account?.activeChurchId == id
     if wasShown {
       player.close()
@@ -762,6 +774,8 @@ final class AppModel {
     }
   }
 
+  /// the Sign Out question is open
+  var confirmingSignOut = false
   /// Ends here at once, also offline; the server is told in the background (best effort).
   func signOut() async {
     libraryToken.advance()
@@ -780,6 +794,7 @@ final class AppModel {
     await files.removeAll()
     OfflinePrefs.forget()
     api.clearWantedChurch()
+    offlineChoice = nil
     account = nil
     churches = []
     churchesWithSaved = []
@@ -862,6 +877,7 @@ final class AppModel {
         // its saved copy, now; the server is told when it can be reached
         api.wantChurch(church.id)
         guard let current = account else { return }
+        offlineChoice = church.id
         let local = Account(id: current.id, name: current.name, email: current.email, activeChurchId: church.id, sessionExpiresAt: current.sessionExpiresAt)
         // the saved account is not a confirmation: the offline limit is kept apart (`lease`)
         await saved.save(local, for: SavedKey.account)
@@ -870,13 +886,11 @@ final class AppModel {
       case .refuse(let message):
         restoreWish(previous)
         offline = true
-        problem = message
         switchFailure = message
       case .lapse:
         await lapse()
       case .propagate:
         restoreWish(previous)
-        problem = error.message
         switchFailure = error.message
       }
     }

@@ -41,7 +41,7 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   failure, a 5xx, a 429, any other 4xx, an empty or unreadable body, or a 401 that is not JSON (a captive portal's or a
   proxy's page) never signs out: it is "offline" (see "Offline rules"). 409 `no-active-church`: show the church picker.
   429: "Too many tries".
-- Sign-out ends here at once, also offline, and removes everything saved for the person: saved answers, stems, per-song
+- Sign Out asks first ("Sign out? Saved church songs are removed from this phone."; offline it adds that signing in again needs the internet). It then ends here at once, also offline, and removes everything saved for the person: saved answers, stems, per-song
   settings, the church waiting to be told to the server. The server is told in the background (best effort, 10 s, with
   the old token sent explicitly); offline, the server's session lives until it expires.
 - A fresh install starts signed out, even if the platform kept the secure store from an earlier install.
@@ -170,8 +170,10 @@ Replaced rule: a church switch used to need the network. Now a church whose song
   that is not the API's, a body that can't be read (iOS `Error.isUnreachable`). Saved songs, charts, analysis, manifests,
   downloaded stems, services, service pages and Storage keep working. Raw errors are never shown.
 - **The offline note**: a small pill under the title on Songs and Services, "Offline · showing saved copy"; once the saved
-  song list is over a day old it adds "from <date, time>". While a church chosen offline waits: a second line, "Switching to
-  <church> when you're back online." Not red, not a button; it goes with the next church request that works. Saved data is
+  song list is over a day old it adds "from <date, time>". While a church opened offline waits to be told to the server: a second line, "<church> opened
+  offline. The server is told when you're back online." It shows only for a church the person chose offline (kept across launches,
+  observed state), never for a wish that only puts the server back where the screen is. Not red, not a button; it goes with the next
+  church request that works. A saved copy, even an empty list (no services), shows as the saved copy, not as an error. Saved data is
   shown as is (never hidden or blocked for its age).
 - **The account's churches and the account** are saved at every confirmation, so the church menu works offline.
 - **Switching church offline**: allowed when that church's song list (`<churchId>/songs`) is saved. The switch runs as online
@@ -428,3 +430,7 @@ can differ between decoders: line up an m4a with the same track as a wav within 
 Add an import debug extra equivalent to iOS `WORSHIPHUB_IMPORT` (zip or folder path).
 
 **iOS-only**: AIFF/CAF/FLAC; the share-sheet Inbox location on iOS 26 is unverified (nothing is deleted if it isn't the Inbox).
+
+**Offline polish (iOS, Android follows)**: Storage names every song of every saved church list (read from disk, not from the screen's church list). A refused or failed church switch uses the alert only (no second inline message). Removal and lapse alerts live on the root view so they show on any screen. A services screen told "not in church" runs the same removal cleanup as Songs. Offline coverage is what was opened or kept ready (opened songs, the next service's songs, visited service pages); more prefetching and remembering On This Device across a cold start are open decisions for John.
+
+**Security (iOS, Android follows)**: the session token is in the Keychain as AfterFirstUnlockThisDeviceOnly (an older item is updated in place on read, nobody is signed out). Church content never leaves the app (no share, export or Files exposure; `LSSupportsOpeningDocumentsInPlace` false, no file sharing). Saved answers are excluded from backup and written with protection until first unlock; stems live in Caches (not backed up). No in-app Face ID lock (the system's per-app "Require Face ID" covers it). Follow-up (needs server work): "Sign out of all devices" on the web, to end a lost phone's session.

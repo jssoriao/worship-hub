@@ -88,11 +88,6 @@ struct DeviceLibraryTools: ViewModifier {
       } message: {
         Text(model.switchRequest == .openIn ? "The song that's playing will stop and On This Device will open." : "Songs stay in their own library.")
       }
-      .alert(model.switchFailureTitle, isPresented: Binding(get: { model.switchFailure != nil }, set: { if !$0 { model.switchFailure = nil } })) {
-        Button("OK") { model.switchFailure = nil }
-      } message: {
-        Text(model.switchFailure ?? "")
-      }
       .alert("Import", isPresented: Binding(get: { model.importResult != nil }, set: { if !$0 { model.importResult = nil } })) {
         Button("OK") { model.importResult = nil }
       } message: {

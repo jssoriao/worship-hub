@@ -60,7 +60,12 @@ enum OfflinePrefs {
     set { store.set(newValue, forKey: "offline.stemsOnMobileData") }
   }
 
-  static func forget() {}
+  /// The church opened offline that the server has not been told about (kept across launches, gone with the saved data).
+  static var offlineChoice: String? {
+    get { store.string(forKey: "offline.choice") }
+    set { store.set(newValue, forKey: "offline.choice") }
+  }
+  static func forget() { store.removeObject(forKey: "offline.choice") }
 }
 
 extension Int64 {

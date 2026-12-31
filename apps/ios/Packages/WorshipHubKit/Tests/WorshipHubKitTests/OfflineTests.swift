@@ -148,3 +148,37 @@ private func tempFolder() -> URL {
     }
   }
 }
+@Suite struct SavedTitles {
+  private func song(_ id: String, _ title: String) -> Song {
+    Song(id: id, title: title)
+  }
+  @Test func namesSongsOfEveryChurchKept() async throws {
+    let store = SavedStore(root: tempFolder())
+    await store.save([song("song_a", "One")], for: SavedKey.songs(church: "org_a"))
+    await store.save([song("song_b", "Two")], for: SavedKey.songs(church: "org_b"))
+    await store.save(Data("x".utf8), for: SavedStore.fileKey("song_a", "chart.pro"))
+    let titles = await store.savedSongTitles()
+    #expect(titles == ["song_a": "One", "song_b": "Two"])
+  }
+  @Test func aRemovedChurchTitlesGo() async throws {
+    let store = SavedStore(root: tempFolder())
+    await store.save([song("song_a", "One")], for: SavedKey.songs(church: "org_a"))
+    await store.removeChurch("org_a")
+    #expect(await store.savedSongTitles().isEmpty)
+  }
+  @Test func anEmptySavedListIsStillASavedCopy() async throws {
+    let store = SavedStore(root: tempFolder())
+    await store.save([ServiceSummary](), for: "org_a/services")
+    #expect(await store.entry("org_a/services") != nil)
+    #expect(await store.value([ServiceSummary].self, "org_a/services")?.isEmpty == true)
+  }
+}
+@Suite struct SavedProtection {
+  @Test func theSavedFolderIsOutOfBackups() async throws {
+    let root = tempFolder()
+    let store = SavedStore(root: root)
+    await store.save("x", for: "org_a/songs")
+    let values = try root.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    #expect(values.isExcludedFromBackup == true)
+  }
+}
