@@ -432,7 +432,8 @@ final class AppModel {
     for church in churches {
       for song in await saved.value([Song].self, "\(church.id)/songs") ?? [] { titles[song.id] = song.title }
     }
-    for song in await device.list().map(\.song) { titles[song.id] = song.title }
+    // this device's readable songs (a folder that can't be opened has no title)
+    for case .song(let song) in await device.list() { titles[song.id] = song.title }
     for song in songs { titles[song.id] = song.title }
     return titles
   }
