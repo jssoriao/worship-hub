@@ -146,18 +146,18 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - **Mobile data**: before stems download on mobile data (or a hotspot, or Low Data Mode), the player asks "Download on
   Mobile Data?" with the size: Download, Always Download (turns on the setting), Not Now ("Waiting for Wi-Fi.").
   Setting: "Stems on Mobile Data".
-- **Tidying** (on launch): songs not played for 5 days go, then the least recently played while over 1 GB. The next
+- **Tidying** (on launch): songs not played for 5 days go, then the least recently played while over 5 GB. The next
   service's songs and the open song stay.
 - **A stem is on the phone once**: a song two churches share is two songs (two song ids, each church's own chart and
   analysis, saved apart) with the same audio. A stem with the same quality, name and fingerprint is never downloaded
   twice: it is a hard link to the file the other song already has, each song keeps its own folder (removing one song
-  never takes the file from the other), and "used" and the 1 GB limit count it once. On launch a pass joins copies that were
+  never takes the file from the other), and "used" and the 5 GB limit count it once. On launch a pass joins copies that were
   saved before (same name, same size, same bytes). Tidying looks at the total again after each song it removes.
 - **The next service**: its songs' charts, analyses and manifests are saved ahead (small); their stems download only when
   a song is opened. Nobody is asked to download a service.
 - **Storage** (account menu, low key): three titled sections, each title larger and brighter than its rows with an icon, the size of
   its songs on the title's right (rows under a title are songs only). On This Device first (its songs A to Z, or "Nothing saved"),
-  then, when signed in or something is saved, Church Downloads: "Church downloads" (used of the 1 GB limit, church downloads only;
+  then, when signed in or something is saved, Church Downloads: "Church downloads" (used of the 5 GB limit, church downloads only;
   a stem two songs share counts once), Quality, Stems on Mobile Data; then Church Songs, A to Z: each song of any of the person's churches by its real title
   ("Removed song" only for a song in none of their saved lists), with its size, what it has (stems and qualities, chart, lyrics),
   when it was downloaded and last played. Each row has a ⋯ menu (and a swipe) to remove one; Remove All (church downloads only).
@@ -236,7 +236,7 @@ a song lives and what the song has, not the app's mode.
   file picker (Android), or shared to the app. WAV, MP3, M4A/AAC and FLAC on both; AIFF and CAF on iOS only (Android
   has no decoder for them). A folder's subfolders are groups, as in a published song. One song per import; the
   stems take their names from the files and are put in band order. Copied into the app's own storage (iOS Application
-  Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 1 GB) never removes
+  Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 5 GB) never removes
   them; Storage shows them apart and removes one only when asked.
 - Nothing imported is uploaded anywhere. The person must have the right to use the audio (it stays on their device).
 - **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.txt`) or write one in the ChordPro editor.
@@ -421,7 +421,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
 - **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat" / "Chart only" / "Stems missing" / "Can't open
   this song", or one "Nothing saved" row); church downloads are separate sections ("Church Downloads", with "Church downloads"
-  = used of the 1 GB limit, so the limit never reads as the device's, then "Church Songs"); Remove All never touches device songs.
+  = used of the 5 GB limit, so the limit never reads as the device's, then "Church Songs"); Remove All never touches device songs.
 
 **Shared test vectors**: `BeatGrid(120 bpm, 4, first 1.5 s, duration 4 s)` = beats 1500, 2000, 2500, 3000, 3500 ms, downbeats at indices 0 and 4;
 `TapTempo([0, 0.5, 1.0, 1.5])` = 120 bpm; `[0, 0.5, 1.0, 3.5]` restarts at the 2 s gap; gaps 0.5, 0.5, 0.6, 0.6 give median 0.55 = 109.1 bpm;

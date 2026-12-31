@@ -149,7 +149,8 @@ public struct SongStorage: Sendable, Identifiable {
 /// last played, and tidies up: songs not played for `idleDays` go, then the least played while over `limit` bytes. Songs in
 /// `keep` (the next service's, those kept on purpose) stay.
 public actor StemFiles {
-  public static let limit: Int64 = 1_000_000_000
+  // church downloads only (songs on this device never count): 5 GB, John (Jan 2027)
+  public static let limit: Int64 = 5_000_000_000
   public static let idleDays = 5.0
 
   private let root: URL

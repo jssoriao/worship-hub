@@ -1131,7 +1131,7 @@ final class AppModel {
   /// Songs that stay on the device: the next service's and the open one.
   private var kept: Set<String> { Set(serviceSongs.map(\.id) + [player.song?.id].compactMap { $0 }) }
 
-  /// Old and least played songs go (5 days unplayed, then while over 1 GB).
+  /// Old and least played songs go (5 days unplayed, then while over 5 GB).
   func tidy() async {
     // a stem two songs share (the same song in two churches) is kept once
     await files.dedupe()
