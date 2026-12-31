@@ -90,7 +90,9 @@ private let songsJSON = """
          "user":{"id":"u","name":"N","email":"n@example.com","emailVerified":true,"image":null,"createdAt":"2026-12-27T16:58:10.289Z","updatedAt":"2026-12-27T16:58:10.289Z","platformAdmin":false}}
         """, [:])
     }
-    #expect(try await api.account() == Account(id: "u", name: "N", email: "n@example.com", activeChurchId: "org_a"))
+    let found = try #require(try await api.account())
+    #expect(found.isSame(as: Account(id: "u", name: "N", email: "n@example.com", activeChurchId: "org_a")))
+    #expect(found.sessionExpiresAt != nil)
   }
 
   @Test func anEndedSessionIsForgotten() async throws {

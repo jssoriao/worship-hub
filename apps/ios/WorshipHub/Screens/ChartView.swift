@@ -447,7 +447,7 @@ struct ChartView: View {
       failure = error
     }
     version += 1
-    if let failure, !(failure.isOffline && source != nil) { problem = failure.message }
+    if let failure, !(failure.isUnreachable && source != nil) { problem = failure.message }
   }
 
   private static func parse(_ data: Data) -> Chart? {

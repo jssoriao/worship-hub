@@ -37,3 +37,4 @@ packs/
 .prod.vars
 # personal steering notes (accounts, remotes, private context); the public one is .kiro/steering/project.md
 .kiro/steering/local.md
+.kiro/steering/release-local.md

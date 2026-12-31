@@ -46,6 +46,7 @@ public struct SongAudio: Sendable {
 
   /// Reads a stems manifest (the file's bytes) into what the player needs, in quality `tier`.
   public static func read(manifest data: Data, songId: String, baseURL: URL, quality: String) throws -> SongAudio {
+    try WorshipHub.refuseDeviceSong(songId)
     let manifest = try JSONDecoder().decode(Components.Schemas.StemManifest.self, from: data)
     let tiers = (manifest.tiers ?? []).filter { !$0.id.isEmpty }.map { StemTier(id: $0.id, bytes: $0.bytes.map { Int64($0) }) }
     let tier = pick(quality, from: tiers.map(\.id))
@@ -148,7 +149,8 @@ public struct SongStorage: Sendable, Identifiable {
 /// last played, and tidies up: songs not played for `idleDays` go, then the least played while over `limit` bytes. Songs in
 /// `keep` (the next service's, those kept on purpose) stay.
 public actor StemFiles {
-  public static let limit: Int64 = 1_000_000_000
+  // church downloads only (songs on this device never count): 5 GB, John (Jan 2027)
+  public static let limit: Int64 = 5_000_000_000
   public static let idleDays = 5.0
 
   private let root: URL
@@ -185,9 +187,85 @@ public actor StemFiles {
     stems.allSatisfy { saved($0, in: audio) != nil }
   }
 
+  /// The same stem (its name starts with the content's fingerprint) under another song, if one is on the device.
+  private func twin(of target: URL) -> URL? {
+    let fm = FileManager.default
+    let tier = target.deletingLastPathComponent().lastPathComponent
+    let own = target.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+    for folder in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] where folder.hasDirectoryPath && folder.lastPathComponent != own {
+      let candidate = folder.appendingPathComponent(tier, isDirectory: true).appendingPathComponent(target.lastPathComponent)
+      if fm.fileExists(atPath: candidate.path) { return candidate }
+    }
+    return nil
+  }
+  /// Makes `target` a hard link to the same stem under another song, when there is one: both songs keep their own folder, the bytes
+  /// are on the phone once, and removing one song never takes the file from the other. False: nothing to link (or no link possible).
+  @discardableResult
+  func linkTwin(at target: URL) -> Bool {
+    guard let other = twin(of: target) else { return false }
+    let fm = FileManager.default
+    try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+    return (try? fm.linkItem(at: other, to: target)) != nil
+  }
+  /// Which file on the disk this is (two hard links of one file have the same identity).
+  private func identity(_ url: URL) -> String? {
+    guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+      let number = (attributes[.systemFileNumber] as? NSNumber)?.stringValue
+    else { return nil }
+    return "\((attributes[.systemNumber] as? NSNumber)?.stringValue ?? "")-\(number)"
+  }
+  /// Every stem file under the root: its song, quality and path.
+  private func allFiles() -> [(song: String, tier: String, url: URL)] {
+    let fm = FileManager.default
+    var found: [(String, String, URL)] = []
+    for song in ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []).filter(\.hasDirectoryPath) {
+      for tier in ((try? fm.contentsOfDirectory(at: song, includingPropertiesForKeys: nil)) ?? []).filter(\.hasDirectoryPath) {
+        for file in (try? fm.contentsOfDirectory(at: tier, includingPropertiesForKeys: nil)) ?? [] {
+          found.append((song.lastPathComponent, tier.lastPathComponent, file))
+        }
+      }
+    }
+    return found
+  }
+  /// Stems that are on the phone twice (the same song in two churches, saved before they were linked) become one file again. Only
+  /// files of the same quality and name, the same size and the same bytes are joined. Returns the bytes given back.
+  @discardableResult
+  public func dedupe() -> Int64 {
+    let fm = FileManager.default
+    var first: [String: URL] = [:]
+    var freed: Int64 = 0
+    for item in allFiles().sorted(by: { $0.url.path < $1.url.path }) where !item.url.lastPathComponent.hasSuffix(".part") {
+      let key = "\(item.tier)/\(item.url.lastPathComponent)"
+      guard let kept = first[key] else {
+        first[key] = item.url
+        continue
+      }
+      let a = identity(kept)
+      let b = identity(item.url)
+      if a != nil, a == b { continue }
+      let size = ((try? fm.attributesOfItem(atPath: item.url.path))?[.size] as? NSNumber)?.int64Value ?? -1
+      let keptSize = ((try? fm.attributesOfItem(atPath: kept.path))?[.size] as? NSNumber)?.int64Value ?? -2
+      guard size == keptSize, fm.contentsEqual(atPath: kept.path, andPath: item.url.path) else { continue }
+      // link beside it first, then swap, so a failure never leaves the song without its file
+      let swap = item.url.appendingPathExtension("link")
+      try? fm.removeItem(at: swap)
+      guard (try? fm.linkItem(at: kept, to: swap)) != nil else { continue }
+      if (try? fm.removeItem(at: item.url)) != nil, (try? fm.moveItem(at: swap, to: item.url)) != nil {
+        freed += size
+      } else {
+        try? fm.removeItem(at: swap)
+      }
+    }
+    return freed
+  }
   /// The stem on the device, downloaded first when it is not there. `urgent`: needed to play now (else it waits behind them).
   public func file(for stem: SongStem, in audio: SongAudio, urgent: Bool = true) async throws -> URL {
     if let url = saved(stem, in: audio) { return url }
+    try WorshipHub.refuseDeviceSong(audio.songId)
+    guard !stem.url.isFileURL else { throw APIError.refused("This song's file is missing from this device.") }
+    // the same stem is here already under another song (a song two churches share): one file on the phone, linked, nothing downloaded
+    if stem.version != nil, !stem.url.isFileURL, linkTwin(at: place(of: stem, in: audio)) { return place(of: stem, in: audio) }
+    try await api.ensureChurch(reportRemoval: true)
     var request = await api.fileRequest(stem.url)
     request.networkServiceType = urgent ? .responsiveData : .background
     let session = session
@@ -210,7 +288,12 @@ public actor StemFiles {
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard status == 200 else {
       try? FileManager.default.removeItem(at: temporary)
-      throw status == 401 ? APIError.signedOut : APIError.unexpected(status: status)
+      // only the API's own 401 ends the session
+      if status == 401 {
+        if let http = response as? HTTPURLResponse, SessionVerdict.isJSON(http) { throw api.signedOut() }
+        throw APIError.unavailable
+      }
+      throw APIError.unexpected(status: status)
     }
     let url = place(of: stem, in: audio)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -221,6 +304,7 @@ public actor StemFiles {
 
   /// The song was played (or opened) now: it is the last to go.
   public func touch(_ songId: String, at date: Date = Date()) {
+    guard !DeviceID.looksLikeDevice(songId) else { return }
     used[songId] = date
     writeIndex()
   }
@@ -254,8 +338,16 @@ public actor StemFiles {
     .sorted { ($0.lastUsed ?? .distantPast) > ($1.lastUsed ?? .distantPast) }
   }
 
-  /// All songs' stems together, in bytes.
-  public func total() -> Int64 { report().reduce(0) { $0 + $1.bytes } }
+  /// All songs' stems together, in bytes: a stem two songs share counts once.
+  public func total() -> Int64 {
+    var seen = Set<String>()
+    var bytes: Int64 = 0
+    for item in allFiles() where !item.url.lastPathComponent.hasSuffix(".part") {
+      if let id = identity(item.url), !seen.insert(id).inserted { continue }
+      bytes += ((try? FileManager.default.attributesOfItem(atPath: item.url.path))?[.size] as? NSNumber)?.int64Value ?? 0
+    }
+    return bytes
+  }
 
   /// Removes songs not played for `idleDays`, then the least recently played while the total is over `limit`. Never one in
   /// `keep`. Returns the songs removed.
@@ -272,17 +364,18 @@ public actor StemFiles {
       }
     }
     songs.removeAll { removed.contains($0.songId) }
-    var total = songs.reduce(0) { $0 + $1.bytes }
-    for song in songs.reversed() where total > limit && !keep.contains(song.songId) {
+    // a stem two songs share is on the phone once, so removing one of them may free nothing: look again after each
+    for song in songs.reversed() where !keep.contains(song.songId) {
+      if total() <= limit { break }
       remove(song.songId)
       removed.append(song.songId)
-      total -= song.bytes
     }
     return removed
   }
 
   /// One song's stems, gone from the device.
   public func remove(_ songId: String) {
+    guard !DeviceID.looksLikeDevice(songId) else { return }
     try? FileManager.default.removeItem(at: root.appendingPathComponent(songId, isDirectory: true))
     used[songId] = nil
     writeIndex()

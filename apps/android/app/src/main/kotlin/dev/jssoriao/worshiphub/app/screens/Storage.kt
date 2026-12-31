@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +70,8 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
     var confirmingRemoveAll by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf<List<StoredSong>>(emptyList()) }
+    // what is on the phone: a stem two songs share counts once
+    var used by remember { mutableLongStateOf(0L) }
     var deviceRows by remember { mutableStateOf<List<DeviceRow>>(emptyList()) }
     var removingDevice by remember { mutableStateOf<DeviceRow?>(null) }
     LaunchedEffect(revision, model.songs, model.brokenSongs) {
@@ -85,8 +88,10 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
         }
         val stems = model.player.files.report().associateBy { it.songId }
         val files = model.saved.songFiles()
+        val titles = model.knownTitles()
+        used = model.player.files.total() + files.values.sumOf { list -> list.sumOf { it.bytes } }
         rows = (stems.keys + files.keys).map { id ->
-            StoredSong(id, model.songs.firstOrNull { it.id == id }?.title ?: "Removed song", stems[id], files[id].orEmpty())
+            StoredSong(id, titles[id] ?: "Removed song", stems[id], files[id].orEmpty())
         }.sortedByDescending { it.updated ?: 0 }
     }
     fun remove(id: String) {
@@ -158,7 +163,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
             }
             item { HorizontalDivider() }
             item {
-                ListItem(trailingContent = { Text("${sizeText(rows.sumOf { it.bytes })} of ${sizeText(StemFiles.LIMIT)}", style = MaterialTheme.typography.bodyLarge) }) { Text("Used") }
+                ListItem(trailingContent = { Text("${sizeText(used)} of ${sizeText(StemFiles.LIMIT)}", style = MaterialTheme.typography.bodyLarge) }) { Text("Used") }
             }
             item { HorizontalDivider() }
             if (rows.isEmpty()) {
