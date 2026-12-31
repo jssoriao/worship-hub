@@ -36,6 +36,9 @@ targets:
       path: WorshipHub/Info.plist
       properties:
         CFBundleDisplayName: Worship Hub
+        # the release script sets both on the command line (see scripts/release)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # the page colour (Dark or Light, as the system is) until the app draws, so no white flash; WorshipHub/Assets.xcassets
         UILaunchScreen:
           UIColorName: LaunchBackground
