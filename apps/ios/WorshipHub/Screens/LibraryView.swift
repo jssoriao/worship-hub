@@ -43,8 +43,9 @@ struct LibraryView: View {
         }
       }
       .appList()
+      .safeAreaInset(edge: .top) { if model.isSignedIn || model.api.hasSession { OfflinePill() } }
       .overlay { emptyState }
-      .refreshable { await model.loadSongs() }
+      .refreshable { await model.retry() }
       .searchable(text: $search, prompt: "Songs")
       .navigationTitle(model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "Songs")
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
@@ -78,11 +79,11 @@ struct LibraryView: View {
         if model.brokenDevice.isEmpty { DeviceEmptyState(pick: $pick) }
       } else if let problem = model.problem {
         ContentUnavailableView {
-          Label("Can't Load Songs", systemImage: "wifi.exclamationmark")
+          Label(model.offline ? "Nothing Saved Yet" : "Can't Load Songs", systemImage: "wifi.exclamationmark")
         } description: {
           Text(problem)
         } actions: {
-          Button("Try Again") { Task { await model.loadSongs() } }
+          Button("Try Again") { Task { await model.retry() } }
         }
       } else {
         ContentUnavailableView("No Songs Yet", systemImage: "music.note")

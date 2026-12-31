@@ -46,6 +46,13 @@ public actor SavedStore {
 
   public func remove(_ key: String) { try? FileManager.default.removeItem(at: place(key)) }
 
+  /// Every saved answer of one church (`"<church>/..."`), gone. Song files (kept by song id) and other churches stay.
+  public func removeChurch(_ churchId: String) {
+    let prefix = place(SavedKey.prefix(church: churchId)).lastPathComponent.replacingOccurrences(of: ".plist", with: "")
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] where name.hasPrefix(prefix) {
+      try? FileManager.default.removeItem(at: root.appendingPathComponent(name))
+    }
+  }
   public func removeAll() { try? FileManager.default.removeItem(at: root) }
 
   /// A saved song file, for the storage screen.
@@ -126,6 +133,8 @@ extension WorshipHub {
   /// A file of a song (`chart.pro`, `analysis.json`, `stems/manifest.json`), downloaded only when it differs from `etag`.
   public func songFile(_ songId: String, _ path: String, etag: String? = nil) async throws -> FileAnswer {
     try Self.refuseDeviceSong(songId)
+    // a church chosen offline is told to the server first: no file is asked for under the wrong church
+    try await ensureChurch()
     var request = fileRequest(baseURL.appendingPathComponent("api/songs/\(songId)/\(path)"))
     request.cachePolicy = .reloadIgnoringLocalCacheData
     if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
@@ -135,7 +144,8 @@ extension WorshipHub {
     case 200: return .fresh(data, etag: response.value(forHTTPHeaderField: "ETag"))
     case 304: return .notModified
     case 404: return .missing
-    case 401: throw signedOut()
+    // only the API's own 401 ends the session: a portal's or proxy's page does not
+    case 401: throw SessionVerdict.isJSON(response) ? signedOut() : APIError.unavailable
     case 409: throw APIError.noActiveChurch
     default: throw APIError.unexpected(status: status)
     }
@@ -148,12 +158,13 @@ extension Error {
     if let error = self as? ClientError { return error.underlyingError.isOffline }
     guard let error = self as? URLError else { return false }
     return [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .timedOut, .dataNotAllowed,
-      .internationalRoamingOff, .dnsLookupFailed, .secureConnectionFailed].contains(error.code)
+      .internationalRoamingOff, .dnsLookupFailed, .secureConnectionFailed, .cannotLoadFromNetwork, .badServerResponse,
+      .cannotParseResponse, .resourceUnavailable, .callIsActive].contains(error.code)
   }
 
   /// What to show for it: short when offline.
   public var message: String {
-    if isOffline { return "You're offline." }
+    if isOffline || isUnreachable { return "You're offline." }
     if let error = self as? ClientError { return error.underlyingError.message }
     return localizedDescription
   }

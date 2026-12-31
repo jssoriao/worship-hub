@@ -264,6 +264,7 @@ public actor StemFiles {
     guard !stem.url.isFileURL else { throw APIError.refused("This song's file is missing from this device.") }
     // the same stem is here already under another song (a song two churches share): one file on the phone, linked, nothing downloaded
     if stem.version != nil, !stem.url.isFileURL, linkTwin(at: place(of: stem, in: audio)) { return place(of: stem, in: audio) }
+    try await api.ensureChurch()
     var request = await api.fileRequest(stem.url)
     request.networkServiceType = urgent ? .responsiveData : .background
     let session = session
@@ -286,7 +287,12 @@ public actor StemFiles {
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard status == 200 else {
       try? FileManager.default.removeItem(at: temporary)
-      throw status == 401 ? APIError.signedOut : APIError.unexpected(status: status)
+      // only the API's own 401 ends the session
+      if status == 401 {
+        if let http = response as? HTTPURLResponse, SessionVerdict.isJSON(http) { throw api.signedOut() }
+        throw APIError.unavailable
+      }
+      throw APIError.unexpected(status: status)
     }
     let url = place(of: stem, in: audio)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

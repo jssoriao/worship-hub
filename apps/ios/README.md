@@ -77,6 +77,8 @@ variable `WORSHIPHUB_THEME=dark|light|system` (`SIMCTL_CHILD_WORSHIPHUB_THEME` t
 - Check for hard-coded colours (run in `apps/ios`; matches are allowed only in `WorshipHub/Theme/`, `Color.clear`, and the listed exceptions in the task notes):
   `grep -rnE '(^|[^A-Za-z.])Color[.(]|UIColor|\.(red|orange|yellow|green|blue|purple|pink|mint|teal|indigo|cyan|brown|white|black|gray)\b|\.(primary|secondary|tertiary|quaternary)\b|accentColor|\.tint\b|background\.secondary|#colorLiteral|Color\(red' WorshipHub --include='*.swift'`
 - Debug launch variables for screenshots: `WORSHIPHUB_SIGNIN=1`, `WORSHIPHUB_STORAGE=1`, plus the existing `WORSHIPHUB_TAB`, `WORSHIPHUB_PRACTICE`, `WORSHIPHUB_PAGE`, `WORSHIPHUB_SHEET`.
+- Offline testing: `WORSHIPHUB_SWITCH=<steps>` (comma separated: a church id, `device`, `confirm` for Stop and Switch, `wait` for 2 s) makes
+  library choices as taps would; `WORSHIPHUB_OFFLINE_AGE_DAYS=<n>` makes the server's last confirmation n days old (the 14-day lapse).
 
 ## TestFlight release
 

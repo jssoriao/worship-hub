@@ -36,10 +36,14 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
 - After sign-in: the person's churches (`GET /api/auth/organization/list`); if the session has no active church, a church
   picker. Switching church (`POST /api/auth/organization/set-active`) answers with a renewed token in `set-auth-token`:
   keep it. A church switch closes the open song.
-- 401 on any call: the session ended, forget the token and show sign-in. 409 `no-active-church`: show the church picker.
+- Only a definite answer that the session ended signs out: a 401 in the API's own JSON, or `get-session` answering `null`.
+  Then forget the token and show On This Device (sign-in is in the account menu). A timeout, no network, a DNS or TLS
+  failure, a 5xx, a 429, any other 4xx, an empty or unreadable body, or a 401 that is not JSON (a captive portal's or a
+  proxy's page) never signs out: it is "offline" (see "Offline rules"). 409 `no-active-church`: show the church picker.
   429: "Too many tries".
-- Sign-out ends the session on the server (best effort) and removes everything saved for the person: saved answers,
-  stems, per-song settings.
+- Sign-out ends here at once, also offline, and removes everything saved for the person: saved answers, stems, per-song
+  settings, the church waiting to be told to the server. The server is told in the background (best effort, 10 s, with
+  the old token sent explicitly); offline, the server's session lives until it expires.
 - A fresh install starts signed out, even if the platform kept the secure store from an earlier install.
 
 ## Screens
@@ -157,6 +161,48 @@ v1 is for the worship team: practise with the stems, read charts, see services, 
   ("Removed song" only for a song in none of their saved lists), with its size, what it has (stems and qualities, chart, lyrics),
   when it was downloaded and last played. Swipe (or a button) to remove one; Remove All (church downloads only).
 
+## Offline rules (iOS; Android follows)
+Replaced rule: a church switch used to need the network. Now a church whose song list is saved on the device opens offline.
+- **Never stuck on sign-in.** A stored session with no answer from the server opens the last library from its saved copy:
+  the church on screen last time when its song list is saved, else On This Device with the session kept. Only a definite
+  "session ended" (see "Sign-in and session") signs out.
+- **Offline means** any failure that is not that answer and not a real refusal: no network, timeout, DNS, TLS, 5xx, a page
+  that is not the API's, a body that can't be read (iOS `Error.isUnreachable`). Saved songs, charts, analysis, manifests,
+  downloaded stems, services, service pages and Storage keep working. Raw errors are never shown.
+- **The offline note**: a small pill under the title on Songs and Services, "Offline · showing saved copy"; once the saved
+  song list is over a day old it adds "from <date, time>". While a church chosen offline waits: a second line, "Switching to
+  <church> when you're back online." Not red, not a button; it goes with the next church request that works. Saved data is
+  shown as is (never hidden or blocked for its age).
+- **The account's churches and the account** are saved at every confirmation, so the church menu works offline.
+- **Switching church offline**: allowed when that church's song list (`<churchId>/songs`) is saved. The switch runs as online
+  (one at a time, latest choice wins, "Stop playing?", the open song closes, the list clears) and shows that church's saved
+  songs, services, analysis and manifests. The account on screen takes the church; the server's active church can't change
+  yet, so the church is kept as the one to tell the server (iOS `pendingChurch`, account level, wiped by sign-out). A church
+  with nothing saved: no switch, "Nothing saved for <church> yet. Connect once to open it." (offline, its menu row says
+  "Nothing saved"). On This Device and back work offline as before.
+- **Telling the server, before anything else.** While a church waits, no church request (songs, services, a service, the
+  next service, charts, analysis, manifests, stems) is sent before `set-active` for that church succeeds: one gate in the
+  client for every church operation and every song file (iOS `ChurchGateMiddleware` and `ensureChurch`), account calls
+  (session, church list, set-active, sign-in, sign-out) pass. Concurrent requests share one `set-active`; a choice made
+  meanwhile is told next (the waiting church is always the latest choice). If it can't be sent, the request is not sent
+  either and counts as offline. The renewed `set-auth-token` replaces the stored token before the held request goes out
+  (checked against the local Worker: the old token also stays valid for the same session).
+- **Back online** (the network path returns, the app comes to the foreground, pull to refresh, Try Again): tell the server the
+  waiting church, then check the session and church list and save them, then reload the screen. The server's own active
+  church never overwrites a church still waiting.
+- **Removed meanwhile** (`set-active` answers 400/403/404 in the API's JSON): that church's saved answers and the stems of
+  its songs that no other church's saved list has are deleted, it leaves the church list, and "You're no longer in
+  <church>. Its saved songs were removed from this device." shows; then the server's active church, or the church picker
+  (which offers On This Device). Nothing is read or written under that church after this.
+- **Offline church access expires**: church libraries open offline only while the server confirmed the session (a working
+  `get-session`) less than 14 days ago (`offlineChurchLimit`, iOS `SessionLease`) and the session's own end, as last
+  reported, has not passed. A clock set before the last confirmation counts as expired. Each confirmation starts the 14 days
+  again. On lapse the app signs out of churches here, as Sign Out does (token and every saved church answer and stem gone;
+  device songs untouched), and opens On This Device with "Signed Out of Churches": signing in again needs the network. A
+  session never confirmed on the device has nothing saved to lapse: On This Device, session kept.
+- **Server actions offline are disabled, not queued**: Refresh Song is disabled while the note shows. Sign Out always works
+  (see "Sign-in and session"). The only thing kept for later is the church choice (it is state); the app sends no other writes.
+
 ## Where songs come from (planned)
 
 Decided in Dec 2026, not built yet. One app, never a "standalone" and a "church" version: what decides a screen is where
@@ -233,12 +279,17 @@ drum parts.
 ## Testing
 
 - Unit tests: the golden file (chords, charts, sheets), the mix rules, saved answers and stem storage (tidy by idle days
-  and size, what is kept), and the API calls against a fake server (token from the header, 401 signs out, 409, 429).
+  and size, what is kept), and the API calls against a fake server (token from the header, only the API's own 401 signs out, offline-like failures
+  keep the session, the church gate, the 14-day lapse, 409, 429).
 - Against the local Worker: `pnpm dev:api --var DEV_LOGIN:on` in `apps/web` (after `pnpm build` once), then
   `POST /api/auth/dev/sign-in {churchId, role}` gives a token in `set-auth-token` (church ids: `GET /api/dev/people`).
   Debug builds read the API address and a starting token (iOS: `WORSHIPHUB_API_URL`, `WORSHIPHUB_TOKEN` and a few more in
   `apps/ios/README.md`; Android: the `apiUrl`, `token` and `tab` extras of `adb shell am start`, see `apps/android/README.md`).
   From an Android emulator the Mac's `127.0.0.1` is `10.0.2.2`.
+- Offline in the simulator: stop the local Worker (offline mid-use, cold start offline), start it again (back online:
+  its log shows `set-active` before the first church request), point `WORSHIPHUB_API_URL` at an address nothing
+  answers, and `WORSHIPHUB_OFFLINE_AGE_DAYS=<n>` (iOS Debug) makes the server's last confirmation n days old to check the
+  14-day lapse. `WORSHIPHUB_SWITCH=<church id>,device,wait,confirm` makes library choices as taps would.
 - Then a real device. Offline: airplane mode, close the app, open it again.
 - CI: each app's workflow runs only when that app or what it builds on changed: its own folder, `contracts/`, and the
   web API (`apps/web/src/api`, `src/shared`, `src/db`), never for docs alone (`.github/workflows/ios.yml`; Android's
@@ -299,9 +350,9 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   overtaken by a newer choice never starts, and one already running writes nothing to the screen or the cache. So church B, church C,
   then On This Device ends on the device with nothing of B or C shown or saved. On This Device applies at once (it needs no network).
 - **A church switch is all or nothing.** The new church's account is fetched before the screen leaves its current library. If that
-  fails after the server already moved, the app asks the server to go back to the church still on screen and shows the failure; the
-  previous library and its offline copy stay. If the switch is overtaken after the server moved, the app remembers the server is out of
-  step and puts it back before the next church request (and before going back to the church on screen). The church's songs list is
+  fails after the server already moved, the church still on screen becomes the one to tell the server, and the gate puts the server
+  back before the next church request (see "Offline rules"); the previous library and its offline copy stay. A switch overtaken after
+  the server moved does the same. Offline, a church with a saved song list switches from its saved copy (see "Offline rules"). The church's songs list is
   cleared when the switch lands, so no other library's rows show. A signed-in person with no church can still choose On This Device.
 - **Beat draft** (iOS `BeatDraft`): the saved beats stay the draft while a tap along runs; Cancel brings them back untouched. Done
   applies the chosen downbeat once. A downbeat shift of 0 never rebuilds bar lines, so reopening and saving keeps them.
@@ -369,7 +420,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
 `ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E;
 `DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
 
-**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal; switching to another church needs the network and shows a visible message when it fails. A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch. Saved beats stay the draft in the beat editor until BPM, time signature or first beat is typed, so tap-along timing is kept on save.
+**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal; switching to another church offline works from its saved copy (see "Offline rules") and a church with nothing saved shows "Nothing saved for <church> yet". A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch. Saved beats stay the draft in the beat editor until BPM, time signature or first beat is typed, so tap-along timing is kept on save.
 
 **Android must change** to match: ids and `song.json` shape (`added` ms, `schemaVersion`), generated stem names, staged import and sweep,
 delete via trash, the zip contract above, `DisplayName` rule, hidden Click without beats, no cookies, M4A impulse check (AAC priming

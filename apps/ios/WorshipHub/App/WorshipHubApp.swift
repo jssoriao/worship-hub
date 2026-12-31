@@ -24,6 +24,11 @@ struct WorshipHubApp: App {
             guard let path = ProcessInfo.processInfo.environment["WORSHIPHUB_IMPORT"] else { return }
             await model.debugImport(URL(fileURLWithPath: path), title: ProcessInfo.processInfo.environment["WORSHIPHUB_IMPORT_TITLE"] ?? "Test Song")
           }
+          // WORSHIPHUB_SWITCH=<steps>: library switches as taps would make them (AppModel.debugSwitches)
+          .task {
+            guard let steps = ProcessInfo.processInfo.environment["WORSHIPHUB_SWITCH"] else { return }
+            await model.debugSwitches(steps)
+          }
           // WORSHIPHUB_SELFCHECK=<folder>: the device library's flows on real files (SelfCheck.swift)
           .task {
             guard let path = ProcessInfo.processInfo.environment["WORSHIPHUB_SELFCHECK"] else { return }

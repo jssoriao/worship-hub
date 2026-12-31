@@ -11,6 +11,9 @@ final class Connection {
   /// mobile data, a hotspot or Low Data Mode: stems wait for a yes, and come in the smaller quality
   private(set) var metered = false
 
+  /// called when the path comes back (a hint to catch up: whether the server answers is decided by the request itself)
+  var onReconnect: (@MainActor () -> Void)?
+
   private let monitor = NWPathMonitor()
 
   private init() {
@@ -18,8 +21,10 @@ final class Connection {
       let online = path.status == .satisfied
       let metered = path.isExpensive || path.isConstrained
       Task { @MainActor in
+        let back = online && !Connection.shared.online
         Connection.shared.online = online
         Connection.shared.metered = metered
+        if back { Connection.shared.onReconnect?() }
       }
     }
     monitor.start(queue: DispatchQueue(label: "connection"))

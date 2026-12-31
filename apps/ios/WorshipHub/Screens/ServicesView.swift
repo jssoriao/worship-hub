@@ -24,6 +24,7 @@ struct ServicesView: View {
         }
       }
       .appList()
+      .safeAreaInset(edge: .top) { OfflinePill() }
       .overlay {
         if services.isEmpty {
           if loading {
@@ -63,17 +64,19 @@ struct ServicesView: View {
     loading = true
     defer { loading = false }
     let scope = model.churchScope
-    if services.isEmpty, let kept = await model.savedValue([ServiceSummary].self, "services"), model.holds(scope) { services = kept }
+    if services.isEmpty, let kept = await model.savedValue([ServiceSummary].self, SavedKey.services), model.holds(scope) { services = kept }
     do {
-      let found = try await model.fresh("services", scope: scope) { try await model.api.services() }
+      let found = try await model.fresh(SavedKey.services, scope: scope) { try await model.api.services() }
       // the church was switched while this was loading: its answer is not this screen's
       guard model.holds(scope) else { return }
       services = found
       problem = nil
+      model.noteReachable()
     } catch {
       guard model.holds(scope) else { return }
+      model.noteFailure(error)
       // offline with a saved list: show it, quietly
-      problem = error.isOffline && !services.isEmpty ? nil : error.message
+      problem = error.isUnreachable && !services.isEmpty ? nil : error.message
     }
   }
 }
@@ -157,7 +160,7 @@ struct ServiceView: View {
   }
 
   private func load() async {
-    let name = "service/\(serviceId)"
+    let name = SavedKey.service(serviceId)
     let scope = model.churchScope
     if service == nil, let kept = await model.savedValue(Service.self, name), model.holds(scope) { service = kept }
     do {
@@ -173,7 +176,8 @@ struct ServiceView: View {
       }
     } catch {
       guard model.holds(scope) else { return }
-      problem = error.isOffline && service != nil ? nil : error.message
+      model.noteFailure(error)
+      problem = error.isUnreachable && service != nil ? nil : error.message
     }
   }
 }

@@ -16,6 +16,8 @@ public struct WorshipHub: Sendable {
   /// how song files (charts, manifests) are fetched: plain HTTP, so their ETags and Range work
   public typealias FetchFile = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
   let fetchFile: FetchFile
+  /// the church the server must be put on first, when the person chose one offline
+  let serverChurch: ServerChurch
 
   /// Every request of the app goes through this session. It keeps no cookies: the app signs in with a Bearer token, and a
   /// cookie sent without an Origin header (native apps send none) makes the server refuse the request as cross-site.
@@ -39,17 +41,18 @@ public struct WorshipHub: Sendable {
     return (data, http)
   }
 
-  public init(baseURL: URL = WorshipHub.production, tokens: any TokenStore, transport: any ClientTransport = URLSessionTransport(configuration: .init(session: WorshipHub.session)), fetchFile: @escaping FetchFile = WorshipHub.urlSessionFetch) {
+  public init(baseURL: URL = WorshipHub.production, tokens: any TokenStore, transport: any ClientTransport = URLSessionTransport(configuration: .init(session: WorshipHub.session)), fetchFile: @escaping FetchFile = WorshipHub.urlSessionFetch, pending: any PendingChurchStore = DefaultsPendingStore()) {
     self.tokens = tokens
     self.baseURL = baseURL
     self.fetchFile = fetchFile
+    serverChurch = ServerChurch(store: pending)
     WorshipHub.forgetCookies(for: baseURL)
     client = Client(
       serverURL: baseURL,
       // Better Auth's times have milliseconds ("2026-12-27T16:58:10.289Z")
       configuration: Configuration(dateTranscoder: .iso8601WithFractionalSeconds),
       transport: transport,
-      middlewares: [AuthMiddleware(tokens: tokens)]
+      middlewares: [ChurchGateMiddleware(server: serverChurch, tokens: tokens), AuthMiddleware(tokens: tokens)]
     )
   }
 
@@ -87,51 +90,84 @@ public struct WorshipHub: Sendable {
   /// Who is signed in, or `nil` when the stored session no longer works (the token is then forgotten).
   public func account() async throws -> Account? {
     guard hasSession else { return nil }
-    switch try await client.getSession(query: .init()) {
-    case .ok(let r):
-      guard let found = try r.body.json else {
-        tokens.save(nil)
-        return nil
+    do {
+      return try await call { () async throws -> Account? in
+        switch try await client.getSession(query: .init()) {
+        case .ok(let r):
+          guard let found = try r.body.json else {
+            tokens.save(nil)
+            serverChurch.clear()
+            return nil
+          }
+          return Account(id: found.user.id, name: found.user.name, email: found.user.email, activeChurchId: found.session.activeOrganizationId, sessionExpiresAt: found.session.expiresAt)
+        case .unauthorized:
+          tokens.save(nil)
+          serverChurch.clear()
+          return nil
+        case .tooManyRequests: throw APIError.tooManyTries
+        case .badRequest, .forbidden, .notFound: throw APIError.unexpected(status: 400)
+        case .internalServerError: throw APIError.unexpected(status: 500)
+        case .undocumented(let status, _): throw APIError.unexpected(status: status)
+        }
       }
-      return Account(id: found.user.id, name: found.user.name, email: found.user.email, activeChurchId: found.session.activeOrganizationId)
-    case .unauthorized:
-      tokens.save(nil)
+    } catch APIError.signedOut {
       return nil
-    case .tooManyRequests: throw APIError.tooManyTries
-    case .badRequest, .forbidden, .notFound: throw APIError.unexpected(status: 400)
-    case .internalServerError: throw APIError.unexpected(status: 500)
-    case .undocumented(let status, _): throw APIError.unexpected(status: status)
     }
   }
-
+  /// Drops the session on this device only (no network): the token and the church wish.
+  public func endSessionLocally() {
+    tokens.save(nil)
+    serverChurch.clear()
+  }
   /// Forgets the session here and ends it on the server (best effort: offline, it just ends here).
   public func signOut() async {
-    _ = try? await client.signOut(body: .json(.init()))
-    tokens.save(nil)
+    await endOnServer(takeSession())
   }
-
+  /// Forgets the session here at once (no network needed) and hands back its token, for `endOnServer`.
+  public func takeSession() -> String? {
+    let token = tokens.read()
+    tokens.save(nil)
+    serverChurch.clear()
+    return token
+  }
+  /// Ends a session that was already forgotten here on the server too. Best effort, at most 10 seconds; a later sign-in is not
+  /// touched (the token is the old one, sent explicitly).
+  public func endOnServer(_ token: String?) async {
+    guard let token else { return }
+    var request = URLRequest(url: baseURL.appendingPathComponent("api/auth/sign-out"))
+    request.httpMethod = "POST"
+    request.timeoutInterval = 10
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = Data("{}".utf8)
+    _ = try? await fetchFile(request)
+  }
   // MARK: Churches
 
   public func churches() async throws -> [Church] {
-    switch try await client.listMyChurches() {
-    case .ok(let r): return try r.body.json.map { Church(id: $0.id, name: $0.name, slug: $0.slug) }
-    case .unauthorized: throw signedOut()
-    case .tooManyRequests: throw APIError.tooManyTries
-    case .badRequest, .forbidden, .notFound: throw APIError.unexpected(status: 400)
-    case .internalServerError: throw APIError.unexpected(status: 500)
-    case .undocumented(let status, _): throw status == 401 ? signedOut() : APIError.unexpected(status: status)
+    try await call { () async throws -> [Church] in
+      switch try await client.listMyChurches() {
+      case .ok(let r): return try r.body.json.map { Church(id: $0.id, name: $0.name, slug: $0.slug) }
+      case .unauthorized: throw signedOut()
+      case .tooManyRequests: throw APIError.tooManyTries
+      case .badRequest, .forbidden, .notFound: throw APIError.unexpected(status: 400)
+      case .internalServerError: throw APIError.unexpected(status: 500)
+      case .undocumented(let status, _): throw status == 401 ? signedOut() : APIError.unexpected(status: status)
+      }
     }
   }
 
   /// Makes `churchId` the session's church: every church call after this is about it.
   public func setActiveChurch(_ churchId: String) async throws {
-    switch try await client.setActiveChurch(body: .json(.init(organizationId: churchId))) {
-    case .ok: return
-    case .unauthorized: throw signedOut()
-    case .forbidden, .badRequest, .notFound: throw APIError.refused("You're not in that church.")
-    case .tooManyRequests: throw APIError.tooManyTries
-    case .internalServerError: throw APIError.unexpected(status: 500)
-    case .undocumented(let status, _): throw APIError.unexpected(status: status)
+    try await call { () async throws -> Void in
+      switch try await client.setActiveChurch(body: .json(.init(organizationId: churchId))) {
+      case .ok: return
+      case .unauthorized: throw signedOut()
+      case .forbidden, .badRequest, .notFound: throw APIError.notInChurch
+      case .tooManyRequests: throw APIError.tooManyTries
+      case .internalServerError: throw APIError.unexpected(status: 500)
+      case .undocumented(let status, _): throw APIError.unexpected(status: status)
+      }
     }
   }
 
@@ -139,21 +175,35 @@ public struct WorshipHub: Sendable {
 
   /// The active church's songs that are not archived, by title.
   public func songs() async throws -> [Song] {
-    switch try await client.listSongs() {
-    case .ok(let r):
-      return try r.body.json.map {
-        Song(id: $0.id, title: $0.title, artist: $0.artist, key: $0.key, bpm: $0.bpm, meter: $0.meter.map { Int($0) }, hasStems: $0.stems)
+    try await call { () async throws -> [Song] in
+      switch try await client.listSongs() {
+      case .ok(let r):
+        return try r.body.json.map {
+          Song(id: $0.id, title: $0.title, artist: $0.artist, key: $0.key, bpm: $0.bpm, meter: $0.meter.map { Int($0) }, hasStems: $0.stems)
+        }
+      case .unauthorized: throw signedOut()
+      case .conflict: throw APIError.noActiveChurch
+      case .forbidden(let r): throw APIError.refused(try r.body.json.error)
+      case .undocumented(let status, _): throw APIError.unexpected(status: status)
       }
-    case .unauthorized: throw signedOut()
-    case .conflict: throw APIError.noActiveChurch
-    case .forbidden(let r): throw APIError.refused(try r.body.json.error)
-    case .undocumented(let status, _): throw APIError.unexpected(status: status)
     }
   }
 
+  /// Runs an API call. What the gate threw comes out as the app's own error, and the API's own 401 (JSON, even when the body is not
+  /// the shape the contract describes) ends the session; anything else that is not understood leaves it alone.
+  func call<T>(_ body: () async throws -> T) async throws -> T {
+    do {
+      return try await body()
+    } catch let error as ClientError {
+      if let api = error.apiError { throw api == .signedOut ? signedOut() : api }
+      if error.response?.status.code == 401, error.response?.headerFields[.contentType]?.lowercased().contains("json") == true { throw signedOut() }
+      throw error
+    }
+  }
   /// The session ended on the server: forget it here too.
   func signedOut() -> APIError {
     tokens.save(nil)
+    serverChurch.clear()
     return .signedOut
   }
 }

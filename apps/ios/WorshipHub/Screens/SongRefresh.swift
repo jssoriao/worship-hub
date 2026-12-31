@@ -11,7 +11,7 @@ struct RefreshSongButton: View {
     Button("Refresh Song", systemImage: "arrow.clockwise") {
       Task { note = await app.refreshSong(song) }
     }
-    .disabled(app.refreshing.contains(song.id))
+    .disabled(app.refreshing.contains(song.id) || app.offline)
   }
 }
 

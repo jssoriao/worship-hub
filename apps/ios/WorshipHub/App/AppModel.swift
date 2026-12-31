@@ -57,6 +57,7 @@ final class AppModel {
     self.api = api
     files = StemFiles(api: api)
     player = PlayerModel(api: api, saved: saved, files: files, device: device)
+    Connection.shared.onReconnect = { [weak self] in Task { await self?.reconcile() } }
   }
 
   // MARK: This device's songs
@@ -103,7 +104,7 @@ final class AppModel {
     switch request {
     case .device: await openDevice()
     case .church(let church):
-      if church.id == activeChurch?.id, !serverOutOfStep {
+      if church.id == activeChurch?.id {
         // the church already on the account: its saved copy shows at once, with or without signal
         if onDevice { await showSavedChurch() }
       } else {
@@ -145,7 +146,7 @@ final class AppModel {
     onDevice = false
     nextService = nil
     problem = nil
-    let cached = Self.sorted(await savedValue([Song].self, "songs") ?? [])
+    let cached = Self.sorted(await savedValue([Song].self, SavedKey.songs) ?? [])
     guard libraryToken.isCurrent(token) else { return }
     songs = cached
     phase = .ready
@@ -285,6 +286,21 @@ final class AppModel {
     }
   }
   #if DEBUG
+    /// Simulator testing: WORSHIPHUB_SWITCH=<steps> chooses libraries as a tap would, after the start. Steps, comma separated:
+    /// `device`, a church id, `confirm` (Stop and Switch) or `wait` (2 seconds). Steps with no `wait` between them are asked for at once (quick taps).
+    func debugSwitches(_ steps: String) async {
+      while phase == .starting { try? await Task.sleep(for: .milliseconds(200)) }
+      try? await Task.sleep(for: .seconds(2))
+      for step in steps.split(separator: ",").map(String.init) {
+        switch step {
+        case "wait": try? await Task.sleep(for: .seconds(2))
+        case "device": requestSwitch(.device)
+        // "Stop and Switch" in the Stop playing? prompt
+        case "confirm": confirmSwitch()
+        default: if let church = churches.first(where: { $0.id == step }) { requestSwitch(.church(church)) }
+        }
+      }
+    }
     /// Simulator testing: import a zip or folder into the device library without the picker.
     func debugImport(_ url: URL, title: String) async {
       if phase == .starting { try? await Task.sleep(for: .seconds(1)) }
@@ -430,7 +446,7 @@ final class AppModel {
     var titles: [String: String] = [:]
     // the saved song list of every church this person is in: files are kept by song id, whichever church the song belongs to
     for church in churches {
-      for song in await saved.value([Song].self, "\(church.id)/songs") ?? [] { titles[song.id] = song.title }
+      for song in await saved.value([Song].self, SavedKey.songs(church: church.id)) ?? [] { titles[song.id] = song.title }
     }
     // this device's readable songs (a folder that can't be opened has no title)
     for case .song(let song) in await device.list() { titles[song.id] = song.title }
@@ -455,65 +471,267 @@ final class AppModel {
     return value
   }
 
-  /// The app came back to the screen: check what changed (the song list, the next service).
+  /// The app came back to the screen: check what changed (the song list, the next service), or catch up after time offline.
   func refresh() async {
+    if needsReconcile {
+      await reconcile()
+      return
+    }
     guard phase == .ready, !onDevice, !loadingSongs, Date().timeIntervalSince(lastLoad) > 30 else { return }
     await loadSongs()
   }
 
   var activeChurch: Church? { churches.first { $0.id == account?.activeChurchId } }
 
+  // MARK: Offline
+
+  /// The last church request could not reach the server (or a church chosen offline waits to be told): the saved copy is on screen.
+  private(set) var offline = false
+  /// when the saved song list on screen was fetched (shown in the offline note once it is over a day old)
+  private(set) var offlineSavedAt: Date?
+  /// the church chosen while offline, which the server is told about when it can be reached
+  var pendingChurch: Church? { api.wantedChurch.flatMap { id in churches.first { $0.id == id } } }
+  /// churches whose song list is saved on this device (they open offline)
+  private(set) var churchesWithSaved: Set<String> = []
+  /// the title of the alert that shows `switchFailure`
+  private(set) var switchFailureTitle = "Can't Switch"
+  private var reconciling = false
+  /// Whether there is something to catch up on when the network is back.
+  private var needsReconcile: Bool {
+    api.hasSession && phase != .starting && (offline || api.wantedChurch != nil || account == nil)
+  }
+  private func noteUnreachable(_ scope: ChurchScope?) async {
+    offline = true
+    if let scope { offlineSavedAt = await saved.savedAt(scope.key(SavedKey.songs)) }
+  }
+  /// A church request worked: the offline note goes.
+  func noteReachable() {
+    offline = false
+    offlineSavedAt = nil
+  }
+  /// A church request failed for a reason that is not the session ending: offline-like ones show the offline note.
+  func noteFailure(_ error: Error) {
+    if error.isUnreachable { offline = true }
+  }
+  private func refreshSavedChurches() async {
+    var found: Set<String> = []
+    for church in churches where await saved.entry(SavedKey.songs(church: church.id)) != nil { found.insert(church.id) }
+    churchesWithSaved = found
+  }
+  /// The network is back (or the app came back to the screen): tell the server the church chosen offline, check the session, then
+  /// reload, in that order, so nothing is read or written under the wrong church.
+  func reconcile() async {
+    guard needsReconcile, !reconciling else { return }
+    reconciling = true
+    defer { reconciling = false }
+    await start()
+  }
+  /// The server last confirmed the session less than `SessionLease.offlineChurchLimit` ago (and its own end has not passed).
+  func leaseAllows() async -> Bool {
+    if let lease = await saved.value(SessionLease.self, SavedKey.lease) { return lease.allowsChurches() }
+    // saved by a build before the limit: the account was saved when the server last confirmed it
+    // never confirmed on this device: no church data was saved, so there is nothing to lapse (the start shows this device's songs)
+    guard let at = await saved.savedAt(SavedKey.account) else { return true }
+    let lease = SessionLease(confirmedAt: at, expiresAt: account?.sessionExpiresAt)
+    await saved.save(lease, for: SavedKey.lease)
+    return lease.allowsChurches()
+  }
+  /// The server confirmed the session: the account and the offline limit start again.
+  private func confirmed(_ found: Account) async {
+    await saved.save(found, for: SavedKey.account)
+    await saved.save(SessionLease.confirmed(found), for: SavedKey.lease)
+  }
+  /// No word from the server for too long: signed out of churches here, their saved data gone, this device's songs on screen.
+  private func lapse() async {
+    libraryToken.advance()
+    if player.song?.isOnDevice != true { showingPlayer = false }
+    await player.forgetEverything()
+    _ = api.takeSession()
+    await forgetSaved()
+    await showSignedOut()
+    switchFailureTitle = "Signed Out of Churches"
+    switchFailure = "It's been too long without a connection. Sign in again when you're online to open your church's songs."
+  }
+  /// The server says the person is no longer in `id`: its saved copies go, and the server's church (or the picker) shows.
+  private func churchRemoved(_ id: String, name known: String? = nil) async {
+    let name = known ?? churches.first { $0.id == id }?.name ?? "that church"
+    libraryToken.advance()
+    let token = libraryToken
+    if api.wantedChurch == id { api.clearWantedChurch() }
+    let wasShown = !onDevice && account?.activeChurchId == id
+    if wasShown {
+      player.close()
+      showingPlayer = false
+      songPageRequest = nil
+      songs = []
+      nextService = nil
+    }
+    // its songs' files go too, unless another church's saved list has the same song
+    let theirs = Set((await saved.value([Song].self, SavedKey.songs(church: id)) ?? []).map(\.id))
+    var others: Set<String> = []
+    for church in churches where church.id != id {
+      for song in await saved.value([Song].self, SavedKey.songs(church: church.id)) ?? [] { others.insert(song.id) }
+    }
+    await saved.removeChurch(id)
+    for songId in theirs.subtracting(others) {
+      await files.remove(songId)
+      await saved.removeFiles(of: songId)
+    }
+    churches.removeAll { $0.id == id }
+    if let fresh = try? await api.churches() { churches = fresh.filter { $0.id != id } }
+    await saved.save(churches, for: SavedKey.churches)
+    await refreshSavedChurches()
+    switchFailureTitle = "Removed from \(name)"
+    switchFailure = "You're no longer in \(name). Its saved songs were removed from this device."
+    guard libraryToken.isCurrent(token) else { return }
+    if let found = try? await api.account() {
+      account = found
+      await confirmed(found)
+    } else if let current = account, current.activeChurchId == id {
+      account = Account(id: current.id, name: current.name, email: current.email, activeChurchId: nil, sessionExpiresAt: current.sessionExpiresAt)
+    }
+    guard libraryToken.isCurrent(token), !onDevice else { return }
+    if activeChurch == nil || activeChurch?.id == id {
+      phase = .choosingChurch
+    } else {
+      phase = .ready
+      await loadSongs()
+    }
+  }
+  #if DEBUG
+    /// Simulator testing: WORSHIPHUB_OFFLINE_AGE_DAYS=<n> makes the server's last confirmation n days old (once per launch).
+    private static var agedOnce = false
+    private func applyDebugAge() async {
+      guard !Self.agedOnce, let text = ProcessInfo.processInfo.environment["WORSHIPHUB_OFFLINE_AGE_DAYS"], let days = Double(text) else { return }
+      Self.agedOnce = true
+      await saved.save(SessionLease(confirmedAt: Date().addingTimeInterval(-days * 86_400)), for: SavedKey.lease)
+    }
+  #endif
+
   // MARK: Start and sign-in
 
   func start() async {
     problem = nil
     lastLoad = Date()
+    #if DEBUG
+      await applyDebugAge()
+    #endif
     let token = libraryToken
     if api.hasSession, account == nil {
-      // shown at once (also offline) while the session is checked
-      account = await saved.value(Account.self, "account")
-      churches = await saved.value([Church].self, "churches") ?? []
-      if activeChurch != nil, libraryToken.isCurrent(token) {
-        songs = Self.sorted(await savedValue([Song].self, "songs") ?? [])
-        phase = .ready
+      // shown at once (also offline) while the session is checked, while the offline limit allows
+      let savedAccount = await saved.value(Account.self, SavedKey.account)
+      let savedChurches = await saved.value([Church].self, SavedKey.churches) ?? []
+      if await leaseAllows(), libraryToken.isCurrent(token) {
+        account = savedAccount
+        churches = savedChurches
+        if activeChurch != nil, await saved.entry(savedKey(SavedKey.songs)) != nil {
+          songs = Self.sorted(await savedValue([Song].self, SavedKey.songs) ?? [])
+          if libraryToken.isCurrent(token) { phase = .ready }
+        }
       }
     }
     do {
-      guard let found = try await api.account() else {
+      // a church chosen offline is told first: the account read next is about it
+      var removed: String?
+      // its name, from the saved list (the server's list no longer has it)
+      var removedName: String?
+      if let wanted = api.wantedChurch {
+        do {
+          try await api.ensureChurch()
+        } catch where OfflineSwitch.wasRemoved(error) {
+          removed = wanted
+          removedName = churches.first { $0.id == wanted }?.name
+          api.clearWantedChurch()
+        } catch where error.isUnreachable {
+          // the account may still answer; the church stays the local choice
+        }
+      }
+      guard let fromServer = try await api.account() else {
         await forgetSaved()
         await showSignedOut()
         return
       }
-      account = found
-      serverChurchId = nil
-      await saved.save(found, for: "account")
-      churches = try await api.churches()
-      await saved.save(churches, for: "churches")
+      await confirmed(fromServer)
+      let fetched = try await api.churches()
       guard libraryToken.isCurrent(token) else { return }
+      // a church the server has not been told about yet stays the one on screen
+      var found = fromServer
+      if let wanted = api.wantedChurch {
+        found = Account(id: found.id, name: found.name, email: found.email, activeChurchId: wanted, sessionExpiresAt: found.sessionExpiresAt)
+        await saved.save(found, for: SavedKey.account)
+      }
+      let churchChanged = account?.activeChurchId != found.activeChurchId
+      account = found
+      churches = fetched
+      await saved.save(churches, for: SavedKey.churches)
+      await refreshSavedChurches()
+      if let removed {
+        await churchRemoved(removed, name: removedName)
+        return
+      }
+      guard libraryToken.isCurrent(token) else { return }
+      if onDevice {
+        phase = .ready
+        noteReachable()
+        return
+      }
       if activeChurch == nil {
         phase = .choosingChurch
       } else {
+        if churchChanged {
+          // the server's church changed elsewhere: its songs, not the old church's
+          libraryToken.advance()
+          if player.song.map({ !$0.isOnDevice }) == true {
+            player.close()
+            showingPlayer = false
+          }
+          songs = Self.sorted(await savedValue([Song].self, SavedKey.songs) ?? [])
+        }
         phase = .ready
         await loadSongs()
       }
-    } catch APIError.signedOut {
-      await forgetSaved()
-      await showSignedOut()
     } catch {
-      if error.isOffline, phase == .ready {
-        // the saved list, the open song back in the dock
-        await loadSongs()
+      guard libraryToken.isCurrent(token) else { return }
+      if SessionVerdict.classify(error) == .ended {
+        await forgetSaved()
+        await showSignedOut()
         return
       }
-      // offline at launch with a stored session: show the library, which says what is wrong
-      problem = error.message
-      if api.hasSession { phase = .ready } else { await showSignedOut() }
+      if !api.hasSession {
+        await showSignedOut()
+        return
+      }
+      let savedList = await saved.entry(savedKey(SavedKey.songs))
+      let hasSavedChurch = activeChurch != nil && savedList != nil
+      let plan = StartPlan.decide(hasSavedChurch: hasSavedChurch, leaseAllows: await leaseAllows(), outcome: .unreachable)
+      guard libraryToken.isCurrent(token) else { return }
+      await refreshSavedChurches()
+      switch plan {
+      case .lapse:
+        await lapse()
+      case .showSavedChurch:
+        await noteUnreachable(churchScope)
+        if onDevice {
+          phase = .ready
+        } else {
+          phase = .ready
+          // the saved list, the open song back in the dock
+          await loadSongs()
+        }
+      default:
+        // a session but nothing saved to show: this device's songs, the session kept for when the network is back
+        offline = true
+        onDevice = account != nil
+        phase = account != nil ? .ready : .signedOut
+        await reloadDevice()
+      }
     }
   }
 
   /// Nobody is signed in: the device's songs.
   private func showSignedOut() async {
     onDevice = false
+    noteReachable()
     phase = .signedOut
     await reloadDevice()
   }
@@ -544,11 +762,13 @@ final class AppModel {
     }
   }
 
+  /// Ends here at once, also offline; the server is told in the background (best effort).
   func signOut() async {
     libraryToken.advance()
     if player.song?.isOnDevice != true { showingPlayer = false }
+    let old = api.takeSession()
+    Task { [api] in await api.endOnServer(old) }
     await player.forgetEverything()
-    await api.signOut()
     await forgetSaved()
     await showSignedOut()
   }
@@ -559,78 +779,132 @@ final class AppModel {
     await saved.removeAll()
     await files.removeAll()
     OfflinePrefs.forget()
+    api.clearWantedChurch()
     account = nil
     churches = []
+    churchesWithSaved = []
     songs = []
     nextService = nil
-    serverChurchId = nil
   }
 
   // MARK: Church and songs
 
   private let switches = ChoiceQueue()
-  /// The church the server believes is active, when the app could not confirm it matches the account on screen (a switch that
-  /// was overtaken after the server moved, or whose rollback failed). nil: they agree.
-  private var serverChurchId: String?
-  /// the server is on another church than the account on screen: church calls must first put it back
-  private var serverOutOfStep: Bool { serverChurchId != nil && serverChurchId != account?.activeChurchId }
   /// Church switches run one at a time, in the order asked. The choice is counted when it is asked for (a later choice, church or
   /// device, makes every earlier one write nothing, even one still waiting its turn).
   func choose(_ church: Church) async {
     problem = nil
     switchFailure = nil
+    switchFailureTitle = "Can't Switch"
     libraryToken.advance()
     let token = libraryToken
     await switches.run(captured: token, current: { self.libraryToken }) { await self.switchChurch(church, token: token) }
   }
+  /// What the server must be on for the library on screen: the church shown, told before any church request.
+  private func restoreWish(_ previous: String?) {
+    if let previous { api.wantChurch(previous) } else { api.clearWantedChurch() }
+  }
   private func switchChurch(_ church: Church, token: LibraryToken) async {
     let previous = account?.activeChurchId
     do {
-      try await api.setActiveChurch(church.id)
-      serverChurchId = church.id
-      // overtaken by a newer choice: it writes nothing, and the next church call puts the server back in step
-      guard libraryToken.isCurrent(token) else { return }
+      // the choice is a wish until the server confirms it (one at a time, so a slower earlier attempt never lands after it)
+      api.wantChurch(church.id)
+      try await api.ensureChurch()
+      // overtaken by a newer choice: it writes nothing; the library on screen is what the server is put back on
+      guard libraryToken.isCurrent(token) else {
+        if account?.activeChurchId != church.id { restoreWish(previous) }
+        return
+      }
       // the account answers before the screen leaves its library, so a failure keeps the one on screen
       let found: Account?
       do {
         found = try await api.account()
       } catch {
-        // the server moved but the app can't follow: put the server back where the screen is
-        if let previous, (try? await api.setActiveChurch(previous)) != nil { serverChurchId = nil }
+        // the server moved but the app can't follow: it is put back where the screen is before the next church call
+        restoreWish(previous)
         throw error
       }
-      guard libraryToken.isCurrent(token) else { return }
+      guard libraryToken.isCurrent(token) else {
+        if account?.activeChurchId != church.id { restoreWish(previous) }
+        return
+      }
       guard let found else {
         await forgetSaved()
         await showSignedOut()
         return
       }
-      // songs belong to a church: the open one closes
-      player.close()
-      showingPlayer = false
-      songPageRequest = nil
-      onDevice = false
-      songs = []
-      account = found
-      serverChurchId = nil
-      await saved.save(found, for: "account")
-      let cached = Self.sorted(await savedValue([Song].self, "songs") ?? [])
-      guard libraryToken.isCurrent(token) else { return }
-      songs = cached
-      nextService = nil
-      phase = .ready
-      await loadSongs()
-    } catch APIError.signedOut {
-      guard libraryToken.isCurrent(token) else { return }
-      await showSignedOut()
+      await confirmed(found)
+      noteReachable()
+      await show(church, account: found, token: token)
     } catch {
-      guard libraryToken.isCurrent(token) else { return }
-      problem = error.message
-      switchFailure = error.isOffline ? "Can't reach the church without a connection. Try again when you're online." : error.message
+      guard libraryToken.isCurrent(token) else {
+        restoreWish(previous)
+        return
+      }
+      if SessionVerdict.classify(error) == .ended {
+        await forgetSaved()
+        await showSignedOut()
+        return
+      }
+      if OfflineSwitch.wasRemoved(error) {
+        restoreWish(previous)
+        await churchRemoved(church.id)
+        return
+      }
+      let hasSaved = await saved.entry(SavedKey.songs(church: church.id)) != nil
+      let plan = OfflineSwitch.plan(churchName: church.name, hasSavedSongs: hasSaved, leaseAllows: await leaseAllows(), error: error)
+      guard libraryToken.isCurrent(token) else {
+        restoreWish(previous)
+        return
+      }
+      switch plan {
+      case .switchLocally:
+        // its saved copy, now; the server is told when it can be reached
+        api.wantChurch(church.id)
+        guard let current = account else { return }
+        let local = Account(id: current.id, name: current.name, email: current.email, activeChurchId: church.id, sessionExpiresAt: current.sessionExpiresAt)
+        // the saved account is not a confirmation: the offline limit is kept apart (`lease`)
+        await saved.save(local, for: SavedKey.account)
+        offline = true
+        await show(church, account: local, token: token)
+      case .refuse(let message):
+        restoreWish(previous)
+        offline = true
+        problem = message
+        switchFailure = message
+      case .lapse:
+        await lapse()
+      case .propagate:
+        restoreWish(previous)
+        problem = error.message
+        switchFailure = error.message
+      }
     }
+  }
+  /// Leaves the library on screen for `church` (all or nothing: called once the switch is decided).
+  private func show(_ church: Church, account found: Account, token: LibraryToken) async {
+    // songs belong to a church: the open one closes
+    player.close()
+    showingPlayer = false
+    songPageRequest = nil
+    onDevice = false
+    songs = []
+    account = found
+    let cached = Self.sorted(await savedValue([Song].self, SavedKey.songs) ?? [])
+    guard libraryToken.isCurrent(token) else { return }
+    songs = cached
+    nextService = nil
+    if offline { offlineSavedAt = await saved.savedAt(savedKey(SavedKey.songs)) }
+    phase = .ready
+    await loadSongs()
   }
   /// why a switch to a church did not happen (shown on any library screen)
   var switchFailure: String?
+
+  /// Pull to refresh: the song list again, or the catch-up after time offline.
+  func retry() async {
+    if needsReconcile { await reconcile() } else { await loadSongs() }
+  }
 
   func loadSongs() async {
     if showingDevice {
@@ -643,35 +917,50 @@ final class AppModel {
     lastLoad = Date()
     defer { if libraryToken.isCurrent(token) { loadingSongs = false } }
     if songs.isEmpty {
-      let cached = await savedValue([Song].self, "songs") ?? []
+      let cached = await savedValue([Song].self, SavedKey.songs) ?? []
       guard libraryToken.isCurrent(token) else { return }
       songs = Self.sorted(cached)
     }
     do {
-      if serverOutOfStep, let id = account?.activeChurchId {
-        try await api.setActiveChurch(id)
-        serverChurchId = nil
-      }
-      let fetched = try await fresh("songs", scope: scope) { try await api.songs() }
+      // a church chosen offline is told to the server first (the gate in the client)
+      let fetched = try await fresh(SavedKey.songs, scope: scope) { try await api.songs() }
       guard libraryToken.isCurrent(token) else { return }
       songs = Self.sorted(fetched)
       problem = nil
+      noteReachable()
+      await refreshSavedChurches()
       // the song that was open last time comes back to the dock, not playing
       if player.song == nil, let last = PlayerModel.lastSongId, let song = songs.first(where: { $0.id == last }), song.hasStems {
         player.open(song)
       }
-    } catch APIError.signedOut {
-      guard libraryToken.isCurrent(token) else { return }
-      await signOut()
-      return
     } catch APIError.noActiveChurch {
       guard libraryToken.isCurrent(token) else { return }
       phase = .choosingChurch
       return
     } catch {
       guard libraryToken.isCurrent(token) else { return }
-      // offline with a saved list: show it, quietly
-      problem = error.isOffline && !songs.isEmpty ? nil : error.message
+      if SessionVerdict.classify(error) == .ended {
+        await forgetSaved()
+        await showSignedOut()
+        return
+      }
+      if OfflineSwitch.wasRemoved(error) {
+        await churchRemoved(api.wantedChurch ?? scope.church)
+        return
+      }
+      if error.isUnreachable {
+        // too long without word from the server: church data goes
+        if !(await leaseAllows()) {
+          await lapse()
+          return
+        }
+        await noteUnreachable(scope)
+        guard libraryToken.isCurrent(token) else { return }
+      }
+      // offline with a saved list (even an empty one the server sent): show it, quietly
+      let hasSaved = await saved.entry(scope.key(SavedKey.songs)) != nil
+      guard libraryToken.isCurrent(token) else { return }
+      problem = error.isUnreachable && hasSaved ? nil : error.message
       if player.song == nil, let last = PlayerModel.lastSongId, let song = songs.first(where: { $0.id == last }), song.hasStems {
         player.open(song)
       }
@@ -684,7 +973,7 @@ final class AppModel {
 
   private func loadNextService(_ scope: ChurchScope) async {
     if nextService == nil {
-      let cached = await saved.value(Service.self, scope.key("next"))
+      let cached = await saved.value(Service.self, scope.key(SavedKey.next))
       guard holds(scope) else { return }
       nextService = cached
     }
@@ -693,16 +982,16 @@ final class AppModel {
       guard holds(scope) else { return }
       if let found = upcoming {
         nextService = found
-        await saved.save(found, for: scope.key("next"))
+        await saved.save(found, for: scope.key(SavedKey.next))
         // its page opens offline too
-        await saved.save(found, for: scope.key("service/\(found.id)"))
+        await saved.save(found, for: scope.key(SavedKey.service(found.id)))
       } else {
         nextService = nil
-        await saved.remove(scope.key("next"))
+        await saved.remove(scope.key(SavedKey.next))
       }
     } catch {}
     // the services list opens offline too
-    _ = try? await fresh("services", scope: scope) { try await api.services() }
+    _ = try? await fresh(SavedKey.services, scope: scope) { try await api.services() }
     guard holds(scope) else { return }
     await tidy()
     prepareNextService()
