@@ -63,7 +63,7 @@ struct ChurchPickerView: View {
       }
     }
     .appList()
-    .modifier(SearchChurches(on: model.churches.count >= LibraryMenuContent.longList, text: $search))
+    .modifier(SearchChurches(on: model.churches.count >= AccountSheet.longList, text: $search))
     .navigationTitle("Churches")
     .toolbar {
       if inSheet {
