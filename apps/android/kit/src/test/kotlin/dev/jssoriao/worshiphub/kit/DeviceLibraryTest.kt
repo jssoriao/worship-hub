@@ -384,4 +384,10 @@ class DeviceLibraryTest {
         assertNull(library.entry("../x"))
         library.remove("dev_/../../x")
     }
+    @Test
+    fun aChartOnlySongTakesItsKeyFromTheChart() {
+        val keyed = library.createChartOnly("Keyed", "{title: X}\n{key: A}\n[A]Made up")
+        assertEquals("A", library.entry(keyed.id)?.key)
+        assertNull(library.entry(library.createChartOnly("Plain", "[C]Made up").id)?.key)
+    }
 }

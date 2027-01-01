@@ -246,7 +246,9 @@ class DeviceLibrary(private val root: File) {
             val built = fill(stemsFolder, staged)
             if (built.stems.isEmpty() && !chartOnly) throw ApiError.Refused(NO_AUDIO)
             built.chart?.let { writeAtomic(File(staged, "chart.pro"), it) }
-            val entry = Entry(id, DisplayName.clean(title), added = System.currentTimeMillis(), stems = built.stems, schemaVersion = SCHEMA)
+            // the song's key is the imported chart's `{key: X}` (the same rule as a chart replace)
+            val chartKey = built.chart?.let { ChartFileText.key(it) }?.let { dev.jssoriao.worshiphub.music.Key.of(it) }?.name
+            val entry = Entry(id, DisplayName.clean(title), added = System.currentTimeMillis(), key = chartKey, stems = built.stems, schemaVersion = SCHEMA)
             // written through a temp file and read back before it counts
             writeAtomic(File(staged, "song.json"), encode(entry)) { back ->
                 runCatching { json.decodeFromString(Entry.serializer(), back) }.getOrNull() == entry

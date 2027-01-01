@@ -148,6 +148,13 @@ class ZipImportTest {
     }
 
     @Test
+    fun aZipChartWithAKeyGivesTheSongItsKey() {
+        val keyed = import(zip("Bass.mp3" to audio("a.mp3"), "chart.pro" to "{key: Bb}\n[Bb]Hi".toByteArray()))
+        assertEquals("Bb", library.entry(keyed.id)?.key)
+        val plain = import(zip("Bass.mp3" to audio("a.mp3"), "chart.pro" to "[G]Hi".toByteArray()))
+        assertNull(library.entry(plain.id)?.key)
+    }
+    @Test
     fun macJunkHiddenFilesAndNonAudioAreSkipped() {
         val e = import(
             zip(
