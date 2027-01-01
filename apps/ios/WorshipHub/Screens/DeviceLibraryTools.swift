@@ -126,7 +126,7 @@ struct ImportingSheet: View {
               Text(state.summary)
               ForEach(state.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
             }.themedRow()
-            Section("Title") { TextField("Title", text: $title).font(.body) }.themedRow()
+            Section { TextField("Title", text: $title).font(.body) } header: { ListHeader(title: "Title") }.themedRow()
           case .copying(let done, let total):
             Section {
               ProgressView(value: Double(done), total: Double(max(total, 1)))
@@ -166,7 +166,7 @@ struct ChartPreviewSheet: View {
   var body: some View {
     NavigationStack {
       Form {
-        if song == nil { Section("Title") { TextField("Title", text: $title).font(.body) }.themedRow() }
+        if song == nil { Section { TextField("Title", text: $title).font(.body) } header: { ListHeader(title: "Title") }.themedRow() }
         switch parsed {
         case .success(let text):
           Section {

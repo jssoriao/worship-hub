@@ -97,15 +97,19 @@ struct ServiceView: View {
   var body: some View {
     List {
       if let service {
-        if let notes = service.notes, !notes.isEmpty { Section { Text(notes).themedRow() } }
-        Section("Order") {
+        if let notes = service.notes, !notes.isEmpty { Section { Text(notes).themedRow() } header: { ListHeader(title: "Notes") } }
+        Section {
           ForEach(service.order) { item in line(item).themedRow() }
+        } header: {
+          ListHeader(title: "Order")
         }
         if !service.assignments.isEmpty {
-          Section("Who Serves") {
+          Section {
             ForEach(service.assignments) { item in
               LabeledContent(item.title, value: item.people.isEmpty ? "Nobody yet" : item.people.joined(separator: ", ")).themedRow()
             }
+          } header: {
+            ListHeader(title: "Who Serves")
           }
         }
       }
