@@ -19,10 +19,13 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.WorshipHub">
+        <!-- turning the phone must not start the screen again: an open dialog, a chart being edited, a preview waiting for Save and
+             the player all keep their state (Compose lays out again by itself) -->
         <activity
             android:name=".app.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

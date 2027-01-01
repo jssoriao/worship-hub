@@ -28,6 +28,22 @@ object BeatGrid {
     }
 
     /** The label of a bar of `beatsPerBar` beats: `6/8` and `12/8` count in eighths, the rest in quarters. */
+    /** The beat in the bar of every beat (1 starts a bar); beats before the first bar start are the last beats of the bar before it. */
+    fun barCounts(beats: List<Long>, downbeats: List<Int>, meter: Int): List<Int> {
+        val bars = downbeats.toSet()
+        val first = downbeats.minOrNull()
+        if (first == null || meter <= 0) return beats.map { 1 }
+        var n = 0
+        return beats.indices.map { i ->
+            if (i < first) {
+                (meter - first % meter + i) % meter + 1
+            } else {
+                n = if (i in bars) 1 else n + 1
+                n
+            }
+        }
+    }
+
     fun meterLabel(beatsPerBar: Int) = when (beatsPerBar) {
         6 -> "6/8"
         12 -> "12/8"

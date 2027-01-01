@@ -17,6 +17,18 @@ import kotlin.math.roundToLong
 data class BeatFileResult(val bpm: Double, val meter: Int, val grid: BeatGrid.Grid, val trimmed: Int = 0) {
     /** "130 bpm · 4/4 · 696 beats" */
     val summary: String get() = BeatFile.describe(bpm, meter) + " · ${grid.beats.size} beat" + if (grid.beats.size == 1) "" else "s"
+
+    /**
+     * The same beats with the ones after `seconds` (the song's measured length) left out. Throws [BeatFileException] when fewer
+     * than 2 are left. A length that is not a positive number, or one the beats all fit in, changes nothing.
+     */
+    fun trimmedTo(seconds: Double): BeatFileResult {
+        if (!seconds.isFinite() || seconds <= 0) return this
+        val keep = grid.beats.takeWhile { it / 1000.0 <= seconds }.size
+        if (keep == grid.beats.size) return this
+        if (keep < 2) throw BeatFileException(BeatFileError.NoBeats)
+        return copy(grid = BeatGrid.Grid(grid.beats.subList(0, keep), grid.downbeats.filter { it < keep }), trimmed = trimmed + (grid.beats.size - keep))
+    }
 }
 
 /** Why a beat file was refused, in words a person can be shown (the same words as on iOS). */
@@ -161,7 +173,7 @@ object BeatGridJson : BeatFileFormat {
     }
 
     /** The bytes as a JSON value, or null when they are not strict UTF-8 JSON (a leading byte-order mark is allowed). */
-    private fun parse(bytes: ByteArray): JsonElement? {
+    internal fun parse(bytes: ByteArray): JsonElement? {
         val start = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
         val text = try {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -180,7 +192,7 @@ object BeatGridJson : BeatFileFormat {
     }
 
     /** A JSON number as a finite Double; not a boolean, string or null. */
-    private fun number(value: JsonElement?): Double? {
+    internal fun number(value: JsonElement?): Double? {
         val p = value as? JsonPrimitive ?: return null
         if (p is JsonNull || p.isString) return null
         val d = p.content.toDoubleOrNull() ?: return null

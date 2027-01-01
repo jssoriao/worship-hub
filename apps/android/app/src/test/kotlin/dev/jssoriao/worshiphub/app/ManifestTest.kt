@@ -23,6 +23,12 @@ class ManifestTest {
         // every component states it: nothing depends on the intent-filter default
         assertTrue(components.all { it.getAttributeNS(ns, "exported").isNotEmpty() })
     }
+    @Test fun turningThePhoneDoesNotRecreateTheActivity() {
+        val main = all("activity").first { it.getAttribute("android:name").endsWith("MainActivity") }
+        val handled = main.getAttribute("android:configChanges").split('|').toSet()
+        assertTrue(handled.toString(), handled.containsAll(listOf("orientation", "screenSize", "smallestScreenSize", "screenLayout")))
+    }
+
     @Test fun noProvider() = assertTrue(all("provider").isEmpty())
     @Test fun noBackupAndNoCleartext() {
         assertEquals("false", app.getAttributeNS(ns, "allowBackup"))

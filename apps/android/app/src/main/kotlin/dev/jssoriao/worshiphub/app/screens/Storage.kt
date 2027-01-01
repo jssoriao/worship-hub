@@ -88,6 +88,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     add(if (e.missing) "Stems missing" else if (e.stems.isEmpty()) "Chart only" else "${e.stems.size} ${if (e.stems.size == 1) "stem" else "stems"}")
                     if (model.device.hasChart(e.id)) add("chart")
                     if (model.device.hasBeats(e.id)) add("beat")
+                    if (model.device.hasChords(e.id)) add("chords")
                 }
                 DeviceRow(e.song, null, e.title, runCatching { model.device.size(e.id) }.getOrDefault(0L), parts.joinToString(" · "))
             } + model.device.broken().map { DeviceRow(null, it.id, "Can't open this song", it.bytes, "Delete only") }

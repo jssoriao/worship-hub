@@ -163,7 +163,8 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         if (song.isOnDevice) {
             // only on this device: its chart (if it has one) is here, nothing to ask a server
             setChart(withContext(Dispatchers.IO) { model.device.chart(song.id) }?.takeIf { it.isNotBlank() })
-            analysis = null
+            // a song that only has a chords file shows its chords until a chart is written (a written chart wins, see [source])
+            analysis = withContext(Dispatchers.IO) { model.device.analysisText(song.id) }?.let { Analysis.parse(it) }
             loading = false
             return
         }

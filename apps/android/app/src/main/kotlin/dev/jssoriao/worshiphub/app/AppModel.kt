@@ -6,9 +6,11 @@ import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.jssoriao.worshiphub.app.audio.StemLength
 import dev.jssoriao.worshiphub.app.screens.StemImport
 import dev.jssoriao.worshiphub.kit.Account
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.ChartEditPolicy
 import dev.jssoriao.worshiphub.kit.Church
 import dev.jssoriao.worshiphub.kit.ChurchScope
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
@@ -35,6 +37,8 @@ import dev.jssoriao.worshiphub.kit.StorageRules
 import dev.jssoriao.worshiphub.kit.WorshipHub
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import dev.jssoriao.worshiphub.music.BeatFileResult
+import dev.jssoriao.worshiphub.music.ChordsFileResult
+import dev.jssoriao.worshiphub.music.ChordsSource
 import dev.jssoriao.worshiphub.kit.shownMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +108,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     val saved = SavedStore(File(context.filesDir, "saved"))
 
     /** songs on this device only: no account, outside every church */
-    val device = DeviceLibrary(File(context.filesDir, "device"))
+    val device = DeviceLibrary(File(context.filesDir, "device"), measure = StemLength::seconds)
 
     /** a signed-in person chose this device's songs instead of a church */
     var onDevice by mutableStateOf(false)
@@ -124,7 +128,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     var brokenSongs by mutableStateOf<List<DeviceLibrary.Broken>>(emptyList())
         private set
 
-    /** The person may edit charts in the active church (the server said so; false on any doubt, offline, or on the device). */
+    /** The server said the person may edit charts in the active church (false on any doubt, offline, or on the device). Asked only while [ChartEditPolicy.CHURCH_EDITING] is on. */
     var canEditCharts by mutableStateOf(false)
         private set
 
@@ -132,8 +136,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     val showingDevice: Boolean get() = phase == Phase.SignedOut || onDevice
     val isSignedIn: Boolean get() = account != null
 
-    /** Whether the song's chart can be edited by this person here: a device song always; a church song when the server allows. */
-    fun mayEdit(song: Song): Boolean = song.isOnDevice || (!showingDevice && canEditCharts)
+    /** Whether the song can be edited here: only a device song today (church songs are read-only, see [ChartEditPolicy]). */
+    fun mayEdit(song: Song): Boolean = ChartEditPolicy.canEdit(song, !showingDevice && canEditCharts)
 
     /** Which library answers belong to; every church loader checks it after each wait. */
     val scopes = ScopeTracker()
@@ -439,7 +443,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     }
 
     /** Imports stems as one song of this device (a folder's audio, its subfolders groups; or picked files). */
-    suspend fun importSong(found: List<DeviceLibrary.Found>, title: String, beat: BeatFileResult? = null) = runImport { device.import(found, title, beat = beat) }
+    suspend fun importSong(found: List<DeviceLibrary.Found>, title: String, beat: BeatFileResult? = null, chords: ChordsSource? = null) = runImport { device.import(found, title, beat = beat, chords = chords) }
 
     /** A song with a title and a chart and no stems (stems can't be added to it later). */
     suspend fun createChartOnly(title: String, chart: String) = runImport { device.createChartOnly(title, chart) }
@@ -592,6 +596,20 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     }
 
     /** The beats a beat file gave a device song: written (checked first, one rename), then the open song is opened again so the click and bars are live. */
+    /** The chords a chords file gave a device song: written (checked first, one rename); the page draws them when the song has no chart. */
+    suspend fun saveChordsFile(song: Song, chords: ChordsFileResult) {
+        require(song.isOnDevice)
+        withContext(Dispatchers.IO) { device.saveChords(song.id, chords) }
+        bump(song.id)
+    }
+
+    /** Removes the chords of a device song (the person confirmed). */
+    suspend fun removeChords(song: Song) {
+        require(song.isOnDevice)
+        withContext(Dispatchers.IO) { device.removeChords(song.id) }
+        bump(song.id)
+    }
+
     suspend fun saveBeatFile(song: Song, beats: BeatFileResult) {
         require(song.isOnDevice)
         withContext(Dispatchers.IO) { device.saveBeats(song.id, beats.bpm, beats.meter, beats.grid) }
@@ -1125,6 +1143,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
 
     /** Asks the server whether this person may edit charts here; only the answer for the church still on screen counts. */
     private suspend fun refreshPermission(scope: ChurchScope) {
+        // church songs are read-only in the apps: nothing asks the server who may edit
+        if (!ChartEditPolicy.CHURCH_EDITING) return
         val allowed = try {
             api.canEditContent()
         } catch (_: ApiError.SignedOut) {
@@ -1272,7 +1292,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         } else {
             // the session ended or the library changed under the editor: the text stays on its screen, nothing is sent
             if (showingDevice) throw ApiError.Refused("Sign in to save this chart.")
-            if (!canEditCharts) throw ApiError.Refused("Only editors can change charts.")
+            if (!ChartEditPolicy.canEdit(song, canEditCharts)) throw ApiError.Refused("Songs of a church can't be edited in the app.")
             val scope = scopes.capture()
             try {
                 api.saveChart(song.id, text)
@@ -1285,6 +1305,13 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             if (!scopes.isCurrent(scope)) return
             saved.save(SavedStore.fileKey(song.id, "chart.pro"), text.toByteArray(), null)
         }
+        bump(song.id)
+    }
+
+    /** Removes a device song's chart (the person confirmed): the same journalled write as a replace, so a crash leaves the old chart or none. */
+    suspend fun removeDeviceChart(song: Song) {
+        if (!song.isOnDevice) throw ApiError.Refused("Songs of a church can't be edited in the app.")
+        withContext(Dispatchers.IO) { device.saveChart(song.id, null) }
         bump(song.id)
     }
 

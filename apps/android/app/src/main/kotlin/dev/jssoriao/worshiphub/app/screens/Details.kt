@@ -36,7 +36,7 @@ fun EditDetails(model: AppModel, song: Song, note: (String) -> Unit, done: () ->
     var pickingKey by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = done,
-        title = { Text("Edit Details") },
+        title = { Text("Edit Song Info") },
         text = {
             Column {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true)

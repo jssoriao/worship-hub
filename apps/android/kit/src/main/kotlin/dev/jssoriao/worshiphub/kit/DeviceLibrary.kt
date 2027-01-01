@@ -4,14 +4,25 @@ import dev.jssoriao.worshiphub.music.BeatCandidate
 import dev.jssoriao.worshiphub.music.BeatChoice
 import dev.jssoriao.worshiphub.music.BeatFile
 import dev.jssoriao.worshiphub.music.BeatFileChoice
+import dev.jssoriao.worshiphub.music.BeatFileException
 import dev.jssoriao.worshiphub.music.BeatFileResult
 import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.music.ChartFile
+import dev.jssoriao.worshiphub.music.ChordsChoice
+import dev.jssoriao.worshiphub.music.ChordsFile
+import dev.jssoriao.worshiphub.music.ChordsFileChoice
+import dev.jssoriao.worshiphub.music.ChordsFileException
+import dev.jssoriao.worshiphub.music.ChordsFileResult
+import dev.jssoriao.worshiphub.music.ChordsSource
+import dev.jssoriao.worshiphub.music.DeviceAnalysis
 import dev.jssoriao.worshiphub.music.ChartFileText
 import dev.jssoriao.worshiphub.music.Key
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -28,7 +39,11 @@ import java.util.UUID
  * An import is built in `.staging/<uuid>`, checked, and moved into place with one rename, so a song folder is whole or not
  * there. A delete moves the folder into `.trash` first. [cleanup] empties both at app start and removes folders an import left half done.
  */
-class DeviceLibrary(private val root: File) {
+class DeviceLibrary(
+    private val root: File,
+    /** The length in seconds of an audio file, or null when it can't be read (the app measures with the system's readers). */
+    private val measure: ((File) -> Double?)? = null,
+) {
     /**
      * What is kept about a device song besides its files (`song.json`, schema version 2). A file with no version is version 1:
      * it had `addedAt` (epoch ms) for `added` and no beats (they lived in `beats.json`); both are read and rewritten as 2.
@@ -175,7 +190,7 @@ class DeviceLibrary(private val root: File) {
      */
     fun importFolder(source: File, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry {
         val scan = scanFolder(source)
-        return import(scan.found, title, limits, scan.skipped, scan.beat.result)
+        return import(scan.found, title, limits, scan.skipped, scan.beat.result, scan.chords.source)
     }
 
     /** Imports audio files picked one by one as one song (single stems, no groups). */
@@ -183,7 +198,7 @@ class DeviceLibrary(private val root: File) {
         import(files.filter { isAudio(it.name) }.map { f -> Found(f.name, "", f.length()) { f.inputStream() } }, title, limits)
 
     /** Imports what was found (from a folder or picked files, wherever they come from) as one song. */
-    fun import(found: List<Found>, title: String, limits: ImportRules.Limits = ImportRules.Limits(), skipped: Int = 0, beat: BeatFileResult? = null): Entry {
+    fun import(found: List<Found>, title: String, limits: ImportRules.Limits = ImportRules.Limits(), skipped: Int = 0, beat: BeatFileResult? = null, chords: ChordsSource? = null): Entry {
         val audio = found.filter { isAudio(it.file) }
         val left = skipped + found.size - audio.size
         if (audio.isEmpty()) throw ApiError.Refused(NO_AUDIO)
@@ -203,7 +218,7 @@ class DeviceLibrary(private val root: File) {
                 val file = item.open().use { writer.copy(name.substringAfterLast('.'), it) }
                 stem(file, name, group)
             }
-            Built(stems, null, left, beat)
+            Built(stems, null, left, beat, chords)
         }
     }
 
@@ -218,7 +233,7 @@ class DeviceLibrary(private val root: File) {
         budget.seed(copiedBytes)
         return build(title, limits) { stemsFolder, _ ->
             val result = ZipImport.extract(zip, stemsFolder, limits, budget)
-            Built(result.stems, result.chart, result.skipped, result.beat)
+            Built(result.stems, result.chart, result.skipped, result.beat, result.chords)
         }
     }
 
@@ -235,7 +250,38 @@ class DeviceLibrary(private val root: File) {
         }
     }
 
-    private class Built(val stems: List<Entry.Stem>, val chart: String?, val skipped: Int = 0, val beat: BeatFileResult? = null)
+    private fun chordsAnalysis(source: ChordsSource?, songKey: String?, stems: List<Entry.Stem>, folder: File, beat: BeatFileResult?): String? {
+        if (source == null) return null
+        val length = measure?.let { m -> stems.mapNotNull { m(File(folder, it.file)) }.maxOrNull() }
+        val result = try {
+            ChordsFile.read(source.chords, source.key, songKey, length)
+        } catch (_: ChordsFileException) {
+            // nothing usable inside the song: it is added without chords
+            return null
+        }
+        return DeviceAnalysis.json(result, beat?.bpm, beat?.grid, beat?.meter)
+    }
+
+    private fun trimmedToStems(beat: BeatFileResult?, stems: List<Entry.Stem>, folder: File): BeatFileResult? {
+        val measure = measure ?: return beat
+        if (beat == null) return null
+        val length = stems.mapNotNull { measure(File(folder, it.file)) }.maxOrNull() ?: return beat
+        return try {
+            beat.trimmedTo(length)
+        } catch (_: BeatFileException) {
+            // nothing of the grid fits inside the song: the song is added without beats
+            null
+        }
+    }
+
+    /** The song's length in seconds: its longest stem, measured. Null when it has no stems, can't be read or nothing measures. */
+    fun songLength(id: String): Double? {
+        val measure = measure ?: return null
+        val entry = entry(id) ?: return null
+        return entry.stems.mapNotNull { measure(File(File(root, "$id/stems"), it.file)) }.maxOrNull()
+    }
+
+    private class Built(val stems: List<Entry.Stem>, val chart: String?, val skipped: Int = 0, val beat: BeatFileResult? = null, val chords: ChordsSource? = null)
 
     /**
      * Builds the song in `.staging/<uuid>`, writes `song.json` last and reads it back, then moves the folder to its id with
@@ -253,7 +299,10 @@ class DeviceLibrary(private val root: File) {
             built.chart?.let { writeAtomic(File(staged, "chart.pro"), it) }
             // the song's key is the imported chart's `{key: X}` (the same rule as a chart replace)
             val chartKey = built.chart?.let { ChartFileText.key(it) }?.let { dev.jssoriao.worshiphub.music.Key.of(it) }?.name
-            val beat = built.beat
+            // beats after the end of the song (the measured length of its longest stem) are left out
+            val beat = trimmedToStems(built.beat, built.stems, stemsFolder)
+            // the chords file is read again now: spelled by the chart's key when there is no key file, and cut at the measured length
+            chordsAnalysis(built.chords, chartKey, built.stems, stemsFolder, beat)?.let { writeAtomic(File(staged, DeviceAnalysis.FILE_NAME), it) }
             val entry = Entry(
                 id, DisplayName.clean(title), added = System.currentTimeMillis(), key = chartKey, stems = built.stems, schemaVersion = SCHEMA,
                 bpm = beat?.bpm, meter = beat?.meter, beats = beat?.grid?.beats, downbeats = beat?.grid?.downbeats,
@@ -593,6 +642,44 @@ class DeviceLibrary(private val root: File) {
         }
         write(entry.copy(bpm = bpm, meter = meter, beats = grid.beats, downbeats = grid.downbeats))
     }
+    /** Whether the song has chords from a chords file (its `analysis.json`). */
+    fun hasChords(id: String): Boolean = File(File(root, id), DeviceAnalysis.FILE_NAME).isFile
+
+    /** The song's `analysis.json` (chords from a chords file) with its beats as they are now, or null when it has none. */
+    fun analysisText(id: String): String? {
+        if (entry(id) == null) return null
+        val file = File(File(root, id), DeviceAnalysis.FILE_NAME)
+        if (!file.isFile || file.length() > MAX_ANALYSIS_BYTES) return null
+        val stored = runCatching { file.readText() }.getOrNull() ?: return null
+        val b = beats(id)
+        return DeviceAnalysis.withBeats(stored, b?.bpm, b?.grid, b?.meter)
+    }
+
+    /** "42 chords · key G" for the About sheet, or null when the song has no chords. */
+    fun chordsSummary(id: String): String? {
+        val root = runCatching { Json.parseToJsonElement(analysisText(id) ?: return null) as? JsonObject }.getOrNull() ?: return null
+        val rows = root["chords"] as? JsonArray ?: return null
+        val count = rows.count { ((it as? JsonArray)?.getOrNull(3) as? JsonPrimitive)?.content != "N" }
+        val key = (root["key"] as? JsonPrimitive)?.content.orEmpty()
+        return "$count chord${if (count == 1) "" else "s"}" + if (key.isEmpty()) "" else " · key $key"
+    }
+
+    /** Keeps the chords (from a chords file) as `analysis.json` beside `song.json`: a temporary file, read back, one rename. */
+    @Synchronized
+    fun saveChords(id: String, chords: ChordsFileResult) {
+        if (entry(id) == null) throw ApiError.Refused("This song is no longer on this device.")
+        val b = beats(id)
+        val text = DeviceAnalysis.json(chords, b?.bpm, b?.grid, b?.meter)
+        writeAtomic(File(File(root, id), DeviceAnalysis.FILE_NAME), text) { back -> back == text }
+    }
+
+    /** Removes the chords (the song shows its chart, or none). */
+    @Synchronized
+    fun removeChords(id: String) {
+        if (entry(id) == null) return
+        File(File(root, id), DeviceAnalysis.FILE_NAME).delete()
+    }
+
     /** Removes the beats (the click goes quiet for this song). */
     @Synchronized
     fun clearBeats(id: String) {
@@ -631,6 +718,8 @@ class DeviceLibrary(private val root: File) {
         emptyTrash()
     }
     companion object {
+        /** the largest `analysis.json` of a device song that is read (20,000 chords and beats are about 1 MB) */
+        const val MAX_ANALYSIS_BYTES = 8_000_000L
         const val ID_PREFIX = DeviceId.PREFIX
         const val SCHEMA = 2
         const val STAGING = ".staging"
@@ -658,8 +747,8 @@ class DeviceLibrary(private val root: File) {
         }
 
         /** What a scan of a folder found, and how many entries were left out (links, hidden, not audio). */
-        class Scan(val found: List<Found>, val skipped: Int, val beat: BeatChoice = BeatChoice(null, null, emptyList())) {
-            val summary get() = ImportSummary(found.size, found.map { it.group }.filter { it.isNotEmpty() }.toSet().size, found.sumOf { maxOf(it.size, 0L) }, skipped, beat = beat.result, warnings = beat.warnings)
+        class Scan(val found: List<Found>, val skipped: Int, val beat: BeatChoice = BeatChoice(null, null, emptyList()), val chords: ChordsChoice = ChordsChoice.NONE) {
+            val summary get() = ImportSummary(found.size, found.map { it.group }.filter { it.isNotEmpty() }.toSet().size, found.sumOf { maxOf(it.size, 0L) }, skipped, beat = beat.result, chords = chords.result, warnings = beat.warnings + chords.warnings)
         }
         fun foundIn(source: File): List<Found> = scanFolder(source).found
         /**
@@ -695,7 +784,8 @@ class DeviceLibrary(private val root: File) {
                     skipped++
                 }
             }
-            return Scan(out, skipped, BeatFileChoice.choose(candidates))
+            // a scan never trims by the file's own duration: the measured length of the copied stems does
+            return Scan(out, skipped, BeatFileChoice.choose(candidates, useFileDuration = false), ChordsFileChoice.choose(candidates))
         }
         /** A small plain file read into memory (never a link), or null when it is not there or over the beat-file cap. */
         private fun readSmall(f: File): ByteArray? = runCatching {
