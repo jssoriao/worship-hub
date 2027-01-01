@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,15 +44,17 @@ import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.OfflinePrefs
 import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
+import dev.jssoriao.worshiphub.kit.DeviceId
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.SavedStore
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.SongStorage
 import dev.jssoriao.worshiphub.kit.StemFiles
+import dev.jssoriao.worshiphub.kit.StorageRules
 import dev.jssoriao.worshiphub.kit.isOnDevice
 
 /** One song on the device: its stems and saved files, how big, when they came. */
-private class StoredSong(val id: String, val title: String, val stems: SongStorage?, val files: List<SavedStore.SavedFile>) {
+private class StoredSong(val id: String, val title: String, val stems: SongStorage?, val files: List<SavedStore.SavedFile>, val churchNames: List<String> = emptyList()) {
     val bytes: Long get() = (stems?.bytes ?: 0) + files.sumOf { it.bytes }
     val updated: Long? get() = (listOfNotNull(stems?.downloaded) + files.map { it.savedAt }).maxOrNull()
 }
@@ -89,10 +94,15 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
         val stems = model.player.files.report().associateBy { it.songId }
         val files = model.saved.songFiles()
         val titles = model.knownTitles()
-        used = model.player.files.total() + files.values.sumOf { list -> list.sumOf { it.bytes } }
-        rows = (stems.keys + files.keys).map { id ->
-            StoredSong(id, titles[id] ?: "Removed song", stems[id], files[id].orEmpty())
-        }.sortedByDescending { it.updated ?: 0 }
+        val churchNames = model.savedSongChurchNames()
+        used = StorageRules.used(model.player.files.total(), files.values.flatMap { list -> list.map { it.bytes } })
+        // a device song never has church files; by title, the same title in two churches by church
+        rows = StorageRules.order(
+            (stems.keys + files.keys).filter { !DeviceId.looksLikeDevice(it) }.map { id ->
+                StoredSong(id, titles[id] ?: "Removed song", stems[id], files[id].orEmpty(), churchNames[id].orEmpty())
+            },
+            { it.title }, { it.churchNames },
+        )
     }
     fun remove(id: String) {
         // the open song plays from its files: close it first
@@ -102,6 +112,8 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
         revision++
     }
 
+    // church sections: shown to a signed-in person, or while anything from a church is still saved
+    val showChurch = model.isSignedIn || rows.isNotEmpty()
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
@@ -112,7 +124,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
         },
     ) { padding ->
         LazyColumn(Modifier.padding(padding)) {
-            item { SectionLabel("On This Device") }
+            item { SectionTitle("On This Device", Icons.Outlined.PhoneAndroid, deviceRows.sumOf { it.bytes }) }
             if (deviceRows.isEmpty()) {
                 item { ListItem { Text("No songs", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             }
@@ -129,16 +141,16 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     },
                 ) { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            if (deviceRows.isNotEmpty()) {
-                item { ListItem(trailingContent = { Text(sizeText(deviceRows.sumOf { it.bytes }), style = MaterialTheme.typography.bodyLarge) }) { Text("Total") } }
-            }
+            if (showChurch) {
             item { HorizontalDivider() }
-            item { SectionLabel("Downloaded from Churches") }
+            item { SectionTitle("Church Downloads", Icons.Outlined.Download, null) }
+            item {
+                ListItem(trailingContent = { Text("${sizeText(used)} of ${sizeText(StemFiles.LIMIT)}", style = MaterialTheme.typography.bodyLarge) }) { Text("Church downloads") }
+            }
             item {
                 Box {
                     ListItem(
                         onClick = { choosing = true },
-                        supportingContent = { Text("Auto: Data Saver on mobile data, Standard on Wi-Fi.") },
                         trailingContent = { Text(quality.label, style = MaterialTheme.typography.bodyLarge, color = WorshipHubTheme.colors.highlight) },
                     ) { Text("Quality") }
                     DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
@@ -161,11 +173,9 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     trailingContent = { Switch(checked = onMobileData, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = fillColor(), checkedBorderColor = fillColor(), checkedThumbColor = MaterialTheme.colorScheme.background)) },
                 ) { Text("Stems on Mobile Data") }
             }
+            item { Text("Auto: Data Saver on mobile data, Standard on Wi-Fi.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item { HorizontalDivider() }
-            item {
-                ListItem(trailingContent = { Text("${sizeText(used)} of ${sizeText(StemFiles.LIMIT)}", style = MaterialTheme.typography.bodyLarge) }) { Text("Used") }
-            }
-            item { HorizontalDivider() }
+            item { SectionTitle("Church Songs", Icons.Outlined.LibraryMusic, if (rows.isEmpty()) null else used) }
             if (rows.isEmpty()) {
                 item { ListItem { Text("Nothing saved", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             }
@@ -187,6 +197,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     }
                 }
             }
+            }
         }
     }
     removingDevice?.let { row ->
@@ -206,8 +217,8 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
     if (confirmingRemoveAll) {
         AlertDialog(
             onDismissRequest = { confirmingRemoveAll = false },
-            title = { Text("Remove everything saved from churches?") },
-            text = { Text("Songs on this device stay.") },
+            title = { Text("Remove all church downloads?") },
+            text = { Text("Songs on This Device stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingRemoveAll = false
@@ -223,14 +234,23 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
     }
 }
 
+/** A section title: icon, name (brighter and larger than the rows), the size on the right. */
 @Composable
-private fun SectionLabel(text: String) {
-    Text(text, Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+private fun SectionTitle(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, bytes: Long?) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        if (bytes != null) Text(sizeText(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
-
 /** "Stems (Standard) · chart · lyrics · downloaded 2 hours ago · played yesterday" */
 private fun detail(row: StoredSong): String {
     val parts = mutableListOf<String>()
+    if (row.churchNames.isNotEmpty()) parts.add(row.churchNames.joinToString(", "))
     row.stems?.let { s ->
         val tiers = s.tiers.map { t -> OfflinePrefs.Quality.entries.firstOrNull { it.id == t }?.label ?: t }
         parts.add("Stems" + if (tiers.isEmpty()) "" else " (${tiers.joinToString()})")

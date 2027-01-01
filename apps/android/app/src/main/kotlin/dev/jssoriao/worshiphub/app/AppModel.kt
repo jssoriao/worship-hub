@@ -31,6 +31,7 @@ import dev.jssoriao.worshiphub.kit.ServiceItem
 import dev.jssoriao.worshiphub.kit.ServiceSummary
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.StemFiles
+import dev.jssoriao.worshiphub.kit.StorageRules
 import dev.jssoriao.worshiphub.kit.WorshipHub
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import dev.jssoriao.worshiphub.music.BeatGrid
@@ -218,6 +219,17 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             device.list().forEach { titles[it.song.id] = it.song.title }
             onScreen.forEach { titles[it.id] = it.title }
             titles
+        }
+    }
+
+    /** The names of the churches whose saved list holds each song (Storage says whose copy a row is). */
+    suspend fun savedSongChurchNames(): Map<String, List<String>> {
+        val onChurches = churches
+        return withContext(Dispatchers.IO) {
+            // two churches may share a name: their lists are joined
+            val lists = mutableMapOf<String, List<String>>()
+            for (c in onChurches) lists[c.name] = lists[c.name].orEmpty() + saved.value(SONGS, "${c.id}/songs").orEmpty().map { it.id }
+            StorageRules.churchNames(lists)
         }
     }
 
@@ -696,6 +708,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** The network returned (or the person pulled to refresh): tell the server, check the session, refresh. */
     suspend fun reconnect() {
         if (phase == Phase.Starting) return
+        // a church song that could not open for lack of network tries again
+        player.retryAfterReconnect()
         start()
     }
 

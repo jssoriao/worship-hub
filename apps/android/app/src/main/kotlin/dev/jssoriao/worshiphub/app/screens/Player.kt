@@ -161,7 +161,7 @@ fun PlayerSheet(model: AppModel, showChart: () -> Unit) {
             when (val phase = player.phase) {
                 PlayerModel.Phase.Idle, is PlayerModel.Phase.Loading -> Loading(phase)
                 is PlayerModel.Phase.AskingMobileData -> AskMobileData(player, phase.bytes)
-                is PlayerModel.Phase.Failed -> Empty("Can't Open the Song", phase.message, retry = {
+                is PlayerModel.Phase.Failed -> Empty(if (phase.notDownloaded) "Not Downloaded" else "Can't Open the Song", phase.message, retry = {
                     player.close()
                     player.open(song)
                 })

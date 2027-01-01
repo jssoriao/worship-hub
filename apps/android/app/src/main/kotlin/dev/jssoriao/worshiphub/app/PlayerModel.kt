@@ -27,7 +27,9 @@ import dev.jssoriao.worshiphub.audio.StemLayout
 import dev.jssoriao.worshiphub.kit.ApiError
 import dev.jssoriao.worshiphub.kit.ClickBeat
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
+import dev.jssoriao.worshiphub.kit.StorageRules
 import dev.jssoriao.worshiphub.kit.isOnDevice
+import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.SavedStore
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.SongAudio
@@ -70,7 +72,7 @@ class PlayerModel(
         /** downloading what the first play needs */
         data class Loading(val done: Int, val of: Int) : Phase
         data object Ready : Phase
-        data class Failed(val message: String) : Phase
+        data class Failed(val message: String, val notDownloaded: Boolean = false) : Phase
 
         /** on mobile data, the stems wait for a yes (about this many bytes) */
         data class AskingMobileData(val bytes: Long?) : Phase
@@ -150,7 +152,7 @@ class PlayerModel(
         get() = when (val p = phase) {
             is Phase.Loading -> if (p.of > 0) "Downloading stems ${p.done} of ${p.of}" else "Opening…"
             Phase.Idle -> if (song?.hasStems == false) listOfNotNull(song?.key).joinToString() else "Opening…"
-            is Phase.Failed -> "Can't open the song"
+            is Phase.Failed -> if (p.notDownloaded) "Not downloaded" else "Can't open the song"
             is Phase.AskingMobileData -> "Download on mobile data?"
             Phase.Ready -> listOfNotNull(keyLabel, tempoLabel).joinToString(" · ")
         }
@@ -184,6 +186,14 @@ class PlayerModel(
         close()
         resumeAt = at
         open(s)
+    }
+
+    /** The network is back: a church song that failed to open because it is not downloaded is tried again. */
+    fun retryAfterReconnect() {
+        val s = song ?: return
+        val failed = phase as? Phase.Failed ?: return
+        if (!StorageRules.reopensOnReturn(failed.notDownloaded, s.isOnDevice)) return
+        reopen()
     }
 
     /** The answer to "Download on mobile data?": yes (this song, or always), or not now. */
@@ -310,7 +320,8 @@ class PlayerModel(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "open", e)
-            phase = Phase.Failed(e.shownMessage)
+            // a church song with no saved stems and no server to get them from: not downloaded yet (it reopens when the network returns)
+            phase = if (StorageRules.isNotDownloaded(e, song.isOnDevice)) Phase.Failed(StorageRules.NOT_DOWNLOADED, notDownloaded = true) else Phase.Failed(e.shownMessage)
         }
         changed()
     }

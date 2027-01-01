@@ -337,7 +337,8 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
     }
 
     companion object {
-        const val LIMIT = 1_000_000_000L
+        /** What church downloads may take on the phone (decimal bytes, the same 5 GB on iOS). Device songs never count. */
+        const val LIMIT = 5_000_000_000L
         const val IDLE_DAYS = 5.0
     }
 }
