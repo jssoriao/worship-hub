@@ -192,7 +192,8 @@ fun ChartEditor(model: AppModel, song: Song, close: () -> Unit) {
                 actions = {
                     TextButton(
                         onClick = { scope.launch { if (save()) close() } },
-                        enabled = dirty && !saving,
+                        // a church chart needs the server: offline, Save waits and the draft stays
+                        enabled = dirty && !saving && (song.isOnDevice || !model.offline),
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text("Save") }
                 },
@@ -301,7 +302,7 @@ fun ChartEditor(model: AppModel, song: Song, close: () -> Unit) {
             title = { Text("Save your changes?") },
             text = note?.let { { Text(it) } },
             confirmButton = {
-                TextButton(onClick = { scope.launch { if (save()) model.exitSaved() } }, enabled = !saving) { Text("Save") }
+                TextButton(onClick = { scope.launch { if (save()) model.exitSaved() } }, enabled = !saving && (song.isOnDevice || !model.offline)) { Text("Save") }
             },
             dismissButton = {
                 Row {

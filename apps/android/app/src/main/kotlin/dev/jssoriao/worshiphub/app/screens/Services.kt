@@ -45,6 +45,7 @@ import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.ServiceText
 import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.Service
 import kotlinx.serialization.builtins.ListSerializer
 import dev.jssoriao.worshiphub.kit.ServiceItem
@@ -69,12 +70,15 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
         try {
             services = model.fresh(SUMMARIES, "services") { model.api.services() }
             problem = null
+            model.reachedServer()
         } catch (_: AppModel.Superseded) {
             // the person moved to another library meanwhile: this answer is not theirs to see
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             if (e is ApiError.SignedOut) model.signOut()
+            if (e.isUnreachable) model.couldNotReachServer()
             // offline with a saved list: show it, quietly
-            problem = if (e is ApiError.Offline && services.isNotEmpty()) null else e.shownMessage
+            problem = if (e.isUnreachable && services.isNotEmpty()) null else e.shownMessage
         }
         loading = false
     }
@@ -90,6 +94,7 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "offline") { OfflineNote(model) }
                 group("Coming Up", upcoming, open)
                 group("Earlier", past, open)
             }
@@ -152,8 +157,9 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
         } catch (_: AppModel.Superseded) {
             // the person moved to another library meanwhile
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             if (e is ApiError.SignedOut) model.signOut()
-            problem = if (e is ApiError.Offline && service != null) null else e.shownMessage
+            problem = if (e.isUnreachable && service != null) null else e.shownMessage
         }
         loading = false
     }

@@ -143,7 +143,7 @@ fun ChartActions(model: AppModel, state: ChartState, note: (String) -> Unit) {
             // a device song has no server copy to ask for
             if (!state.song.isOnDevice) {
                 HorizontalDivider()
-                DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
+                DropdownMenuItem(text = { Text("Refresh Song") }, enabled = !model.offline, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
                     open = false
                     scope.launch { note(model.refreshSong(state.song)) }
                 })

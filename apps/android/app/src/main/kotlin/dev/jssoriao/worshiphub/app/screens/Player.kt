@@ -140,7 +140,7 @@ fun PlayerSheet(model: AppModel, showChart: () -> Unit) {
                             player.resetMix()
                         })
                         if (!song.isOnDevice) {
-                            DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
+                            DropdownMenuItem(text = { Text("Refresh Song") }, enabled = !model.offline, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
                                 more = false
                                 scope.launch { note = model.refreshSong(song) }
                             })

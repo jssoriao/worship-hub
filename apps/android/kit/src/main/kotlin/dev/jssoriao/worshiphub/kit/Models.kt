@@ -4,7 +4,14 @@ import kotlinx.serialization.Serializable
 
 /** The signed-in person, and the church their session is in now (null until a church is chosen). */
 @Serializable
-data class Account(val id: String, val name: String, val email: String, val activeChurchId: String?)
+data class Account(
+    val id: String,
+    val name: String,
+    val email: String,
+    val activeChurchId: String?,
+    /** when the server says the session ends (milliseconds since 1970); null in accounts saved by older builds */
+    val sessionExpiresAt: Long? = null,
+)
 
 /** A church the person belongs to. */
 @Serializable
@@ -73,11 +80,25 @@ sealed class ApiError(message: String) : Exception(message) {
     data object WrongCode : ApiError("That code is wrong, expired or already used. Check it, or ask for a new code.")
     data object TooManyTries : ApiError("Too many tries. Wait a few minutes and try again.")
     data object Offline : ApiError("You're offline.")
+    /**
+     * The server (or something in between) did not give a usable answer: a 5xx, a timeout, a page that is not ours, a body
+     * that cannot be read. Treated like offline: the saved copy shows, the session stays.
+     */
+    data object Unreachable : ApiError("You're offline.")
+    /** The person is no longer in the church (the server refused to make it the session's church). */
+    data object NotInChurch : ApiError("You're not in that church.")
+    /** The server could not be put on the church the person chose (no network): nothing church-related is asked meanwhile. */
+    data object ChurchNotSynced : ApiError("You're offline.")
 
     /** The server's own message (already written for people). */
     class Refused(message: String) : ApiError(message)
-    class Unexpected(val status: Int) : ApiError("Something went wrong (HTTP $status). Try again.")
+    class Unexpected(val status: Int) : ApiError("Something went wrong. Try again.")
 }
 
 /** The words to show for any failure. */
-val Throwable.shownMessage: String get() = if (this is ApiError) message!! else "Something went wrong. Try again."
+val Throwable.shownMessage: String
+    get() = when {
+        this is ApiError -> message!!
+        isUnreachable -> ApiError.Offline.message!!
+        else -> "Something went wrong. Try again."
+    }

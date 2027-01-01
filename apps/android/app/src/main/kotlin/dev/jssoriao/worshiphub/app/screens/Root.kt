@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Church
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -30,6 +31,15 @@ import dev.jssoriao.worshiphub.app.ui.BrandLockup
 /** The screen for where the app is: starting, signed out, choosing a church, or the songs and services. */
 @Composable
 fun Root(model: AppModel, firstTab: String?) {
+    // alerts (a removal, a lapse, a session the server ended) show on whatever screen is up
+    model.notice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = model::dismissNotice,
+            title = { Text(notice.title) },
+            text = { Text(notice.text) },
+            confirmButton = { TextButton(onClick = model::dismissNotice) { Text("OK") } },
+        )
+    }
     when (model.phase) {
         AppModel.Phase.Starting -> Surface(Modifier.fillMaxSize()) {
             Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }

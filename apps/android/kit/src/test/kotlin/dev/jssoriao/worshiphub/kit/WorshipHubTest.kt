@@ -124,7 +124,7 @@ class WorshipHubTest {
         hub.setActiveChurch("org_2")
         assertEquals("renewed", tokens.read())
         server.enqueue(json("""{"error":"You are not a member"}""", 403))
-        expect(ApiError.Refused("You're not in that church.")) { hub.setActiveChurch("org_3") }
+        expect(ApiError.NotInChurch) { hub.setActiveChurch("org_3") }
     }
 
     @Test
@@ -187,9 +187,9 @@ class WorshipHubTest {
         expect(ApiError.SignedOut) { hub.canEditContent() }
         assertNull(tokens.read())
         server.enqueue(json("""{}""", status = 429))
-        expect(ApiError.TooManyTries) { hub.canEditContent() }
+        expect(ApiError.Unreachable) { hub.canEditContent() }
         server.enqueue(json("""{}""", status = 500))
-        expect(ApiError.Unexpected(500)) { hub.canEditContent() }
+        expect(ApiError.Unreachable) { hub.canEditContent() }
     }
 
     @Test
@@ -220,11 +220,11 @@ class WorshipHubTest {
         server.enqueue(json("""{}""", status = 413))
         expect(ApiError.Refused("This chart is too long.")) { hub.saveChart("song_abc", "x") }
         server.enqueue(json("""{}""", status = 429))
-        expect(ApiError.TooManyTries) { hub.saveChart("song_abc", "x") }
+        expect(ApiError.Unreachable) { hub.saveChart("song_abc", "x") }
         server.enqueue(json("""{"error":"Bad chart."}""", status = 400))
         expect(ApiError.Refused("Bad chart.")) { hub.saveChart("song_abc", "x") }
         server.enqueue(json("""{}""", status = 500))
-        expect(ApiError.Unexpected(500)) { hub.saveChart("song_abc", "x") }
+        expect(ApiError.Unreachable) { hub.saveChart("song_abc", "x") }
     }
 
     @Test

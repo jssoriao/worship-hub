@@ -239,12 +239,11 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
         val temp = File(target.parentFile, target.name + ".part")
         val response = try {
             api.http.newCall(Request.Builder().url(stem.url).build()).execute()
-        } catch (_: IOException) {
-            throw ApiError.Offline
+        } catch (e: IOException) {
+            throw e.asApiError()
         }
         response.use {
-            if (it.code == 401) throw api.sessionEnded()
-            if (it.code != 200) throw ApiError.Unexpected(it.code)
+            if (it.code != 200) throw api.fileFailure(it.code, it.header("Content-Type"))
             try {
                 temp.outputStream().use { out -> it.body.byteStream().copyTo(out) }
             } catch (_: IOException) {

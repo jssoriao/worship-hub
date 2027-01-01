@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.PlayerModel
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import kotlinx.coroutines.Dispatchers
@@ -183,7 +184,7 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         }
         loading = false
         // offline with a saved chart: show it, quietly
-        if (failure != null && !(failure is ApiError.Offline && source != null)) problem = failure.shownMessage
+        if (failure != null && !(failure.isUnreachable && source != null)) problem = failure.shownMessage
     }
 
 

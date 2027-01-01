@@ -17,6 +17,11 @@ import dev.jssoriao.worshiphub.kit.EditorExit
 import dev.jssoriao.worshiphub.kit.ImportRules
 import dev.jssoriao.worshiphub.kit.Library
 import dev.jssoriao.worshiphub.kit.LibrarySwitch
+import dev.jssoriao.worshiphub.kit.OfflineSwitch
+import dev.jssoriao.worshiphub.kit.SavedKey
+import dev.jssoriao.worshiphub.kit.SessionLease
+import dev.jssoriao.worshiphub.kit.StartPlan
+import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.SavedStore
 import dev.jssoriao.worshiphub.kit.ScopeTracker
 import dev.jssoriao.worshiphub.kit.Service
@@ -31,6 +36,7 @@ import dev.jssoriao.worshiphub.kit.shownMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -53,6 +59,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         Ready,
     }
 
+    /** A message for the person, shown as an alert on whatever screen is up (a removal, a lapse, a session the server ended). */
+    class Notice(val title: String, val text: String)
     /** An answer arrived after the person moved to another library: it is dropped, not shown or saved. */
     class Superseded : Exception("The library changed")
 
@@ -70,6 +78,18 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** The last failure, shown where it happened; cleared by the next try. */
     var problem by mutableStateOf<String?>(null)
 
+    /** the alert to show, if any */
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+    fun dismissNotice() {
+        notice = null
+    }
+    /** The last request could not reach the server: the screens show the saved copy and the offline note. */
+    var offline by mutableStateOf(false)
+        private set
+    /** The name of the church a live switch request is running for ("Switching to …"). */
+    var switchingTo by mutableStateOf<String?>(null)
+        private set
     /** the full player is open over the screens (the docked bar opens it) */
     var showingPlayer by mutableStateOf(false)
 
@@ -125,6 +145,19 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** Which library answers belong to; every church loader checks it after each wait. */
     val scopes = ScopeTracker()
     private val switchLock = Mutex()
+    private val startLock = Mutex()
+    private val libraryPrefs = LibraryPrefs(context)
+    private var lastRemoved: Pair<String, Long>? = null
+    private val watcher: AutoCloseable
+    init {
+        api.onChurchRemoved { id -> scope.launch { churchRemoved(id) } }
+        // the network came back (or a captive portal was cleared): tell the server, check the session, refresh
+        watcher = connection.watch { scope.launch { delay(1_000); reconnect() } }
+    }
+    /** Stops watching the network (the model is done). */
+    fun stop() {
+        runCatching { watcher.close() }
+    }
 
     /** The launch sweep (stale import folders, `.staging`, `.trash`, shared copies) runs off the main thread; imports and deletes wait for it. */
     private val sweeping: Job = scope.launch(Dispatchers.IO) {
@@ -147,6 +180,17 @@ class AppModel(val api: WorshipHub, private val context: Context) {
 
     // Saved answers
 
+    /** A church's song list is saved on this device (it can open with no network). */
+    fun hasSavedSongs(churchId: String): Boolean = saved.data(savedKey(SavedKey.SONGS, churchId)) != null
+    /** When the church on screen's song list was last saved (milliseconds since 1970), null when never. */
+    fun songsSavedAt(): Long? = scopes.capture().churchId?.let { saved.savedAt(savedKey(SavedKey.SONGS, it)) }
+    /** A screen's own request could not reach the server / did reach it. */
+    fun reachedServer() {
+        offline = false
+    }
+    fun couldNotReachServer() {
+        offline = true
+    }
     /** Where an answer about a church is saved (a church switch never shows another church's copy). Defaults to the church on screen. */
     fun savedKey(name: String, churchId: String? = scopes.capture().churchId) = "${churchId ?: "none"}/$name"
 
@@ -293,9 +337,23 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             player.close()
             showingPlayer = false
         }
-        if (isSignedIn) onDevice = true
+        if (isSignedIn) {
+            onDevice = true
+            // a person's own choice is remembered across launches
+            libraryPrefs.onDevice = true
+        }
         reloadDevice()
         debugImport()
+    }
+
+    /** No network and no saved church: this device's songs, the session kept. Not remembered as the person's choice. */
+    private suspend fun showDeviceFallback() {
+        scopes.advance(null)
+        canEditCharts = false
+        loadingSongs = false
+        onDevice = true
+        phase = Phase.Ready
+        reloadDevice()
     }
 
     private suspend fun reloadDevice() {
@@ -441,6 +499,9 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         scopes.advance(null)
         canEditCharts = false
         onDevice = false
+        offline = false
+        switchingTo = null
+        libraryPrefs.forget()
         phase = Phase.SignedOut
         loadingSongs = false
         reloadDevice()
@@ -467,68 +528,154 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     }
 
     // Start and sign-in
+    /**
+     * Checks the session and shows the person's library. Only a definite answer that the session ended signs out; with no word
+     * from the server the saved church (or this device's songs) shows, for up to 14 days since the last confirmation.
+     */
+    suspend fun start() = startLock.withLock { startOnce() }
 
-    suspend fun start() {
+    private suspend fun startOnce() {
         problem = null
         lastLoad = System.currentTimeMillis()
-        if (api.hasSession && account == null) {
-            // shown at once (also offline) while the session is checked
-            account = saved.value(Account.serializer(), "account")
-            churches = saved.value(ListSerializer(Church.serializer()), "churches").orEmpty()
-            if (activeChurch != null) {
-                val scope = scopes.advance(account?.activeChurchId)
-                songs = saved.value(SONGS, savedKey("songs", scope.churchId)).orEmpty()
-                phase = Phase.Ready
-            }
+        val hadSession = api.hasSession
+        if (hadSession && account == null) restoreSaved()
+        // the last library the person chose (an automatic fallback to the device is not remembered)
+        onDevice = hadSession && libraryPrefs.onDevice
+        if (onDevice && phase == Phase.Starting && account != null) {
+            scopes.advance(null)
+            phase = Phase.Ready
+            reloadDevice()
         }
+        var found: Account? = null
+        var fresh: List<Church> = emptyList()
+        var unreachable = false
         try {
-            val found = api.account()
-            if (found == null) {
-                forget()
-                showSignedOut()
-                return
-            }
-            account = found
-            saved.save(Account.serializer(), "account", found)
-            churches = api.churches()
-            saved.save(ListSerializer(Church.serializer()), "churches", churches)
-            if (activeChurch == null) {
-                scopes.advance(null)
-                canEditCharts = false
-                phase = Phase.ChoosingChurch
-            } else if (onDevice) {
-                // a start that finds the person on the device's list keeps it there
-                reloadDevice()
-            } else {
-                if (scopes.capture().churchId != found.activeChurchId) scopes.advance(found.activeChurchId)
-                phase = Phase.Ready
-                loadSongs()
-            }
+            reconcileWanted()
+            found = api.account()
+            if (found != null) fresh = api.churches()
         } catch (_: ApiError.SignedOut) {
-            forget()
-            showSignedOut()
+            found = null
+        } catch (e: ApiError.NoActiveChurch) {
+            // the session is alive but has no church yet
+            fresh = runCatching { api.churches() }.getOrElse { emptyList() }
+            found = account?.copy(activeChurchId = null)
+            if (found == null) unreachable = true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            if (e is ApiError.Offline && phase == Phase.Ready) {
-                // no network: the saved list, and the open song back in the dock
-                loadSongs()
-                return
+            // anything but a definite end of the session is "no word from the server"
+            unreachable = true
+        }
+        if (unreachable) return startUnreachable()
+        if (found == null) {
+            if (hadSession) endSession(serverEnded = true) else showSignedOut()
+            return
+        }
+        offline = false
+        val before = churches
+        saveLease(found)
+        // churches the fresh list no longer has: their saved songs go
+        val freshIds = fresh.map { it.id }.toSet()
+        for (gone in before.filter { it.id !in freshIds }) dropChurch(gone.id)
+        churches = fresh
+        saved.save(ListSerializer(Church.serializer()), SavedKey.CHURCHES, fresh)
+        val active = found.activeChurchId?.takeIf { it in freshIds }
+        val confirmed = found.copy(activeChurchId = active)
+        account = confirmed
+        saved.save(Account.serializer(), SavedKey.ACCOUNT, confirmed)
+        when (StartPlan.decide(hasSavedChurch = active != null, leaseAllows = true, outcome = StartPlan.Outcome.Confirmed(hasChurch = active != null))) {
+            StartPlan.Picker -> {
+                scopes.advance(null)
+                canEditCharts = false
+                songs = emptyList()
+                nextService = null
+                phase = Phase.ChoosingChurch
+                // a start that finds the person on the device's list keeps it there
+                if (onDevice) reloadDevice()
             }
-            // offline at launch with nothing saved: the library says what is wrong
-            if (api.hasSession) {
-                problem = e.shownMessage
-                phase = Phase.Ready
+            else -> if (onDevice) {
+                reloadDevice()
             } else {
-                // nobody signed in: the device's songs need no network
-                showSignedOut()
+                if (scopes.capture().churchId != active) {
+                    scopes.advance(active)
+                    songs = saved.value(SONGS, savedKey(SavedKey.SONGS, active)).orEmpty()
+                }
+                phase = Phase.Ready
+                loadSongs()
             }
         }
     }
 
+    /** The server could not be asked: the saved church, this device's songs, or (after 14 days) neither. */
+    private suspend fun startUnreachable() {
+        offline = true
+        when (StartPlan.decide(hasSavedChurch = activeChurch != null, leaseAllows = leaseAllows(), outcome = StartPlan.Outcome.Unreachable)) {
+            StartPlan.Lapse -> lapse()
+            StartPlan.ShowSavedChurch -> if (onDevice) reloadDevice() else {
+                val church = account?.activeChurchId
+                if (scopes.capture().churchId != church) {
+                    scopes.advance(church)
+                    songs = saved.value(SONGS, savedKey(SavedKey.SONGS, church)).orEmpty()
+                }
+                phase = Phase.Ready
+                loadSongs()
+            }
+            else -> if (!onDevice) showDeviceFallback()
+        }
+    }
+
+    /** The saved account and church list, shown at once (also offline) while the session is checked; only inside the lease. */
+    private fun restoreSaved() {
+        account = saved.value(Account.serializer(), SavedKey.ACCOUNT)
+        churches = saved.value(ListSerializer(Church.serializer()), SavedKey.CHURCHES).orEmpty()
+        if (account != null && !libraryPrefs.onDevice && activeChurch != null && leaseAllows()) {
+            val scope = scopes.advance(account?.activeChurchId)
+            songs = saved.value(SONGS, savedKey(SavedKey.SONGS, scope.churchId)).orEmpty()
+            phase = Phase.Ready
+        }
+    }
+
+    /** A church chosen offline is told to the server first (the gate does it for church requests; this is for the start). */
+    private suspend fun reconcileWanted() {
+        val wanted = api.wantedChurch ?: return
+        try {
+            api.ensureChurch()
+        } catch (_: ApiError.NotInChurch) {
+            dropChurch(wanted)
+        }
+    }
+
+    // The 14-day lease
+    /** The lease, or the one an older build's saved account implies; null when no account was ever saved (nothing to lapse). */
+    private fun lease(): SessionLease? = saved.value(SessionLease.serializer(), SavedKey.LEASE) ?: SessionLease.migrated(
+        saved.savedAt(SavedKey.ACCOUNT), saved.value(Account.serializer(), SavedKey.ACCOUNT),
+    )?.also { saved.save(SessionLease.serializer(), SavedKey.LEASE, it) }
+    private fun leaseAllows(): Boolean = lease()?.allowsChurches() ?: true
+    /** The server just confirmed the session: the 14 days start again. */
+    private fun saveLease(account: Account) = saved.save(SessionLease.serializer(), SavedKey.LEASE, SessionLease.confirmed(account))
+
+    /** The 14 days are over with no word from the server: church data goes like Sign Out, and this device's songs open. */
+    private suspend fun lapse() {
+        endLocally()
+        notice = Notice(
+            "Signed Out of Churches",
+            "This phone has not reached Worship Hub for 14 days. Saved church songs were removed. Songs on This Device are kept. Sign in again when you are online.",
+        )
+    }
+
+    /** The network returned (or the person pulled to refresh): tell the server, check the session, refresh. */
+    suspend fun reconnect() {
+        if (phase == Phase.Starting) return
+        start()
+    }
+
     /** The app came back to the screen: check what changed (at most every 30 s). */
     suspend fun refresh() {
-        if (phase != Phase.Ready || onDevice || loadingSongs || System.currentTimeMillis() - lastLoad < 30_000) return
-        loadSongs()
+        if (phase == Phase.Starting || loadingSongs || System.currentTimeMillis() - lastLoad < 30_000) return
+        if (onDevice) {
+            if (isSignedIn) start()
+            return
+        }
+        if (phase == Phase.Ready) loadSongs()
     }
 
     suspend fun requestCode(email: String): Boolean {
@@ -549,6 +696,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             // a device song stays open only on the device's list
             if (player.song?.isOnDevice == true) player.close()
             onDevice = false
+            libraryPrefs.onDevice = false
             showingSignIn = false
             start()
         } catch (e: Exception) {
@@ -558,16 +706,32 @@ class AppModel(val api: WorshipHub, private val context: Context) {
 
     suspend fun signOut() = switchLock.withLock { endSession() }
 
-    /** The session is over (signed out, or the server ended it): church data goes, the device's songs stay. */
-    private suspend fun endSession() {
-        showingPlayer = false
-        try {
-            api.signOut()
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
+    /**
+     * The session is over: church data goes, the device's songs stay. Signing out ends here at once and the server is told in
+     * the background (best effort, with the old token only). `serverEnded`: the server said the session ended, so the person is
+     * told ("Signed Out"); never for their own Sign Out.
+     */
+    private suspend fun endSession(serverEnded: Boolean = false) {
+        // several loaders can find the same ended session
+        if (serverEnded && phase == Phase.SignedOut && account == null) return
+        val old = endLocally()
+        if (serverEnded) {
+            notice = Notice(
+                "Signed Out",
+                "Your session ended. Saved church songs were removed from this phone. Songs on This Device are kept. Sign in again to open a church.",
+            )
+        } else if (old != null) {
+            scope.launch { api.endOnServer(old) }
         }
+    }
+
+    /** Forgets the session and everything of the churches here, and shows the device's songs. Returns the token it had. */
+    private suspend fun endLocally(): String? {
+        showingPlayer = false
+        val old = api.takeSession()
         forget()
         showSignedOut()
+        return old
     }
 
     /** Nothing of the person's church stays on the device: saved answers, church stems, church settings. Device songs stay. */
@@ -583,30 +747,112 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         nextService = null
     }
 
-    // Church and songs
-
+    // A church the person is no longer in
     /**
-     * Opens a church's library. The church already on the account shows its saved songs at once, with or without signal
-     * (a quiet refresh follows). Another church needs the network: the new church is set on the server and its account
-     * fetched before the screen leaves its library. If that fails the server is put back on the previous church (best
-     * effort) and the screen and the cached account stay as they were, with the message shown. A failed put-back leaves
-     * the server on the new church, so the next launch opens that one; that is the accepted outcome.
+     * The server (or a fresh church list) says the person is no longer in the church: its saved answers and the stems of its
+     * songs go, the church leaves the list, and the person is told. Nothing of another church is touched.
+     */
+    private suspend fun dropChurch(id: String) {
+        val name = churches.firstOrNull { it.id == id }?.name ?: "that church"
+        val ids = buildSet {
+            saved.value(SONGS, SavedKey.songs(id)).orEmpty().forEach { add(it.id) }
+            if (scopes.capture().churchId == id) songs.forEach { add(it.id) }
+        }
+        preparing?.cancel()
+        if (player.song?.id?.let { it in ids } == true) {
+            player.close()
+            showingPlayer = false
+        }
+        withContext(Dispatchers.IO) {
+            saved.removeChurch(id, ids)
+            ids.forEach { player.files.remove(it) }
+        }
+        ids.forEach { player.prefs.forgetSong(it) }
+        if (api.wantedChurch == id) api.clearWantedChurch()
+        churches = churches.filter { it.id != id }
+        saved.save(ListSerializer(Church.serializer()), SavedKey.CHURCHES, churches)
+        notice = Notice("Removed From Church", "You're no longer in $name. Its saved songs were removed from this phone.")
+    }
+
+    /** A request found out the person was removed from a church (the same news arrives from several loaders: handled once in 5 s). */
+    private suspend fun churchRemoved(id: String) {
+        val last = lastRemoved
+        val now = System.currentTimeMillis()
+        if (last != null && last.first == id && now - last.second < 5_000) return
+        lastRemoved = id to now
+        val wasActive = account?.activeChurchId == id
+        dropChurch(id)
+        if (!wasActive) return
+        // the church on screen is gone: the server's own church, or the picker
+        scopes.advance(null)
+        canEditCharts = false
+        songs = emptyList()
+        nextService = null
+        account = account?.copy(activeChurchId = null)?.also { saved.save(Account.serializer(), SavedKey.ACCOUNT, it) }
+        if (!onDevice) phase = Phase.ChoosingChurch
+        start()
+    }
+
+    // Church and songs
+    /**
+     * Opens a church's library. The church already on the account shows its saved songs at once, with or without signal (a quiet
+     * refresh follows). Another church is set on the server and the account fetched before the screen leaves its library; with no
+     * word from the server the church opens from its saved songs (and the server is told when it can be reached), or the switch is
+     * refused when nothing is saved. A failed account fetch after the server was told puts the wish back on the previous church.
      */
     suspend fun choose(church: Church) = switchLock.withLock {
         problem = null
+        val previous = account?.activeChurchId
+        val hasSaved = saved.data(savedKey(SavedKey.SONGS, church.id)) != null
+        var offlineLanding = false
         try {
-            val previous = account?.activeChurchId
-            val found = if (church.id == previous && account != null) {
-                account!!
+            val current = account
+            val found: Account = if (church.id == previous && current != null) {
+                val refusal = OfflineSwitch.returnRefusal(church.name, hasSaved, offline = offline || !connection.online)
+                if (refusal != null) {
+                    notice = Notice(church.name, refusal)
+                    return@withLock
+                }
+                current
             } else {
-                api.setActiveChurch(church.id)
+                switchingTo = church.name
                 try {
-                    api.account() ?: throw ApiError.SignedOut
-                } catch (e: Exception) {
-                    if (e !is ApiError.SignedOut) {
-                        if (previous != null) withContext(NonCancellable) { runCatching { api.setActiveChurch(previous) } }
+                    api.setActiveChurch(church.id)
+                    api.clearWantedChurch()
+                    try {
+                        api.account() ?: throw ApiError.SignedOut
+                    } catch (e: Exception) {
+                        if (e is CancellationException || e is ApiError.SignedOut) throw e
+                        if (!e.isUnreachable) {
+                            // all or nothing: the server is put back on the church the person was in
+                            previous?.let { api.wantChurch(it) }
+                            throw e
+                        }
+                        offlineLanding = true
+                        localAccount(church)
                     }
-                    throw e
+                } catch (_: ApiError.NotInChurch) {
+                    // refused: the person stays where they are, and that church's saved songs go
+                    dropChurch(church.id)
+                    return@withLock
+                } catch (e: Exception) {
+                    if (e is CancellationException || e is ApiError.SignedOut) throw e
+                    when (val plan = OfflineSwitch.plan(church.name, hasSaved, leaseAllows(), e)) {
+                        OfflineSwitch.SwitchLocally -> {
+                            api.wantChurch(church.id)
+                            offlineLanding = true
+                            localAccount(church)
+                        }
+                        is OfflineSwitch.Refuse -> {
+                            notice = Notice(church.name, plan.message)
+                            return@withLock
+                        }
+                        OfflineSwitch.Lapse -> {
+                            lapse()
+                            return@withLock
+                        }
+                        OfflineSwitch.Propagate -> throw e
+                    }
                 }
             }
             // a church's library has no device song open
@@ -615,25 +861,39 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 showingPlayer = false
             }
             onDevice = false
+            libraryPrefs.onDevice = false
             val scope = scopes.advance(found.activeChurchId)
             canEditCharts = false
             if (found !== account) {
                 account = found
-                saved.save(Account.serializer(), "account", found)
+                saved.save(Account.serializer(), SavedKey.ACCOUNT, found)
+            }
+            if (!offlineLanding) {
+                offline = false
+                saveLease(found)
+            } else {
+                offline = true
             }
             // the other library's rows never show: the new church's saved list, or nothing
-            songs = saved.value(SONGS, savedKey("songs", scope.churchId)).orEmpty()
+            songs = saved.value(SONGS, savedKey(SavedKey.SONGS, scope.churchId)).orEmpty()
             brokenSongs = emptyList()
             nextService = null
             phase = Phase.Ready
+            switchingTo = null
             loadSongs()
         } catch (_: ApiError.SignedOut) {
-            endSession()
+            endSession(serverEnded = true)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             problem = e.shownMessage
+        } finally {
+            switchingTo = null
         }
     }
+
+    /** The account as it is when the person chose `church` while the server could not be asked. */
+    private fun localAccount(church: Church): Account = (account ?: throw ApiError.SignedOut).copy(activeChurchId = church.id)
+
     suspend fun loadSongs() {
         if (showingDevice) {
             reloadDevice()
@@ -643,24 +903,40 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (scope.churchId == null) return
         loadingSongs = true
         lastLoad = System.currentTimeMillis()
-        if (songs.isEmpty()) songs = saved.value(SONGS, savedKey("songs", scope.churchId)).orEmpty()
+        val key = savedKey(SavedKey.SONGS, scope.churchId)
+        if (songs.isEmpty()) songs = saved.value(SONGS, key).orEmpty()
         try {
             val list = api.songs()
             if (!scopes.isCurrent(scope)) return
             songs = list
-            saved.save(SONGS, savedKey("songs", scope.churchId), list)
+            saved.save(SONGS, key, list)
             problem = null
+            offline = false
         } catch (_: ApiError.SignedOut) {
-            if (scopes.isCurrent(scope)) endSession()
+            if (scopes.isCurrent(scope)) endSession(serverEnded = true)
             return
         } catch (_: ApiError.NoActiveChurch) {
             if (scopes.isCurrent(scope)) phase = Phase.ChoosingChurch
             return
+        } catch (_: ApiError.NotInChurch) {
+            // the gate told the removal to everyone who asked (churchRemoved handles it once)
+            return
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (!scopes.isCurrent(scope)) return
-            // offline with a saved list: show it, quietly
-            problem = if (e is ApiError.Offline && songs.isNotEmpty()) null else e.shownMessage
+            if (e.isUnreachable) {
+                offline = true
+                // no word from the server for 14 days: the churches go
+                if (!leaseAllows()) {
+                    loadingSongs = false
+                    lapse()
+                    return
+                }
+                // a saved list shows quietly; only a church never saved says so
+                problem = if (songs.isNotEmpty() || saved.data(key) != null) null else "Not saved yet. Connect once to open it."
+            } else {
+                problem = e.shownMessage
+            }
         } finally {
             if (scopes.isCurrent(scope)) loadingSongs = false
         }
@@ -674,7 +950,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         val allowed = try {
             api.canEditContent()
         } catch (_: ApiError.SignedOut) {
-            if (scopes.isCurrent(scope)) endSession()
+            if (scopes.isCurrent(scope)) endSession(serverEnded = true)
             return
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -702,6 +978,9 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             val list = api.services()
             if (!scopes.isCurrent(scope)) return
             saved.save(ListSerializer(ServiceSummary.serializer()), savedKey("services", scope.churchId), list)
+        } catch (_: ApiError.SignedOut) {
+            if (scopes.isCurrent(scope)) endSession(serverEnded = true)
+            return
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             // offline: the saved copies stay
@@ -734,10 +1013,15 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 if (!scopes.isCurrent(scope)) return@launch
                 for (path in listOfNotNull("chart.pro", "analysis.json", if (song.hasStems) "stems/manifest.json" else null)) {
                     try {
-                        saved.refreshFile(api, song.id, path)
+                        // the library this was asked for is checked before the request and before the write
+                        saved.refreshFile(api, song.id, path) { scopes.isCurrent(scope) }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
-                        if (e is ApiError.Offline) return@launch
+                        if (e is ApiError.SignedOut) {
+                            if (scopes.isCurrent(scope)) endSession(serverEnded = true)
+                            return@launch
+                        }
+                        if (e.isUnreachable || e is ApiError.NotInChurch) return@launch
                     }
                 }
             }
@@ -788,7 +1072,9 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (song.isOnDevice) return chartText(song)
         return try {
             saved.refreshFile(api, song.id, "chart.pro")?.decodeToString()
-        } catch (e: ApiError.Offline) {
+        } catch (e: Exception) {
+            if (e is CancellationException || !e.isUnreachable) throw e
+            offline = true
             saved.file(song.id, "chart.pro")?.decodeToString() ?: throw e
         }
     }
@@ -807,7 +1093,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             try {
                 api.saveChart(song.id, text)
             } catch (_: ApiError.SignedOut) {
-                if (scopes.isCurrent(scope)) endSession()
+                if (scopes.isCurrent(scope)) endSession(serverEnded = true)
                 throw ApiError.SignedOut
             }
             saved.save(SavedStore.fileKey(song.id, "chart.pro"), text.toByteArray(), null)

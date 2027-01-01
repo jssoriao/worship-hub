@@ -1,5 +1,6 @@
 package dev.jssoriao.worshiphub.kit
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -83,6 +84,17 @@ class SavedStore(private val root: File) {
         for (f in root.listFiles().orEmpty()) if (f.name.startsWith("file__${songId}__")) f.delete()
     }
 
+    /**
+     * A church's saved answers gone: everything kept under `<church>/` and the saved files of the songs in `songIds` (song ids are
+     * per church row, so another church's copy of the same recording is not touched).
+     */
+    @Synchronized
+    fun removeChurch(churchId: String, songIds: Collection<String>) {
+        val prefix = safe(prefix(churchId))
+        for (f in root.listFiles().orEmpty()) if (f.name.startsWith(prefix)) f.delete()
+        songIds.forEach(::removeSong)
+    }
+    private fun prefix(churchId: String) = SavedKey.prefix(churchId)
     private fun write(file: File, data: ByteArray) {
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeBytes(data)
@@ -106,24 +118,26 @@ class SavedStore(private val root: File) {
      * Asks the server for a song file, with the saved ETag: 304 keeps the saved copy, 404 forgets it (null), 200 saves
      * the new one. Throws [ApiError.Offline] with no network.
      */
-    suspend fun refreshFile(api: WorshipHub, songId: String, path: String): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun refreshFile(api: WorshipHub, songId: String, path: String, guard: () -> Boolean = { true }): ByteArray? = withContext(Dispatchers.IO) {
         DeviceId.refuseNetwork(songId)
+        // `guard` says whether the library this was asked for is still the one on screen: checked before the request and before the write
+        if (!guard()) throw CancellationException("The library changed")
         val key = fileKey(songId, path)
         val request = Request.Builder().url(api.songFileUrl(songId, path)).apply { etag(key)?.let { header("If-None-Match", it) } }.build()
-        val response = try {
-            api.http.newCall(request).execute()
-        } catch (_: IOException) {
-            throw ApiError.Offline
-        }
-        response.use {
-            when (it.code) {
-                200 -> it.body.bytes().also { bytes -> save(key, bytes, it.header("ETag")) }
-                304 -> data(key)
-                404 -> null.also { remove(key) }
-                401 -> throw api.sessionEnded()
-                409 -> throw ApiError.NoActiveChurch
-                else -> throw ApiError.Unexpected(it.code)
+        try {
+            api.http.newCall(request).execute().use {
+                when (it.code) {
+                    200 -> it.body.bytes().also { bytes ->
+                        if (!guard()) throw CancellationException("The library changed")
+                        save(key, bytes, it.header("ETag"))
+                    }
+                    304 -> data(key)
+                    404 -> null.also { remove(key) }
+                    else -> throw api.fileFailure(it.code, it.header("Content-Type"))
+                }
             }
+        } catch (e: IOException) {
+            throw e.asApiError()
         }
     }
 }

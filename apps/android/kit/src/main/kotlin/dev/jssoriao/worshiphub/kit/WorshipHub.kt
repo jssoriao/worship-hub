@@ -5,20 +5,20 @@ import dev.jssoriao.worshiphub.api.apis.ServicesApi
 import dev.jssoriao.worshiphub.api.apis.SongsApi
 import dev.jssoriao.worshiphub.api.infrastructure.ClientError
 import dev.jssoriao.worshiphub.api.infrastructure.ClientException
-import dev.jssoriao.worshiphub.api.infrastructure.ServerError
 import dev.jssoriao.worshiphub.api.infrastructure.ServerException
 import dev.jssoriao.worshiphub.api.infrastructure.Serializer
-import dev.jssoriao.worshiphub.api.infrastructure.Success
-import dev.jssoriao.worshiphub.api.models.GetSession200Response
 import dev.jssoriao.worshiphub.api.models.RequestSignInCodeRequest
-import dev.jssoriao.worshiphub.api.models.SetActiveChurchRequest
 import dev.jssoriao.worshiphub.api.models.SignInWithCodeRequest
-import dev.jssoriao.worshiphub.api.models.SignOutRequest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.OffsetDateTime
 import kotlinx.coroutines.withContext
 import dev.jssoriao.worshiphub.music.ChartFile
 import okhttp3.HttpUrl
@@ -71,45 +71,56 @@ class AuthInterceptor(private val tokens: TokenStore) : Interceptor {
 /**
  * The Worship Hub API as the app uses it: sign-in with an emailed code, churches, songs, services. Everything goes through
  * the client generated from contracts/openapi.json; this keeps the screens away from its generated names.
+ *
+ * Only a definite answer from our API that the session ended (a 401 in the API's JSON shape, or a session check that answers
+ * `null`) signs the person out. Every other failure (no network, timeouts, DNS, TLS, 5xx, a captive portal's page, a body
+ * that cannot be read) is [ApiError.Offline] or [ApiError.Unreachable]: the saved copy shows and the session stays.
  */
 class WorshipHub(
     /** where the API is, without a trailing slash (song files are fetched from it directly) */
     val baseUrl: String = PRODUCTION,
     private val tokens: TokenStore,
     base: OkHttpClient = OkHttpClient(),
+    pending: PendingStore = MemoryPendingStore(),
 ) {
-    /** the HTTP client every call uses (song files too): it carries the session */
+    private val serverChurch = ServerChurch(pending)
+    /** the HTTP client every call uses (song files too): the church gate first, then the session */
     val http: OkHttpClient = base.newBuilder()
+        .addInterceptor(ChurchGate(serverChurch, tokens))
         .addInterceptor(AuthInterceptor(tokens))
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
+    /** the session check and the church switch give up after about 8 seconds */
+    private val quick: OkHttpClient = http.newBuilder().callTimeout(ChurchGate.NETWORK_WAIT.toLong(), TimeUnit.SECONDS).build()
+    /** Ending the session on the server: its own client, so it carries the old token explicitly and never a later sign-in's. */
+    private val plain: OkHttpClient = base.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
     init {
         omitNulls
     }
-
     private val auth = AuthApi(baseUrl, http)
     private val songsApi = SongsApi(baseUrl, http)
     private val servicesApi = ServicesApi(baseUrl, http)
-
     /** A song file's address (`stems/manifest.json`, `chart.pro`, `analysis.json`): plain HTTP, so ETags and Range work. */
     fun songFileUrl(songId: String, path: String): String {
         DeviceId.refuseNetwork(songId)
         return "$baseUrl/api/songs/$songId/$path"
     }
-
     /** A token is stored. It may still have ended on the server: `account()` says for sure. */
     val hasSession: Boolean get() = tokens.read() != null
-
     // Sign-in
-
     /** Emails a 6-digit code. The answer is the same whether or not the address is on a team list. */
     suspend fun requestCode(email: String) {
-        call({ status, error -> if (status == 400) ApiError.Refused(error ?: "Check the email address.") else null }) {
+        call({ status, error ->
+            when {
+                status == 400 -> ApiError.Refused(error ?: "Check the email address.")
+                status == 429 -> ApiError.TooManyTries
+                else -> null
+            }
+        }) {
             auth.requestSignInCode(RequestSignInCodeRequest(email))
         }
     }
-
     /** Redeems the code. The session token arrives in a header and is stored by the interceptor. */
     suspend fun signIn(email: String, code: String) {
         // a token left from an earlier session must not pass for the new one
@@ -119,6 +130,7 @@ class WorshipHub(
                 400, 401, 404 -> ApiError.WrongCode
                 // refused before the code was checked (not a wrong code)
                 403 -> ApiError.Unexpected(403)
+                429 -> ApiError.TooManyTries
                 else -> null
             }
         }, signsOut = false) {
@@ -126,49 +138,99 @@ class WorshipHub(
         }
         if (!hasSession) throw ApiError.Unexpected(200)
     }
-
-    /** Who is signed in, or null when the stored session no longer works (the token is then forgotten). */
+    /**
+     * Who is signed in, or null when the server says the session ended (the token is then forgotten). Gives up after about 8
+     * seconds. A refused, slow or unreadable answer throws [ApiError.Unreachable] or [ApiError.Offline] and keeps the session.
+     */
     suspend fun account(): Account? {
         if (!hasSession) return null
-        // the server answers `null` for a session that has ended, which the generated getSession() cannot return
-        val answer = call { auth.getSessionWithHttpInfo(null, null) }
-        if (answer is ClientError<*>) {
-            when (answer.statusCode) {
-                401 -> return null.also { tokens.save(null) }
-                429 -> throw ApiError.TooManyTries
-                else -> throw ApiError.Unexpected(answer.statusCode)
-            }
+        val request = Request.Builder().url(apiUrl("api", "auth", "get-session")).get().build()
+        val answer = try {
+            send(request, client = quick, passed = setOf(401))
+        } catch (_: ApiError.Refused) {
+            // a 4xx with words is still not an answer about the session
+            throw ApiError.Unreachable
         }
-        if (answer is ServerError<*>) throw ApiError.Unexpected(answer.statusCode)
-        val found = (answer as? Success<*>)?.data as? GetSession200Response
-        if (found == null) {
+        if (answer.code == 401) {
+            if (!answer.json) throw ApiError.Unreachable
             tokens.save(null)
             return null
         }
-        return Account(found.user.id, found.user.name, found.user.email, found.session.activeOrganizationId)
+        val text = answer.body.trim()
+        if (text == "null") {
+            tokens.save(null)
+            return null
+        }
+        return parseAccount(text) ?: throw ApiError.Unreachable
     }
-
-    /** Forgets the session here and ends it on the server (best effort: offline, it just ends here). */
-    suspend fun signOut() {
+    /**
+     * Forgets the session here at once and returns the token it had, so the server can be told ([endOnServer]). Also forgets
+     * the church the server was waiting to be told about.
+     */
+    fun takeSession(): String? {
+        val old = tokens.read()
+        tokens.save(null)
+        serverChurch.clear()
+        return old
+    }
+    /** Ends the session `oldToken` on the server: best effort, 10 seconds at most, with that token only (never a later sign-in's). */
+    suspend fun endOnServer(oldToken: String?) {
+        if (oldToken == null) return
+        val request = Request.Builder()
+            .url(apiUrl("api", "auth", "sign-out"))
+            .header("Authorization", "Bearer $oldToken")
+            .post("{}".toRequestBody(JSON_TYPE))
+            .build()
         try {
-            auth.signOut(SignOutRequest())
-        } catch (_: Exception) {
+            withContext(Dispatchers.IO) { plain.newCall(request).execute().close() }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
             // offline or already ended: it ends here anyway
         }
-        tokens.save(null)
     }
-
+    /** Forgets the session here and ends it on the server (best effort). */
+    suspend fun signOut() = endOnServer(takeSession())
     // Churches
-
     suspend fun churches(): List<Church> = call { auth.listMyChurches() }.map { Church(it.id, it.name, it.slug) }
-
-    /** Makes `churchId` the session's church: every church call after this is about it. */
+    /**
+     * Makes `churchId` the session's church: every church call after this is about it. Gives up after about 8 seconds.
+     * [ApiError.NotInChurch]: the person is no longer in that church.
+     */
     suspend fun setActiveChurch(churchId: String) {
-        call({ status, _ -> if (status in setOf(400, 403, 404)) ApiError.Refused("You're not in that church.") else null }) {
-            auth.setActiveChurch(SetActiveChurchRequest(churchId))
+        val body = buildJsonObject { put("organizationId", churchId) }.toString().toRequestBody(JSON_TYPE)
+        val request = Request.Builder().url(apiUrl("api", "auth", "organization", "set-active")).post(body).build()
+        val answer = send(request, client = quick, passed = setOf(400, 401, 403, 404, 429))
+        ChurchGate.activeChurchAnswer(answer.code, answer.json, tokens)
+    }
+    /** The church the server must be put on before the next church request (null: none). */
+    val wantedChurch: String? get() = serverChurch.wanted
+    /** The person chose this church while the server could not be told: nothing church-related is asked until it is. */
+    fun wantChurch(churchId: String) = serverChurch.want(churchId)
+    fun clearWantedChurch() = serverChurch.clear()
+    /** Told the church id when a request found out the person is no longer in it. */
+    fun onChurchRemoved(handler: ((String) -> Unit)?) = serverChurch.onRemoved(handler)
+    /**
+     * Tells the server about a church chosen offline. Throws [ApiError.ChurchNotSynced] (cannot reach), [ApiError.NotInChurch]
+     * (removed) or [ApiError.SignedOut]. `reportRemoval`: also tells [onChurchRemoved] (a loader's call; the app's own start and
+     * switch handle the answer themselves).
+     */
+    suspend fun ensureChurch(reportRemoval: Boolean = false) {
+        var tried: String? = null
+        try {
+            withContext(Dispatchers.IO) {
+                serverChurch.ensure { id ->
+                    tried = id
+                    runBlocking { setActiveChurch(id) }
+                }
+            }
+        } catch (e: ApiError.NotInChurch) {
+            if (reportRemoval) tried?.let(serverChurch::notifyRemoved)
+            throw e
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            throw if (e is ApiError && !e.isUnreachable) e else ApiError.ChurchNotSynced
         }
     }
-
     // Songs
 
     /** The active church's songs that are not archived, by title. */
@@ -231,61 +293,80 @@ class WorshipHub(
         })
     }
 
-    private class Answer(val code: Int, val body: String)
-
+    private class Answer(val code: Int, val body: String, val json: Boolean)
     private fun apiUrl(vararg segments: String): HttpUrl =
         baseUrl.toHttpUrl().newBuilder().apply { segments.forEach(::addPathSegment) }.build()
-
     /**
      * Sends a request the generated client does not model, with the same answers as [call]: 2xx and the statuses in `passed`
-     * come back; `words` gives a call's own message for a status; then 401 (signed out), 409, 429, the server's message.
+     * come back; `words` gives a call's own message for a status; then 401 in the API's own JSON (signed out; any other 401
+     * is a page from a portal or proxy: unreachable), 409, the server's message for a 4xx, and unreachable for everything else.
+     * A caller that reads a 401 itself puts it in `passed`.
      */
-    private suspend fun send(request: Request, passed: Set<Int> = emptySet(), words: (Int) -> String? = { null }): Answer {
+    private suspend fun send(
+        request: Request,
+        client: OkHttpClient = http,
+        passed: Set<Int> = emptySet(),
+        words: (Int) -> String? = { null },
+    ): Answer {
         try {
             return withContext(Dispatchers.IO) {
-                http.newCall(request).execute().use { response ->
+                client.newCall(request).execute().use { response ->
                     val code = response.code
                     val text = response.body?.string().orEmpty()
-                    if (response.isSuccessful || code in passed) return@withContext Answer(code, text)
+                    val json = SessionVerdict.isJson(response.header("Content-Type"))
+                    if (response.isSuccessful || code in passed) return@withContext Answer(code, text, json)
                     words(code)?.let { throw ApiError.Refused(it) }
-                    throw when (code) {
-                        401 -> signedOut()
-                        409 -> ApiError.NoActiveChurch
-                        429 -> ApiError.TooManyTries
-                        else -> errorText(text)?.let { ApiError.Refused(it) } ?: ApiError.Unexpected(code)
-                    }
+                    throw failure(code, json, text)
                 }
             }
-        } catch (_: IOException) {
-            throw ApiError.Offline
+        } catch (e: IOException) {
+            throw e.asApiError()
         }
     }
-
     /**
      * Runs a generated call and turns its failures into [ApiError]: `special` names the answers a call has its own words
-     * for; then 401 (the session ended: forgotten here too), 409 (no church), 429, the server's own message, no network.
+     * for; then 401 (the session ended: forgotten here too, only for the API's own JSON), 409 (no church), the server's own
+     * message for a 4xx; everything else (5xx, 429, a body that cannot be read, a timeout) is unreachable, no network is offline.
      */
     private suspend fun <T> call(special: (Int, String?) -> Exception? = { _, _ -> null }, signsOut: Boolean = true, run: suspend () -> T): T {
         try {
             return run()
         } catch (e: ClientException) {
-            val error = errorText(e)
-            special(e.statusCode, error)?.let { throw it }
-            throw when (e.statusCode) {
-                401 -> if (signsOut) signedOut() else ApiError.WrongCode
-                409 -> ApiError.NoActiveChurch
-                429 -> ApiError.TooManyTries
-                else -> error?.let { ApiError.Refused(it) } ?: ApiError.Unexpected(e.statusCode)
-            }
+            val response = e.response as? ClientError<*>
+            val text = response?.body as? String
+            val json = response?.headers.orEmpty().entries.any { (k, v) -> k.equals("content-type", ignoreCase = true) && v.any(SessionVerdict::isJson) }
+            special(e.statusCode, errorText(text))?.let { throw it }
+            if (e.statusCode == 401 && !signsOut) throw if (json) ApiError.WrongCode else ApiError.Unreachable
+            throw failure(e.statusCode, json, text.orEmpty())
         } catch (e: ServerException) {
-            throw ApiError.Unexpected(e.statusCode)
-        } catch (_: IOException) {
-            throw ApiError.Offline
+            throw ApiError.Unreachable
+        } catch (e: ApiError) {
+            throw e
+        } catch (e: IOException) {
+            throw e.asApiError()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // a body that cannot be read (a page, garbage, a wrong shape)
+            throw ApiError.Unreachable
         }
     }
-
+    /** What a refused answer means for a call that has no words of its own for it. */
+    private fun failure(status: Int, json: Boolean, body: String): ApiError = when {
+        status == 401 -> if (json) signedOut() else ApiError.Unreachable
+        status == 409 -> ApiError.NoActiveChurch
+        status >= 500 || status == 429 -> ApiError.Unreachable
+        else -> errorText(body)?.takeIf { json }?.let { ApiError.Refused(it) } ?: ApiError.Unreachable
+    }
     /** A song file answered 401: the session ended, forget it here too. */
     internal fun sessionEnded(): ApiError = signedOut()
+    /** What a song file answer that is not 200 means: signed out (our JSON 401), no church, unreachable, or a plain refusal. */
+    internal fun fileFailure(status: Int, contentType: String?): ApiError = when {
+        status == 401 -> if (SessionVerdict.isJson(contentType)) signedOut() else ApiError.Unreachable
+        status == 409 -> ApiError.NoActiveChurch
+        status >= 500 || status == 429 -> ApiError.Unreachable
+        else -> ApiError.Unexpected(status)
+    }
 
     /** The session ended on the server: forget it here too. */
     private fun signedOut(): ApiError {
@@ -303,7 +384,6 @@ class WorshipHub(
         private val JSON_TYPE = "application/json".toMediaType()
         private val TEXT_TYPE = "text/plain; charset=utf-8".toMediaType()
 
-        private fun errorText(e: ClientException): String? = errorText((e.response as? ClientError<*>)?.body as? String)
 
         private fun errorText(body: String?): String? {
             if (body == null) return null
@@ -311,6 +391,15 @@ class WorshipHub(
             return (json["error"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         }
 
+        /** The session answer as an [Account], or null when it is not the shape the API gives. */
+        internal fun parseAccount(text: String): Account? = runCatching {
+            val root = Json.parseToJsonElement(text) as JsonObject
+            val session = root["session"] as JsonObject
+            val user = root["user"] as JsonObject
+            fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val expires = session.str("expiresAt")?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
+            Account(user.str("id")!!, user.str("name").orEmpty(), user.str("email")!!, session.str("activeOrganizationId"), expires)
+        }.getOrNull()
         private fun service(s: ApiService) = Service(
             s.id, s.date, s.time, s.title, s.notes,
             s.items.map { i ->

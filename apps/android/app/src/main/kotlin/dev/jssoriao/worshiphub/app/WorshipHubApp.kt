@@ -16,7 +16,7 @@ class WorshipHubApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val tokens = KeystoreTokenStore(this)
-        model = AppModel(WorshipHub(DebugLaunch.apiUrl(this), tokens), this)
+        model = AppModel(WorshipHub(DebugLaunch.apiUrl(this), tokens, pending = PendingPrefs(this)), this)
     }
 }
 

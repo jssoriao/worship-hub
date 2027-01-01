@@ -142,6 +142,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
         ) {
             LazyColumn(Modifier.fillMaxSize()) {
                 if (model.importing) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = fillColor()) }
+                if (!device) item { OfflineNote(model) }
                 // a failed import, while there are songs (an empty list says it itself)
                 if (model.songs.isNotEmpty()) model.problem?.let { item { Note(it) { model.problem = null } } }
                 if (device && model.skippedFiles > 0) item { Note("${model.skippedFiles} ${if (model.skippedFiles == 1) "file wasn't" else "files weren't"} imported.") { model.skippedFiles = 0 } }
@@ -332,7 +333,14 @@ private fun AccountMenu(model: AppModel, openStorage: () -> Unit) {
                 for (church in model.churches) {
                     val current = !model.showingDevice && church.id == model.activeChurch?.id
                     DropdownMenuItem(
-                        text = { Text(church.name) },
+                        text = {
+                            Column {
+                                Text(church.name)
+                                if (model.offline && !current && !model.hasSavedSongs(church.id)) {
+                                    Text("Nothing saved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        },
                         leadingIcon = { Icon(Icons.Outlined.Church, null) },
                         trailingIcon = { if (current) Icon(Icons.Filled.Check, contentDescription = "Shown now", tint = WorshipHubTheme.colors.highlight) },
                         onClick = {
