@@ -30,6 +30,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +61,12 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
+    // the screen's state belongs to one church: another church starts from nothing (never the last church's list)
+    key(model.account?.activeChurchId) { ServicesContent(model, open) }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ServicesContent(model: AppModel, open: (String) -> Unit) {
     var services by remember { mutableStateOf<List<ServiceSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -85,7 +92,7 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
         }
         loading = false
     }
-    LaunchedEffect(model.account?.activeChurchId) { load() }
+    LaunchedEffect(Unit) { load() }
     val today = WorshipHub.today()
     val upcoming = services.filter { it.date >= today }.sortedWith(compareBy({ it.date }, { it.time ?: "" }))
     val past = services.filter { it.date < today }
