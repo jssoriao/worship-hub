@@ -23,7 +23,6 @@ struct LibraryView: View {
   var body: some View {
     NavigationStack(path: $path) {
       List {
-        TabHeader(title: "Songs", search: $search, prompt: "Songs")
         ForEach(shown) { song in
           NavigationLink(value: song) { SongRow(song: song, playing: model.player.song?.id == song.id) }
             .themedRow()
@@ -55,6 +54,7 @@ struct LibraryView: View {
       .safeAreaInset(edge: .top) { if model.isSignedIn || model.api.hasSession { OfflinePill() } }
       .overlay { emptyState }
       .refreshable { await model.retry() }
+      .searchable(text: $search, prompt: "Songs")
       .modifier(TabChrome(title: "Songs"))
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar {

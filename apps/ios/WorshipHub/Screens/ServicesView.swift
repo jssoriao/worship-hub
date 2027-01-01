@@ -16,7 +16,6 @@ struct ServicesView: View {
   var body: some View {
     NavigationStack {
       List {
-        Section { TabHeader(title: "Services") }
         if !upcoming.isEmpty {
           Section { ForEach(upcoming) { row($0).themedRow() } } header: { ListHeader(title: "Coming Up") }
         }
