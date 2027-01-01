@@ -872,6 +872,13 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             if (scopes.capture().churchId == id) songs.forEach { add(it.id) }
         }
         preparing?.cancel()
+        if (scopes.capture().churchId == id) {
+            // the church on screen is gone: loaders of its scope stop writing and its rows leave before anything is deleted
+            scopes.advance(null)
+            canEditCharts = false
+            songs = emptyList()
+            nextService = null
+        }
         if (player.song?.id?.let { it in ids } == true) {
             player.close()
             showingPlayer = false
@@ -898,9 +905,6 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (!wasActive) return
         // the church on screen is gone: the server's own church, or the picker
         scopes.advance(null)
-        canEditCharts = false
-        songs = emptyList()
-        nextService = null
         account = account?.copy(activeChurchId = null)?.also { saved.save(Account.serializer(), SavedKey.ACCOUNT, it) }
         if (!onDevice) phase = Phase.ChoosingChurch
         start()

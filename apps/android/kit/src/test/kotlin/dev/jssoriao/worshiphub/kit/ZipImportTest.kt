@@ -202,6 +202,22 @@ class ZipImportTest {
     }
 
     @Test
+    fun aBeatFileOutsideTheWrapperOrInAnAudioGroupIsNotUsed() {
+        // drums is an audio group (not a wrapper) because another .json sits in another folder
+        val group = import(zip("drums/a.mp3" to audio("a.mp3"), "drums/beats.json" to beatText.toByteArray(), "other/x.json" to "{}".toByteArray()))
+        assertNull(library.entry(group.id)!!.beats)
+        assertEquals(listOf("drums"), library.entry(group.id)!!.stems.map { it.group }.distinct())
+        // the beat file is not beside the stems
+        val apart = import(zip("Song/a.mp3" to audio("a.mp3"), "Other/beats.json" to beatText.toByteArray()))
+        assertNull(library.entry(apart.id)!!.beats)
+        // scan and extraction agree
+        val file = java.io.File.createTempFile("whzip", ".zip").also { it.writeBytes(zip("Song/a.mp3" to audio("a.mp3"), "Other/beats.json" to beatText.toByteArray())) }
+        try {
+            assertNull(ZipImport.scan(file, ImportRules.Limits()).beat)
+        } finally { file.delete() }
+    }
+
+    @Test
     fun aBeatFileOverTheCapIsLeftOutAndCounted() {
         val big = ("{\"beats\":[" + "[0.5,0],".repeat(400_000) + "[1,0]]}").toByteArray()
         assertTrue(big.size > dev.jssoriao.worshiphub.music.BeatFile.MAX_BYTES)

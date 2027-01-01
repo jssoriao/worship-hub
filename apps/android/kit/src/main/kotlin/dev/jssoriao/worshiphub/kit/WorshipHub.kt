@@ -40,6 +40,11 @@ interface TokenStore {
 
     /** null forgets the token (signed out). */
     fun save(token: String?)
+
+    /** Saves [token] only while the stored token is still [expected] (a renewal must not undo a sign-out or a new sign-in). True when saved. */
+    fun replace(expected: String?, token: String?): Boolean = synchronized(this) {
+        if (read() != expected) false else { save(token); true }
+    }
 }
 
 /** A token kept in memory only: tests. */
@@ -57,9 +62,10 @@ class MemoryTokenStore(private var token: String? = null) : TokenStore {
  */
 class AuthInterceptor(private val tokens: TokenStore) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val request = tokens.read()?.let { chain.request().newBuilder().header("Authorization", "Bearer $it").build() } ?: chain.request()
+        val sent = tokens.read()
+        val request = sent?.let { chain.request().newBuilder().header("Authorization", "Bearer $it").build() } ?: chain.request()
         val response = chain.proceed(request)
-        response.header(TOKEN_HEADER)?.takeIf { it.isNotEmpty() }?.let(tokens::save)
+        response.header(TOKEN_HEADER)?.takeIf { it.isNotEmpty() }?.let { tokens.replace(sent, it) }
         return response
     }
 

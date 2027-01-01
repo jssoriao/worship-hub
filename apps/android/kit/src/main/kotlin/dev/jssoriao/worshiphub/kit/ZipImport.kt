@@ -285,13 +285,17 @@ internal object ZipImport {
         }
         return Plan(audio, charts, json, skipped)
     }
+    /** One wrapper folder goes when every eligible entry (stems, charts and beat-file candidates) sits in the same top folder. */
+    private fun wrapped(plan: Plan): Boolean {
+        val top = plan.audio.firstOrNull()?.dirs?.firstOrNull() ?: return false
+        return (plan.audio + plan.charts + plan.json).all { it.dirs.firstOrNull() == top }
+    }
     /** What a zip holds, from its central directory alone (nothing is inflated): stems, groups, bytes, files left out. */
     fun scan(zip: File, limits: ImportRules.Limits): ImportSummary {
         try {
             RandomAccessFile(zip, "r").use { raf ->
                 val plan = classify(readDirectory(raf, limits), null)
-                val top = plan.audio.firstOrNull()?.dirs?.firstOrNull()
-                val strip = top != null && (plan.audio + plan.charts).all { it.dirs.firstOrNull() == top }
+                val strip = wrapped(plan)
                 val groups = plan.audio.mapNotNull { (if (strip) it.dirs.drop(1) else it.dirs).firstOrNull() }.toSet().size
                 val choice = chooseBeat(raf, plan.json, if (strip) 1 else 0, limits)
                 val chart = plan.charts.any { (if (strip) it.dirs.drop(1) else it.dirs).isEmpty() }
@@ -318,8 +322,7 @@ internal object ZipImport {
         if (audio.isEmpty()) throw ApiError.Refused(DeviceLibrary.NO_AUDIO)
         if (audio.size > limits.maxStems) throw ApiError.Refused("Too many files (${limits.maxStems} at most).")
         // a single wrapper folder around everything goes
-        val top = audio.first().dirs.firstOrNull()
-        val strip = top != null && (audio + charts).all { it.dirs.firstOrNull() == top }
+        val strip = wrapped(plan)
         fun dirsOf(w: Wanted) = if (strip) w.dirs.drop(1) else w.dirs
         val writer = StemWriter(stemsFolder, limits, budget)
         val stems = audio.map { w ->

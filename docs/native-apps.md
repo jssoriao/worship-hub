@@ -264,6 +264,7 @@ Android follows the iOS section "Standalone rules both apps follow (On This Devi
 - `song.json` v1 on Android: no `schemaVersion`, `addedAt` in epoch ms, beats in `beats.json`; read and rewritten as v2 (beats inside `song.json`).
 - Library switches run on the model's own scope (`AppModel.run`), so a dialog leaving the screen cannot cancel them; the account menu lists On This Device and each church.
 - Beats: `song.json` v2 holds the beats (`beats.json` of v1 is read only to migrate); the beat file is picked with the system document picker (any file can be chosen, the reader decides).
+- Beat file trimming: Android trims beats at the beat file's own `audio.durationSeconds` (when present), because it does not measure the copied stems; iOS trims at the song's length. The shared rule stays the song's length; Android's is the nearest value it has.
 - Debug extras: `import <zip or folder>` (also when signed in, once the device list shows) and `impulse <folder>` (logs where `impulse.wav` and `impulse.m4a` land; within 2 frames).
 - PlaybackService is exported (Media3's session filter) so the system controls reach it; `onConnect` gives other controllers play, pause and seeking only.
 - iOS bug to fix there (not touched): the cue written at a minute boundary reads `0:60.0` for 59.96 s; Android gives `1:00.0`.
@@ -291,7 +292,7 @@ with Save / Replace; "Remove Beat" clears them. Church songs never get this (the
   `summary.displayBpm`, `summary.meter.numerator`, `beats` = rows `[seconds, downbeat (1 or 0), confidence?]`; other keys ignored.
   Preferred names `beat.json`, `beats.json`, `beat_grid.json`; other `.json` files are told apart by content (at most 12 looked at).
 - **Rules**: at most 2 MiB and 20,000 rows, strict UTF-8 JSON; every row a finite non-negative time with a 0 or 1 flag and a
-  time (whole ms) after the one before, else the whole file is refused; beats after the song's length are trimmed; at least 2
+  time (whole ms) after the one before, else the whole file is refused; beats after the song's length are trimmed (Android: the file's own duration, see the divergence list); at least 2
   usable beats. A field that is present must be valid (`summary`, `meter`, `numerator`, `displayBpm`, null included): meter 1 to 16
   (else "BadMeter"), bpm 30 to 300 (else "BadTempo"); only an absent field takes its default (meter 4, bpm = median gap).
   Rows before the first downbeat are a pickup, the last beats of the bar before it (the server's `splitterAnalysis` rule); a file

@@ -269,6 +269,23 @@ class ChurchGateTest {
         assertEquals("new", tokens.read())
     }
     @Test
+    fun aRenewedTokenFromARequestThatStartedBeforeSignOutIsNotKept() = runTest {
+        val tokens = MemoryTokenStore("old")
+        answer = { tokens.save(null); json(200, "[]").setHeader("set-auth-token", "renewed") }
+        hub(tokens = tokens).songs()
+        assertNull(tokens.read())
+        // nor over a newer sign-in
+        answer = { tokens.save("new"); json(200, "[]").setHeader("set-auth-token", "renewed") }
+        tokens.save("old")
+        hub(tokens = tokens).songs()
+        assertEquals("new", tokens.read())
+        // an ordinary renewal still lands
+        answer = { json(200, "[]").setHeader("set-auth-token", "renewed") }
+        hub(tokens = tokens).songs()
+        assertEquals("renewed", tokens.read())
+    }
+
+    @Test
     fun aSlowServerDoesNotDelayTheLocalSignOut() = runTest {
         val tokens = MemoryTokenStore("old")
         val api = hub(tokens = tokens)
