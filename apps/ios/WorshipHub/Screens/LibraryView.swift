@@ -9,6 +9,10 @@ struct LibraryView: View {
   @Environment(ThemeSetting.self) private var theme
   @State private var search = ""
   @State private var showingStorage = false
+  /// the search field is open, and the list is scrolled past it (then the bar shows a magnifier)
+  @State private var searching = false
+  @State private var scrolled = false
+  private var libraryName: String { model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "Songs" }
   /// the full church list ("All Churches…" in the menu, from 5 churches)
   @State private var choosingChurch = false
   /// the pages open over the list (a song's page)
@@ -57,16 +61,26 @@ struct LibraryView: View {
       .safeAreaInset(edge: .top) { if model.isSignedIn || model.api.hasSession { OfflinePill() } }
       .overlay { emptyState }
       .refreshable { await model.retry() }
-      .searchable(text: $search, prompt: "Songs")
-      // scrolled away, search stays one tap away as a button
-      .searchToolbarBehavior(.minimize)
-      // a short large title; the library (a church's name can be long) on the line under it
-      .navigationTitle("Songs")
-      .navigationSubtitle(model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "")
+      // the search bar at the top; scrolled away, a magnifier in the bar brings it back, ready to type
+      .searchable(text: $search, isPresented: $searching, prompt: "Songs")
+      .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 60 } action: { _, now in
+        withAnimation(.easeInOut(duration: 0.2)) { scrolled = now }
+      }
+      // the library's name in the bar, smaller than a large title, on two lines when it is long
+      .navigationTitle(libraryName)
+      .navigationBarTitleDisplayMode(.inline)
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar {
         if model.showingDevice {
           ToolbarItem(placement: .topBarTrailing) { ImportMenu(pick: $pick) }
+        }
+        ToolbarItem(placement: .principal) {
+          Text(libraryName).font(.headline).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+        }
+        if scrolled && !searching {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button { searching = true } label: { Label("Search Songs", systemImage: "magnifyingglass") }
+          }
         }
         ToolbarItem(placement: .topBarTrailing) { accountMenu }
       }
