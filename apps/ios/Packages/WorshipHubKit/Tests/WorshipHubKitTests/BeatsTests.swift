@@ -1,78 +1,132 @@
 import Foundation
 import Testing
 @testable import WorshipHubKit
-/// The shared vectors in docs/native-apps.md ("Standalone rules both apps follow").
+/// The shared vectors in docs/native-apps.md ("Beat files"). All data here is made up.
+func beatGrid(_ rows: [String], meter: Int? = 4, bpm: String? = "120", version: Int? = 1, duration: Double? = nil, extra: String = "") -> Data {
+  var summary: [String] = []
+  if let bpm { summary.append("\"displayBpm\": \(bpm)") }
+  if let meter { summary.append("\"meter\": {\"numerator\": \(meter)}") }
+  var top: [String] = []
+  if let version { top.append("\"schemaVersion\": \(version)") }
+  if let duration { top.append("\"audio\": {\"durationSeconds\": \(duration)}") }
+  top.append("\"summary\": {\(summary.joined(separator: ","))}")
+  top.append("\"beats\": [\(rows.joined(separator: ","))]")
+  if !extra.isEmpty { top.append(extra) }
+  return Data("{\(top.joined(separator: ","))}".utf8)
+}
+/// `count` beats from `first` seconds, every `gap` seconds; `down` are the indices flagged as bar starts
+func gridRows(count: Int, first: Double = 0, gap: Double = 0.5, down: Set<Int> = [0]) -> [String] {
+  (0..<count).map { "[\(first + Double($0) * gap), \(down.contains($0) ? 1 : 0), 0.9]" }
+}
 @Suite struct BeatsMath {
-  @Test func gridVector() throws {
-    let set = try #require(BeatGrid.make(bpm: 120, meter: 4, first: 1.5, duration: 4))
-    #expect(set.beats == [1500, 2000, 2500, 3000, 3500])
-    #expect(set.downbeats == [0, 4])
-    #expect(set.clickBeats.map(\.time) == [1.5, 2, 2.5, 3, 3.5])
-    #expect(set.clickBeats.map(\.downbeat) == [true, false, false, false, true])
-  }
-  @Test func gridBoundsAndCap() {
-    #expect(BeatGrid.make(bpm: 29, meter: 4, first: 0, duration: 10) == nil)
-    #expect(BeatGrid.make(bpm: 301, meter: 4, first: 0, duration: 10) == nil)
-    #expect(BeatGrid.make(bpm: 120, meter: 1, first: 0, duration: 10) == nil)
-    #expect(BeatGrid.make(bpm: 120, meter: 4, first: 10, duration: 10) == nil)
-    #expect(BeatGrid.make(bpm: 300, meter: 4, first: 0, duration: 100_000)?.beats.count == 20_000)
-  }
   @Test func meterLabels() {
     #expect([3, 4, 6, 12].map(Beats.meterLabel) == ["3/4", "4/4", "6/8", "12/8"])
     #expect(Beats.describe(bpm: 120, meter: 4) == "120 bpm · 4/4")
   }
-  @Test func tapTempoVectors() {
-    #expect(TapTempo([0, 0.5, 1.0, 1.5]).bpm == 120)
-    // a gap over 2 s starts again
-    let restarted = TapTempo([0, 0.5, 1.0, 3.5])
-    #expect(restarted.taps == [3.5] && restarted.bpm == nil)
-    // even number of gaps: mean of the two middle ones (0.5, 0.5, 0.6, 0.6 -> 0.55)
-    let even = try! #require(TapTempo([0, 0.5, 1.0, 1.6, 2.2]).bpm)
-    #expect(abs(even - 109.09) < 0.01)
-    // one wrong tap does not move the median
-    let odd = try! #require(TapTempo([0, 0.5, 1.0, 1.5, 2.2, 2.7, 3.2]).bpm)
-    #expect(abs(odd - 120) < 0.01)
-    #expect(TapTempo([0, 0.5]).bpm == nil)
-    #expect(TapTempo([0, 0.1, 0.2, 0.3]).bpm == 300)
-    #expect(TapTempo([0, 1.9, 3.8]).bpm == 60 / 1.9 || TapTempo([0, 1.9, 3.8]).bpm! >= 30)
+}
+@Suite struct BeatFileReading {
+  @Test func aPlainGridReads() throws {
+    let result = try BeatFile.read(beatGrid(gridRows(count: 9, first: 1.5, down: [0, 4, 8]), duration: 30, extra: "\"model\": \"x\", \"generatedAt\": \"then\""))
+    #expect(result.set.beats == [1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500])
+    #expect(result.set.downbeats == [0, 4, 8])
+    #expect(result.set.bpm == 120 && result.set.meter == 4 && result.trimmed == 0)
+    #expect(result.summary == "120 bpm · 4/4 · 9 beats")
+    #expect(result.set.clickBeats.map(\.downbeat) == [true, false, false, false, true, false, false, false, true])
+    #expect(result.set.barCounts == [1, 2, 3, 4, 1, 2, 3, 4, 1])
   }
-  @Test func tapAlong() throws {
-    let taps = (0..<8).map { Double($0) * 0.5 }
-    let set = try #require(TapAlong.beats(taps: taps, meter: 4, duration: 6))
-    #expect(set.bpm == 120)
-    #expect(set.beats.prefix(8).map { $0 } == taps.map { Int($0 * 1000) })
-    // the grid goes on from the last tap at the median gap, up to the duration
-    #expect(set.beats.suffix(3) == [4000, 4500, 5000] || set.beats.last! < 6000)
-    #expect(set.beats.last == 5500)
-    #expect(set.downbeats.prefix(3) == [0, 4, 8])
-    #expect(TapAlong.beats(taps: Array(taps.prefix(7)), meter: 4, duration: 6) == nil)
-    let shifted = TapAlong.shiftingDownbeat(set, by: 1)
-    #expect(shifted.downbeats.first == 1 && shifted.beats == set.beats)
-    #expect(TapAlong.shiftingDownbeat(set, by: -1).downbeats.first == 3)
+  @Test func aPickupIsTheLastBeatsOfTheBarBeforeTheFirstDownbeat() throws {
+    // two beats, then a downbeat at index 2: the pickup is beats 3 and 4 of the bar before it
+    let result = try BeatFile.read(beatGrid(gridRows(count: 10, down: [2, 6])))
+    #expect(result.set.downbeats == [2, 6])
+    #expect(result.set.barCounts == [3, 4, 1, 2, 3, 4, 1, 2, 3, 4])
+    // a pickup as long as the bar: its first beat starts a bar (as the server's reader counts)
+    let full = try BeatFile.read(beatGrid(gridRows(count: 10, down: [4, 8])))
+    #expect(full.set.downbeats == [0, 4, 8])
+    // in 3/4 a pickup of 4 beats: the 4 before the downbeat are beats 3, 1, 2, 3
+    let three = try BeatFile.read(beatGrid(gridRows(count: 10, down: [4]), meter: 3))
+    #expect(three.set.barCounts == [3, 1, 2, 3, 1, 2, 3, 4, 5, 6])
+    #expect(three.set.downbeats == [1, 4])
   }
-  @Test func heardPositionSubtractsLatency() {
-    // reported 10.000 s at the tap's own time 5.0; now 5.05 (50 ms later); 20 ms output latency + 10 ms buffer
-    let heard = Beats.heardPosition(position: 10, eventTimestamp: 5.0, now: 5.05, outputLatency: 0.02, ioBuffer: 0.01)
-    #expect(abs(heard - 9.92) < 1e-9)
+  @Test func aGridWithNoDownbeatStartsABarOnItsFirstBeat() throws {
+    let result = try BeatFile.read(beatGrid(gridRows(count: 9, down: [])))
+    #expect(result.set.downbeats == [0, 4, 8])
   }
-  @Test func shiftingNeverGoesBeforeZero() throws {
-    let set = try #require(BeatGrid.make(bpm: 120, meter: 4, first: 0.1, duration: 2))
-    // beats 100, 600, 1100 ...: the first one would land before 0 and is dropped, the spacing stays
-    let back = set.shifted(by: -500)
-    #expect(back.beats.first == 100 && back.beats.count == set.beats.count - 1)
-    #expect(zip(back.beats.dropFirst(), back.beats).allSatisfy { $0 - $1 == 500 })
-    #expect(Set(back.beats).count == back.beats.count)
-    #expect(set.shifted(by: 10).beats.first == 110)
+  @Test func beatsAfterTheEndAreTrimmedNotAnError() throws {
+    let result = try BeatFile.read(beatGrid(gridRows(count: 20, down: [0, 4, 8, 12, 16]), duration: 5))
+    #expect(result.set.beats.last == 5000 && result.trimmed == 9)
+    // the song's own length wins over the file's
+    let own = try BeatFile.read(beatGrid(gridRows(count: 20), duration: 100), duration: 3)
+    #expect(own.set.beats.last == 3000 && own.trimmed == 13)
+    // a broken row after the end still refuses the file
+    #expect(throws: BeatFileError.badRow) { try BeatFile.read(beatGrid(gridRows(count: 5) + ["[-1, 0]"], duration: 1)) }
   }
-  @Test func aFastGridNudgedBackKeepsDistinctBeatsAndBarLines() throws {
-    // 300 bpm: beats every 200 ms from 0; a -500 ms nudge must not stack beats on 0
-    let set = try #require(BeatGrid.make(bpm: 300, meter: 4, first: 0, duration: 3))
-    let back = set.shifted(by: -500)
-    #expect(back.beats.first == 100 && Set(back.beats).count == back.beats.count)
-    #expect(back.beats.allSatisfy { $0 >= 0 })
-    // beats 0..2 dropped, so the old bar start at index 4 is index 1 now
-    #expect(back.downbeats.first == 1 && back.downbeats.allSatisfy { back.beats.indices.contains($0) })
-    // nothing would be left: unchanged
-    #expect(set.shifted(by: -1_000_000) == set)
+  @Test func tempoAndMeter() throws {
+    // no displayBpm: the median gap of the beats; no meter: 4
+    let derived = try BeatFile.read(beatGrid(gridRows(count: 8), meter: nil, bpm: nil))
+    #expect(derived.set.bpm == 120 && derived.set.meter == 4)
+    let six = try BeatFile.read(beatGrid(gridRows(count: 12, down: [0, 6]), meter: 6, bpm: "60.004"))
+    #expect(six.set.meter == 6 && six.set.bpm == 60 && six.summary == "60 bpm · 6/8 · 12 beats")
+    let one = try BeatFile.read(beatGrid(gridRows(count: 4, down: [0, 1, 2, 3]), meter: 1))
+    #expect(one.set.meter == 1)
+  }
+  @Test func everyKindOfBadRowRefusesTheWholeFile() {
+    let good = gridRows(count: 6)
+    let bad = ["[-0.5, 0]", "[\"x\", 0]", "[null, 0]", "[true, 0]", "[0.1, 2]", "[0.1, 0.5]", "[0.1, \"1\"]", "[0.1]", "[]", "5", "null", "{}", "\"s\"", "[0.1, true]"]
+    for row in bad {
+      #expect(throws: BeatFileError.badRow, "\(row)") { try BeatFile.read(beatGrid(good + [row])) }
+      #expect(throws: BeatFileError.badRow, "first \(row)") { try BeatFile.read(beatGrid([row] + good)) }
+    }
+    // not increasing: equal, backwards, and closer than a millisecond
+    for row in ["[2.5, 0]", "[1.0, 0]", "[2.5004, 0]"] {
+      #expect(throws: BeatFileError.badRow, "\(row)") { try BeatFile.read(beatGrid(gridRows(count: 6) + [row])) }
+    }
+  }
+  @Test func badMeterAndTempoRefuse() {
+    for meter in [0, 17, -4, 100] { #expect(throws: BeatFileError.badMeter) { try BeatFile.read(beatGrid(gridRows(count: 6), meter: meter)) } }
+    for text in ["\"4\"", "true", "4.5", "null"] {
+      let data = Data("{\"beats\": [[0,1],[1,0],[2,0]], \"summary\": {\"meter\": {\"numerator\": \(text)}}}".utf8)
+      #expect(throws: BeatFileError.badMeter, "\(text)") { try BeatFile.read(data) }
+    }
+    for bpm in ["29", "301", "0", "-120", "\"120\"", "true"] {
+      #expect(throws: BeatFileError.badTempo, "\(bpm)") { try BeatFile.read(beatGrid(gridRows(count: 6), bpm: bpm)) }
+    }
+    // no tempo given and the beats are too far apart / too close to give a sane one
+    #expect(throws: BeatFileError.badTempo) { try BeatFile.read(beatGrid(gridRows(count: 5, gap: 5), bpm: nil)) }
+    #expect(throws: BeatFileError.badTempo) { try BeatFile.read(beatGrid(gridRows(count: 5, gap: 0.05), bpm: nil)) }
+  }
+  @Test func noUsableBeatsAndNotBeatFiles() {
+    #expect(throws: BeatFileError.noBeats) { try BeatFile.read(beatGrid([])) }
+    #expect(throws: BeatFileError.noBeats) { try BeatFile.read(beatGrid(["[1.0, 1]"])) }
+    // everything is after the end
+    #expect(throws: BeatFileError.noBeats) { try BeatFile.read(beatGrid(gridRows(count: 6, first: 10), duration: 5)) }
+    #expect(throws: BeatFileError.notABeatFile) { try BeatFile.read(Data()) }
+    #expect(throws: BeatFileError.notABeatFile) { try BeatFile.read(Data("[1,2,3]".utf8)) }
+    #expect(throws: BeatFileError.notABeatFile) { try BeatFile.read(Data("{\"beats\": 5}".utf8)) }
+    #expect(throws: BeatFileError.notABeatFile) { try BeatFile.read(Data("{\"chords\": []}".utf8)) }
+    #expect(throws: BeatFileError.notABeatFile) { try BeatFile.read(beatGrid(gridRows(count: 6), version: 2)) }
+    #expect(throws: BeatFileError.notABeatFile) { try BeatFile.read(beatGrid(gridRows(count: 6), version: nil).dropLast() + Data(",\"schemaVersion\": \"1\"}".utf8)) }
+  }
+  @Test func sizeAndCountCaps() {
+    #expect(throws: BeatFileError.tooBig) { try BeatFile.read(Data(count: BeatFile.maxBytes + 1)) }
+    let many = (0..<(Beats.maxBeats + 1)).map { "[\($0), 0]" }
+    #expect(throws: BeatFileError.tooMany) { try BeatFile.read(beatGrid(many, bpm: "60")) }
+    let limit = (0..<Beats.maxBeats).map { "[\(Double($0) * 0.2), 0]" }
+    #expect((try? BeatFile.read(beatGrid(limit, bpm: "300"))) != nil)
+  }
+  @Test func nothingCrashes() {
+    // junk of every shape, deep nesting, and random bytes: always a result or an error, never a crash
+    var inputs: [Data] = ["", "{", "}", "null", "true", "0", "[[[[[[[[[[", "{\"beats\": [[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]}", "{\"beats\": [[0,1],[1,0]], \"summary\": 5}",
+      "{\"beats\": [[0,1],[1,0]], \"summary\": {\"meter\": 5, \"displayBpm\": []}}", "{\"beats\": [[0,1],[1,0]], \"audio\": {\"durationSeconds\": \"x\"}}",
+      "{\"beats\": [[1e308, 1],[1e308, 0]]}", "{\"beats\": [[9007199254740993, 1],[9007199254740994, 0]]}", "\u{FEFF}{\"beats\": [[0,1],[1,0]]}"].map { Data($0.utf8) }
+    inputs.append(Data("{\"beats\": [".utf8) + Data(repeating: UInt8(ascii: "["), count: 5_000))
+    var generator = SystemRandomNumberGenerator()
+    for _ in 0..<120 { inputs.append(Data((0..<Int.random(in: 0..<200, using: &generator)).map { _ in UInt8.random(in: 0...255, using: &generator) })) }
+    let tokens = ["{", "}", "[", "]", ",", ":", "\"beats\"", "\"summary\"", "\"meter\"", "1", "0", "-1", "1e400", "null", "true", "\"x\"", "0.5"]
+    for _ in 0..<120 { inputs.append(Data((0..<Int.random(in: 1..<60, using: &generator)).map { _ in tokens.randomElement(using: &generator)! }.joined().utf8)) }
+    for data in inputs { _ = try? BeatFile.read(data, duration: 10) }
+  }
+  @Test func candidatesAreJsonFiles() {
+    #expect(BeatFile.isCandidate("beat_grid.json") && BeatFile.isCandidate("Beats.JSON"))
+    #expect(!BeatFile.isCandidate("beats.txt") && !BeatFile.isCandidate("a.mp3") && !BeatFile.isCandidate("json"))
   }
 }

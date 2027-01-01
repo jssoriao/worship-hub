@@ -30,16 +30,3 @@ public final class ChoiceQueue {
     }
   }
 }
-/// Who started the playback a sheet is using. Closing or cancelling the sheet stops playback only if the sheet started it,
-/// never a song that was already playing when the sheet asked for it.
-public struct SheetPlayback: Sendable, Equatable {
-  public private(set) var started = false
-  public init() {}
-  /// The sheet asks for playback; `wasPlaying` is whether the song was already playing before it asked.
-  public mutating func begin(wasPlaying: Bool) { if !wasPlaying { started = true } }
-  /// Whether closing the sheet should pause now (and forget that it started anything).
-  public mutating func shouldStop(isPlaying: Bool) -> Bool {
-    defer { started = false }
-    return started && isPlaying
-  }
-}

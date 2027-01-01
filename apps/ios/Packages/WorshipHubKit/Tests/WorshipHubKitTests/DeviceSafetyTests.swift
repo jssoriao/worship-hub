@@ -249,7 +249,7 @@ private func oneStemFolder(_ names: [String] = ["a.mp3"]) throws -> URL {
   @Test func beatsRoundTripAndClear() async throws {
     let library = testLibrary()
     let entry = try await library.createChartOnly(title: "B", chart: Data("x".utf8))
-    let set = try #require(BeatGrid.make(bpm: 120, meter: 4, first: 0, duration: 4))
+    let set = BeatSet(bpm: 120, meter: 4, beats: [0, 500, 1000, 1500, 2000], downbeats: [0, 4])
     try await library.saveBeats(entry.id, set)
     #expect(await library.entry(entry.id)?.music == set)
     await #expect(throws: ImportError.damaged) { try await library.saveBeats(entry.id, BeatSet(bpm: 10, meter: 4, beats: [0], downbeats: [0])) }

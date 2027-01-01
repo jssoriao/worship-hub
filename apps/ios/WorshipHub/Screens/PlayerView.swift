@@ -8,7 +8,6 @@ struct PlayerView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   @State private var note: String?
-  @State private var settingBeat = false
   private var player: PlayerModel { app.player }
 
   var body: some View {
@@ -57,7 +56,6 @@ struct PlayerView: View {
       }
       .modifier(NoteOverlay(note: $note))
       .background { SheetBackground() }
-      .sheet(isPresented: $settingBeat) { if let song = player.song { BeatsSheet(song: song).themedSheet() } }
       .navigationTitle(player.song?.title ?? "")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -77,7 +75,6 @@ struct PlayerView: View {
           Menu {
             Button("Back to the Original Key and Tempo", systemImage: "arrow.uturn.backward") { player.resetKeyAndTempo() }
             Button("Reset the Mix", systemImage: "slider.horizontal.3") { player.resetMix() }
-            if let song = player.song, song.isOnDevice, player.phase == .ready { Button("Beat…", systemImage: "metronome") { settingBeat = true } }
             if let song = player.song, !song.isOnDevice { RefreshSongButton(song: song, note: $note) }
             Button("Close the Song", systemImage: "xmark", role: .destructive) {
               dismiss()
@@ -141,7 +138,7 @@ struct PlayerView: View {
         player.stepTempo(1)
       }
       Spacer(minLength: 0)
-      // the click needs beats: without them nothing is shown here (beats are set from the menu or the song's page)
+      // the click needs beats: without them nothing is shown here (a device song gets beats from a beat file, on its page)
       if player.hasBeats {
         Button { player.toggleClick() } label: {
           Image(systemName: player.clickOn ? "metronome.fill" : "metronome")
