@@ -23,7 +23,7 @@ struct ServicesView: View {
           Section { ForEach(past) { row($0).themedRow() } } header: { ListHeader(title: "Earlier") }
         }
       }
-      .appList()
+      .groupedAppList()
       .safeAreaInset(edge: .top) { OfflinePill() }
       .overlay {
         if services.isEmpty {
@@ -114,7 +114,7 @@ struct ServiceView: View {
         }
       }
     }
-    .appList()
+    .groupedAppList()
     .overlay {
       if service == nil {
         if let problem {

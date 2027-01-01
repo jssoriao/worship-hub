@@ -54,7 +54,18 @@ struct MainTabs: View {
       }
     }
     .tabViewStyle(.sidebarAdaptable)
-    .tabBarMinimizeBehavior(.onScrollDown)
+    // the tab bar folds into a button on scroll only while the player bar is there to take its place
+    .tabBarMinimizeBehavior(model.player.song != nil ? .onScrollDown : .never)
+    #if DEBUG
+      // testing in the simulator: WORSHIPHUB_TABHOP=1 goes to Services after 6 s and back to Songs 4 s later, as two taps would
+      .task {
+        guard ProcessInfo.processInfo.environment["WORSHIPHUB_TABHOP"] == "1" else { return }
+        try? await Task.sleep(for: .seconds(6))
+        page = .services
+        try? await Task.sleep(for: .seconds(4))
+        page = .songs
+      }
+    #endif
     .modifier(Docked(enabled: model.player.song != nil))
     .sheet(isPresented: $model.showingPlayer) { PlayerView().presentationBackground { SheetBackground() } }
     .sheet(isPresented: $model.showingSignIn) {
@@ -100,3 +111,4 @@ private struct Docked: ViewModifier {
     }
   }
 }
+

@@ -82,8 +82,10 @@ extension ButtonStyle where Self == PrimaryButtonStyle {
 extension View {
   /// A list on the page: no system grouped background, rows as glass cards. Put `themedRow()` on each row's content.
   func appList() -> some View {
-    scrollContentBackground(.hidden).background { AppBackground() }.listSectionSpacing(28)
+    scrollContentBackground(.hidden).background { AppBackground() }
   }
+  /// A page list of titled groups (Storage, Services): more room between groups.
+  func groupedAppList() -> some View { appList().listSectionSpacing(28) }
   /// A form inside a sheet: no system grouped background, so the sheet's glass shows. Put `themedRow()` on each section.
   func sheetForm() -> some View {
     scrollContentBackground(.hidden)

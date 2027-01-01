@@ -20,6 +20,9 @@ struct LibraryView: View {
     return model.songs.filter { $0.title.localizedStandardContains(words) || ($0.artist?.localizedStandardContains(words) ?? false) }
   }
 
+  /// the search bar is pinned open when the page appears, until the person scrolls (iOS otherwise folds it away on arrival)
+  @State private var searchPinned = true
+  private func pinSearch() { searchPinned = true }
   var body: some View {
     NavigationStack(path: $path) {
       List {
@@ -54,7 +57,12 @@ struct LibraryView: View {
       .safeAreaInset(edge: .top) { if model.isSignedIn || model.api.hasSession { OfflinePill() } }
       .overlay { emptyState }
       .refreshable { await model.retry() }
-      .searchable(text: $search, prompt: "Songs")
+      .searchable(text: $search, placement: .navigationBarDrawer(displayMode: searchPinned ? .always : .automatic), prompt: "Songs")
+      .onAppear { pinSearch() }
+      // the person starts scrolling: from then on it hides on scroll as usual
+      .onScrollPhaseChange { _, phase in if phase == .interacting, searchPinned { searchPinned = false } }
+      // the list filled in after it appeared (songs loading, a library switch): show the search bar with it
+      .onChange(of: model.songs.isEmpty) { _, empty in if !empty { pinSearch() } }
       .modifier(TabChrome(title: "Songs"))
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar {

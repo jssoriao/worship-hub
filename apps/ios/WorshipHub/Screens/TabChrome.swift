@@ -11,7 +11,6 @@ struct TabChrome: ViewModifier {
   func body(content: Content) -> some View {
     content
       .navigationTitle(title)
-      .navigationBarTitleDisplayMode(.large)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) { AccountMenu(showingStorage: $showingStorage, choosingChurch: $choosingChurch) }
       }
