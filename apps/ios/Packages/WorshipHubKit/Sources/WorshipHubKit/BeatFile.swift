@@ -90,14 +90,21 @@ public enum BeatGridJSON: BeatFileFormat {
       flags = Array(flags.prefix(keep))
     }
     guard times.count >= 2 else { throw BeatFileError.noBeats }
-    let summary = root["summary"] as? [String: Any]
+    var summary: [String: Any]?
+    if let raw = root["summary"] {
+      guard let object = raw as? [String: Any] else { throw BeatFileError.badMeter }
+      summary = object
+    }
     var meter = 4
-    if let meterObject = summary?["meter"] as? [String: Any], let raw = meterObject["numerator"] {
-      guard let n = number(raw), n == n.rounded(), let value = Int(exactly: n), Beats.meterRange.contains(value) else { throw BeatFileError.badMeter }
-      meter = value
+    if let rawMeter = summary?["meter"] {
+      guard let meterObject = rawMeter as? [String: Any] else { throw BeatFileError.badMeter }
+      if let raw = meterObject["numerator"] {
+        guard let n = number(raw), n == n.rounded(), let value = Int(exactly: n), Beats.meterRange.contains(value) else { throw BeatFileError.badMeter }
+        meter = value
+      }
     }
     var bpm: Double?
-    if let raw = summary?["displayBpm"], !(raw is NSNull) {
+    if let raw = summary?["displayBpm"] {
       guard let value = number(raw), Beats.bpmRange.contains(value) else { throw BeatFileError.badTempo }
       bpm = value
     } else {

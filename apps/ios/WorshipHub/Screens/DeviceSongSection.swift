@@ -217,7 +217,7 @@ struct DeviceDataFileButtons: View {
         } message: { found in
           Text([found.summary, found.note].compactMap { $0 }.joined(separator: "\n"))
         }
-        .alert(file, isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+        .alert("Couldn’t Use File", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
           Button("OK") { problem = nil }
         } message: {
           Text(problem ?? "")

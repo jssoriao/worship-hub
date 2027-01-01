@@ -87,6 +87,12 @@ func gridRows(count: Int, first: Double = 0, gap: Double = 0.5, down: Set<Int> =
       let data = Data("{\"beats\": [[0,1],[1,0],[2,0]], \"summary\": {\"meter\": {\"numerator\": \(text)}}}".utf8)
       #expect(throws: BeatFileError.badMeter, "\(text)") { try BeatFile.read(data) }
     }
+    for meter in ["[]", "4", "null", "\"x\""] {
+      let data = Data("{\"beats\": [[0,1],[1,0],[2,0]], \"summary\": {\"meter\": \(meter)}}".utf8)
+      #expect(throws: BeatFileError.badMeter, "meter \(meter)") { try BeatFile.read(data) }
+    }
+    #expect(throws: BeatFileError.badMeter) { try BeatFile.read(Data("{\"beats\": [[0,1],[1,0],[2,0]], \"summary\": 5}".utf8)) }
+    #expect(throws: BeatFileError.badTempo) { try BeatFile.read(Data("{\"beats\": [[0,1],[1,0],[2,0]], \"summary\": {\"displayBpm\": null}}".utf8)) }
     for bpm in ["29", "301", "0", "-120", "\"120\"", "true"] {
       #expect(throws: BeatFileError.badTempo, "\(bpm)") { try BeatFile.read(beatGrid(gridRows(count: 6), bpm: bpm)) }
     }
