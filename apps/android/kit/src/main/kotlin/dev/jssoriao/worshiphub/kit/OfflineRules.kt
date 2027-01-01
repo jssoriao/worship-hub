@@ -99,6 +99,9 @@ sealed interface OfflineSwitch {
         /** Returning to the church already on the account with no signal: its saved list must exist, else the message (null = go ahead). */
         fun returnRefusal(churchName: String, hasSavedSongs: Boolean, offline: Boolean): String? =
             if (offline && !hasSavedSongs) nothingSaved(churchName) else null
+        /** The 14-day lease renews only when the server really answered this choice (not a return to the church already on the account, not a local switch). */
+        fun renewsLease(askedServer: Boolean, offlineLanding: Boolean) = askedServer && !offlineLanding
+
         /** Whether the person was removed from the church (the server said so when it was told). */
         fun wasRemoved(error: Throwable) = error is ApiError.NotInChurch
     }

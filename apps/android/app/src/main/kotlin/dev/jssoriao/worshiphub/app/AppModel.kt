@@ -910,6 +910,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         val previous = account?.activeChurchId
         val hasSaved = saved.data(savedKey(SavedKey.SONGS, church.id)) != null
         var offlineLanding = false
+        var askedServer = false
         try {
             val current = account
             val found: Account = if (church.id == previous && current != null) {
@@ -923,6 +924,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 switchingTo = church.name
                 try {
                     api.setActiveChurch(church.id)
+                    askedServer = true
                     api.clearWantedChurch()
                     if (overtaken(claim, previous)) return
                     try {
@@ -976,10 +978,10 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 account = found
                 saved.save(Account.serializer(), SavedKey.ACCOUNT, found)
             }
-            if (!offlineLanding) {
+            if (OfflineSwitch.renewsLease(askedServer, offlineLanding)) {
                 offline = false
                 saveLease(found)
-            } else {
+            } else if (offlineLanding) {
                 offline = true
             }
             // the other library's rows never show: the new church's saved list, or nothing

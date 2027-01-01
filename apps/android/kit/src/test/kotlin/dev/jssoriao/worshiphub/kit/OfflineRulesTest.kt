@@ -164,4 +164,11 @@ class OfflineNoteTest {
         assertEquals("Switching to Harbor…", OfflineNote.text(true, "Harbor", now, now, fmt))
         assertEquals("Switching to Harbor…", OfflineNote.text(false, "Harbor", null, now, fmt))
     }
+
+    @Test
+    fun leaseRenewsOnlyOnARealServerAnswer() {
+        assertTrue(OfflineSwitch.renewsLease(askedServer = true, offlineLanding = false))
+        assertFalse(OfflineSwitch.renewsLease(askedServer = false, offlineLanding = false))
+        assertFalse(OfflineSwitch.renewsLease(askedServer = true, offlineLanding = true))
+    }
 }
