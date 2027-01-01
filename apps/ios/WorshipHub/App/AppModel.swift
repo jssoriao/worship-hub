@@ -345,7 +345,7 @@ final class AppModel {
           await reloadDevice()
           if let song = songs.first(where: { $0.id == entry.id }) { songPageRequest = song }
         }
-        importResult = ["Added to On This Device.", report.beatsTaken || report.chordsTaken ? "With \([report.beatsTaken ? "beats" : nil, report.chordsTaken ? "chords" : nil].compactMap { $0 }.joined(separator: " and "))." : nil, report.line].compactMap { $0 }.joined(separator: " ")
+        importResult = ["Added to On This Device.", report.line].compactMap { $0 }.joined(separator: " ")
       } catch {
         removeImportCopy()
         releaseImport()

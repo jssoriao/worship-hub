@@ -200,7 +200,7 @@ struct DeviceDataFileButtons: View {
       Button("\(has ? "Replace" : "Add") \(file)…", systemImage: "doc.badge.plus") { picking = true }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json], allowsMultipleSelection: kind == .chords) { result in
           switch result {
-          case .failure: problem = DeviceFileError.unreadable.localizedDescription
+          case .failure(let error): if (error as? CocoaError)?.code != .userCancelled { problem = DeviceFileError.unreadable.localizedDescription }
           case .success(let urls):
             guard !urls.isEmpty else { return }
             Task {

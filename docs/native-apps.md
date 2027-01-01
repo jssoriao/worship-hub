@@ -284,7 +284,9 @@ beat editor (no typed BPM, tap tempo or tap along): a typed BPM would start the 
   reader and shown ("130 bpm · 4/4 · 696 beats", "42 chords · key G") to add (or replace) or cancel; a chords pick may include the key file.
   The pick is first copied to an app temporary file (regular files only, size-capped while copying, the provider's access closed) and only the
   copy is read. A file that can't be opened says "Couldn't open that file. Try another file."; one still in iCloud says to download it first.
-  Every refusal message ends "Try another file." and says "has a mistake in it, so none of it was used" for a bad row.
+  Every refusal message ends "Try another file." and says "has a mistake in it, so none of it was used" for a bad row. In an import the
+  song is still added: the warning says "The song was added without it." instead. The scan of a zip or folder never trims by the file's own
+  `audio.durationSeconds`; the read after the stems are copied trims by the measured song length.
 - **Stored**: beats in `song.json` (`bpm`, `meter`, `beats` ms, `downbeats`), written through the same checked temporary-file-and-rename
   as every `song.json` change. Chords in `analysis.json` next to `song.json`, the shape church songs have (`v` 1, `key`, `bpm`,
   `beats` as `[ms, beat in bar]`, `chords` as `[start ms, end ms, basic, simple, complex, bass]`, empty `sections` and `lines`), written

@@ -16,7 +16,7 @@ public enum BeatFileError: Error, LocalizedError, Equatable {
     case .tooBig: "That file is too big to be a beat file. Try another file."
     case .notABeatFile: "That isn't a beat file this app can read. Try another file."
     case .noBeats: "That beat file has no usable beats. Try another file."
-    case .badMeter: "That beat file has a time signature this app can't use. Try another file."
+    case .badMeter: "That beat file has a number of beats per bar this app can't use. Try another file."
     case .badTempo: "That beat file has a tempo this app can't use. Try another file."
     case .tooMany: "That beat file has too many beats. Try another file."
     case .badRow: "That beat file has a mistake in it, so none of it was used. Try another file."
@@ -27,7 +27,7 @@ public enum BeatFileError: Error, LocalizedError, Equatable {
 public protocol BeatFileFormat: Sendable {
   /// The beats of a file in this format; nil when the file is not in this format (another one may read it). `duration` is the
   /// song's length in seconds when it is known: beats after it are left out.
-  static func read(_ data: Data, duration: Double?) throws -> BeatFileResult?
+  static func read(_ data: Data, duration: Double?, useFileDuration: Bool) throws -> BeatFileResult?
 }
 /// The one place that reads beat files from outside (a picked file, or one inside an imported folder or zip). Input is untrusted:
 /// it is size-capped and never crashes, whatever it holds.
@@ -41,10 +41,11 @@ public enum BeatFile {
   public static func isCandidate(_ name: String) -> Bool { extensions.contains((name as NSString).pathExtension.lowercased()) }
   /// File names tried first in a folder or zip (lower case); any other .json there is tried after them.
   static let preferredNames = ["beat_grid.json", "beats.json", "beat.json"]
-  public static func read(_ data: Data, duration: Double? = nil) throws -> BeatFileResult {
+  /// `useFileDuration` false (a scan, before the song's real length is known) trims nothing by the file's own `audio.durationSeconds`.
+  public static func read(_ data: Data, duration: Double? = nil, useFileDuration: Bool = true) throws -> BeatFileResult {
     guard data.count <= maxBytes else { throw BeatFileError.tooBig }
     for format in formats {
-      if let result = try format.read(data, duration: duration) { return result }
+      if let result = try format.read(data, duration: duration, useFileDuration: useFileDuration) { return result }
     }
     throw BeatFileError.notABeatFile
   }
@@ -62,14 +63,14 @@ public enum BeatFile {
 ///   `summary.displayBpm` (30 to 300; anything else refuses the file), or the median gap of the beats when it is missing.
 /// - At least 2 usable beats and at most 20,000 rows.
 public enum BeatGridJSON: BeatFileFormat {
-  public static func read(_ data: Data, duration: Double?) throws -> BeatFileResult? {
+  public static func read(_ data: Data, duration: Double?, useFileDuration: Bool = true) throws -> BeatFileResult? {
     guard let object = try? JSONSerialization.jsonObject(with: data), let root = object as? [String: Any], let rows = root["beats"] as? [Any] else { return nil }
     if let version = root["schemaVersion"], number(version) != 1 { return nil }
     guard rows.count <= Beats.maxBeats else { throw BeatFileError.tooMany }
     // the song's own length wins; else the file's
     var cap: Double?
     if let duration, duration.isFinite, duration > 0 { cap = duration }
-    else if let audio = root["audio"] as? [String: Any], let seconds = number(audio["durationSeconds"]), seconds > 0 { cap = seconds }
+    else if useFileDuration, let audio = root["audio"] as? [String: Any], let seconds = number(audio["durationSeconds"]), seconds > 0 { cap = seconds }
     var times: [Int] = []
     var flags: [Bool] = []
     for row in rows {

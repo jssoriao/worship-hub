@@ -106,13 +106,13 @@ public final class ImportPlan: @unchecked Sendable {
       guard let data = readSmall(item, limit: BeatFile.maxBytes) else { continue }
       if beatFile == nil {
         do {
-          let result = try BeatFile.read(data)
+          let result = try BeatFile.read(data, useFileDuration: false)
           beatFile = item
           beatPreview = result
           continue
         } catch BeatFileError.notABeatFile {
         } catch {
-          warnings.append("\(item.name): \(error.localizedDescription)")
+          warnings.append("\(item.name): \(Self.skipped(error))")
           continue
         }
       }
@@ -128,10 +128,14 @@ public final class ImportPlan: @unchecked Sendable {
       do {
         chordsPreview = try ChordsFile.read(chordsData, keyFile: keyData)
       } catch {
-        warnings.append("\(chordsFile?.name ?? "chords.json"): \(error.localizedDescription)")
+        warnings.append("\(chordsFile?.name ?? "chords.json"): \(Self.skipped(error))")
         chordsFile = nil
       }
     }
+  }
+  /// A refusal as an import warning: the song is still added, so not "Try another file."
+  private static func skipped(_ error: Error) -> String {
+    error.localizedDescription.replacingOccurrences(of: " Try another file.", with: "") + " The song was added without it."
   }
   /// top level before the stems folder, the usual names before other names
   private static func beatRank(_ path: [String]) -> Int {

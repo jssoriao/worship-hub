@@ -63,7 +63,8 @@ private func zip(_ files: [(String, Data)]) throws -> URL {
     let library = testLibrary()
     let plan = try await library.scan(.zip(source))
     #expect(!plan.summary.contains("beat") && !plan.summary.contains("chords"))
-    #expect(plan.warnings.contains("beat_grid.json: " + BeatFileError.badRow.localizedDescription) && plan.warnings.contains("chords.json: " + ChordsFileError.badRow.localizedDescription))
+    #expect(plan.warnings.contains("beat_grid.json: That beat file has a mistake in it, so none of it was used. The song was added without it.") && plan.warnings.contains("chords.json: That chords file has a mistake in it, so none of it was used. The song was added without it."))
+    #expect(plan.warnings.allSatisfy { !$0.contains("Try another file") })
     #expect(BeatFileError.badRow.localizedDescription.hasSuffix("Try another file.") && !BeatFileError.badRow.localizedDescription.contains("broken"))
     plan.close()
     let (entry, report) = try await library.importZip(source, title: "R")
@@ -80,6 +81,17 @@ private func zip(_ files: [(String, Data)]) throws -> URL {
     let long = beatGrid(gridRows(count: 30, down: [0, 4]), duration: 100)
     let (entry, _) = try await testLibrary().importZip(try zip([("a.wav", wav), ("beat_grid.json", long)]), title: "S")
     #expect(entry.beats?.last == 10000 && entry.beats?.count == 21)
+  }
+  @Test func aShortDeclaredDurationDoesNotDropTheBeatsBeforeTheRealLengthIsKnown() async throws {
+    // the file says 0.2 s but the stem is 10 s: the scan keeps the beat file and the import trims by the real length
+    let short = beatGrid(gridRows(count: 30, down: [0, 4]), duration: 0.2)
+    let source = try zip([("a.wav", wav), ("beat_grid.json", short)])
+    let library = testLibrary()
+    let plan = try await library.scan(.zip(source))
+    #expect(plan.summary.hasSuffix(" · beat") && plan.warnings.isEmpty)
+    plan.close()
+    let (entry, report) = try await library.importZip(source, title: "D")
+    #expect(report.beatsTaken && entry.beats?.count == 21 && entry.beats?.last == 10000)
   }
   @Test func addReplaceRemoveABeatFileAndChords() async throws {
     let root = tempDir("lib")
