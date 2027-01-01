@@ -7,7 +7,11 @@ struct ChurchPickerView: View {
   @Environment(\.dismiss) private var dismiss
   /// shown as a sheet from the library (a Done button), rather than as the first screen
   var inSheet = false
-
+  @State private var search = ""
+  private var shown: [Church] {
+    let words = search.trimmingCharacters(in: .whitespaces)
+    return words.isEmpty ? model.churches : model.churches.filter { $0.name.localizedStandardContains(words) }
+  }
   var body: some View {
     List {
       BrandHeader(markSize: 64)
@@ -25,8 +29,9 @@ struct ChurchPickerView: View {
         }
       }
       .themedRow()
-      ForEach(model.churches) { church in
+      ForEach(shown) { church in
         Button {
+          RecentChurches.used(church.id)
           // counted at the tap, so a quicker later tap always wins
           let claim = model.claimChoice()
           Task {
@@ -58,6 +63,7 @@ struct ChurchPickerView: View {
       }
     }
     .appList()
+    .modifier(SearchChurches(on: model.churches.count >= AccountSheet.longList, text: $search))
     .navigationTitle("Churches")
     .toolbar {
       if inSheet {
@@ -66,5 +72,14 @@ struct ChurchPickerView: View {
         ToolbarItem(placement: .cancellationAction) { Button("Sign Out") { model.confirmingSignOut = true } }
       }
     }
+  }
+}
+
+/// A search field for a long church list only.
+private struct SearchChurches: ViewModifier {
+  let on: Bool
+  @Binding var text: String
+  func body(content: Content) -> some View {
+    if on { content.searchable(text: $text, prompt: "Churches") } else { content }
   }
 }

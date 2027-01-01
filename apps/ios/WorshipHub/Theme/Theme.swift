@@ -58,7 +58,10 @@ enum Theme {
     let title: [NSAttributedString.Key: Any] = [.foregroundColor: ui(.foreground)]
     let bar = UINavigationBar.appearance()
     bar.titleTextAttributes = title
-    bar.largeTitleTextAttributes = title
+    // the large title is a church's name, which can be long: smaller than iOS's 34 pt so it fits
+    var large = title
+    large[.font] = UIFont.systemFont(ofSize: 23, weight: .bold)
+    bar.largeTitleTextAttributes = large
   }
 }
 
@@ -84,6 +87,8 @@ extension View {
   func appList() -> some View {
     scrollContentBackground(.hidden).background { AppBackground() }
   }
+  /// A page list of titled groups (Storage, Services): more room between groups.
+  func groupedAppList() -> some View { appList().listSectionSpacing(28) }
   /// A form inside a sheet: no system grouped background, so the sheet's glass shows. Put `themedRow()` on each section.
   func sheetForm() -> some View {
     scrollContentBackground(.hidden)
@@ -92,10 +97,34 @@ extension View {
   func sheetList() -> some View {
     listStyle(.plain).scrollContentBackground(.hidden)
   }
-  /// A list row as a glass card with a hairline edge.
+  /// A list of titled groups inside a sheet (cards on the sheet's glass), e.g. a song's About.
+  func sheetGroupedList() -> some View {
+    listStyle(.insetGrouped).scrollContentBackground(.hidden).listSectionSpacing(24)
+  }
+  /// A list row on a solid card (clearly apart from the page) with a visible separator.
   func themedRow() -> some View {
-    listRowBackground(Theme.glass).listRowSeparatorTint(Theme.glassEdge)
+    listRowBackground(Theme.card).listRowSeparatorTint(Theme.border)
   }
   /// A problem message in the destructive colour.
   func problemText() -> some View { foregroundStyle(Theme.destructive) }
+}
+
+/// A list section's title, as iOS draws them: small, uppercase, muted, so it never reads as a row. An icon and a value (a size) are optional.
+struct ListHeader: View {
+  let title: String
+  var systemImage: String? = nil
+  var value: String? = nil
+  var body: some View {
+    HStack(spacing: 6) {
+      if let systemImage { Image(systemName: systemImage) }
+      Text(title)
+      Spacer()
+      if let value { Text(value).monospacedDigit() }
+    }
+    .font(.footnote.weight(.semibold))
+    .foregroundStyle(Theme.mutedForeground)
+    .textCase(.uppercase)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+  }
 }

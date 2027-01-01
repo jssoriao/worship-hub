@@ -74,7 +74,7 @@ struct StorageView: View {
       }
       }
     }
-    .appList()
+    .groupedAppList()
     .deleteSongDialog($deletingSong)
     .deleteBrokenDialog($deletingBroken)
     // a delete started here, or anywhere else, refreshes the device rows

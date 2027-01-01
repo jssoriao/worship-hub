@@ -8,7 +8,6 @@ struct LibraryView: View {
   @Environment(AppModel.self) private var model
   @Environment(ThemeSetting.self) private var theme
   @State private var search = ""
-  @State private var showingStorage = false
   /// the pages open over the list (a song's page)
   @State private var path: [Song] = []
   @State private var pick: ImportPick?
@@ -21,6 +20,9 @@ struct LibraryView: View {
     return model.songs.filter { $0.title.localizedStandardContains(words) || ($0.artist?.localizedStandardContains(words) ?? false) }
   }
 
+  /// the search bar is pinned open when the page appears, until the person scrolls (iOS otherwise folds it away on arrival)
+  @State private var searchPinned = true
+  private func pinSearch() { searchPinned = true }
   var body: some View {
     NavigationStack(path: $path) {
       List {
@@ -55,20 +57,19 @@ struct LibraryView: View {
       .safeAreaInset(edge: .top) { if model.isSignedIn || model.api.hasSession { OfflinePill() } }
       .overlay { emptyState }
       .refreshable { await model.retry() }
-      .searchable(text: $search, prompt: "Songs")
-      .navigationTitle(model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "Songs")
+      .searchable(text: $search, placement: .navigationBarDrawer(displayMode: searchPinned ? .always : .automatic), prompt: "Songs")
+      .onAppear { pinSearch() }
+      // the person starts scrolling: from then on it hides on scroll as usual
+      .onScrollPhaseChange { _, phase in if phase == .interacting, searchPinned { searchPinned = false } }
+      // the list filled in after it appeared (songs loading, a library switch): show the search bar with it
+      .onChange(of: model.songs.isEmpty) { _, empty in if !empty { pinSearch() } }
+      .modifier(TabChrome(title: "Songs"))
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar {
         if model.showingDevice {
           ToolbarItem(placement: .topBarTrailing) { ImportMenu(pick: $pick) }
         }
-        ToolbarItem(placement: .topBarTrailing) { accountMenu }
       }
-      .navigationDestination(isPresented: $showingStorage) { StorageView() }
-      #if DEBUG
-        // testing in the simulator: WORSHIPHUB_STORAGE=1 opens Storage
-        .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_STORAGE"] == "1" { showingStorage = true } }
-      #endif
       .onChange(of: model.songPageRequest, initial: true) { _, song in
         guard let song else { return }
         path = [song]
@@ -102,27 +103,6 @@ struct LibraryView: View {
     }
   }
 
-  private var accountMenu: some View {
-    Menu {
-      if let account = model.account {
-        Section(account.email) {}
-        // the libraries: this device, then the person's churches (one at a time, never mixed)
-        Section("Library") { LibraryMenuContent() }
-      } else {
-        Button("Sign In to a Church", systemImage: "person.crop.circle.badge.plus") { model.requestSwitch(.signIn) }
-      }
-      Button("Storage", systemImage: "internaldrive") { showingStorage = true }
-      Picker("Appearance", selection: Binding(get: { theme.mode }, set: { theme.choose($0) })) {
-        ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
-      }
-      .pickerStyle(.menu)
-      if model.isSignedIn {
-        Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { model.confirmingSignOut = true }
-      }
-    } label: {
-      Label("Libraries and Account", systemImage: "person.crop.circle")
-    }
-  }
 }
 
 /// One song in the list: its title, then artist and key; a mark while it is the open song.
@@ -131,13 +111,20 @@ struct SongRow: View {
   var playing = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 6) {
-        if playing { Image(systemName: "waveform").foregroundStyle(Theme.highlight).accessibilityLabel("Open in the player") }
-        Text(song.title)
+    // laid out like a song in a service's order: the name (and what else it has) on the left, the key on the right
+    HStack {
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 6) {
+          if playing { Image(systemName: "waveform").foregroundStyle(Theme.highlight).accessibilityLabel("Open in the player") }
+          Text(song.title)
+        }
+        let facts = [song.artist, song.isOnDevice && !song.hasStems ? "Chart only" : nil].compactMap { $0 }.joined(separator: " · ")
+        if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(Theme.mutedForeground) }
       }
-      let facts = [song.artist, song.key, song.isOnDevice && !song.hasStems ? "Chart only" : nil].compactMap { $0 }.joined(separator: " · ")
-      if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(Theme.mutedForeground) }
+      Spacer()
+      if let key = song.key {
+        Text(key).font(.subheadline.monospaced()).foregroundStyle(Theme.mutedForeground).fixedSize().accessibilityLabel("Key \(key)")
+      }
     }
   }
 }
@@ -195,15 +182,20 @@ struct SongDetailView: View {
       .sheet(isPresented: $showingFacts) {
         NavigationStack {
           List {
-            Section { Text(song.title).font(.title3.weight(.semibold)) }
-            if let artist = song.artist { LabeledContent("Artist", value: artist) }
-            if let key = song.key { LabeledContent("Key", value: key) }
-            if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
-            if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
-            LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
+            Section {
+              Text(song.title).font(.title3.weight(.semibold))
+              if let artist = song.artist { LabeledContent("Artist", value: artist) }
+              if let key = song.key { LabeledContent("Key", value: key) }
+              if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
+              if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
+              LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
+            } header: {
+              ListHeader(title: "Song")
+            }
+            .themedRow()
             if song.isOnDevice { DeviceSongSection(song: song, editing: $editingDevice, writing: $writingChart, deleting: $deletingDevice) }
           }
-          .sheetList()
+          .sheetGroupedList()
           .sheet(isPresented: $editingDevice) { EditDeviceSongSheet(song: song).themedSheet() }
           .sheet(isPresented: $writingChart) { if model.canEditChart(song) { ChartEditorView(song: song).themedSheet() } }
           .deleteSongDialog($deletingDevice)
@@ -225,7 +217,8 @@ struct SongDetailView: View {
           .navigationBarTitleDisplayMode(.inline)
           .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingFacts = false } } }
         }
-        .presentationDetents([.medium])
+        // a device song's About holds its files and actions: full height; a church song's is short
+        .presentationDetents(song.isOnDevice ? [.large] : [.medium, .large])
         .presentationBackground { SheetBackground() }
       }
   }
