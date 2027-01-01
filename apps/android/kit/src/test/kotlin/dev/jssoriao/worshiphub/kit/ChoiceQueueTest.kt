@@ -180,4 +180,25 @@ class ChoiceQueueTest {
         assertEquals(listOf("B start", "C start", "C wrote"), sim.log)
         assertEquals("C", sim.screen)
     }
+    @Test
+    fun signOutTakesTheTokenAtOnceAndNeedsNoTurnInTheQueue() = runTest {
+        val queue = ChoiceQueue()
+        val tracker = ScopeTracker()
+        val log = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val first = tracker.claim()
+        val running = launch { queue.run(LibraryToken(first.generation), tracker::token) { gate.await(); log += "running wrote" } }
+        testScheduler.runCurrent()
+        val second = tracker.claim()
+        val queued = launch { queue.run(LibraryToken(second.generation), tracker::token) { log += "queued switch" } }
+        testScheduler.runCurrent()
+        // Sign Out: takes the token and clears at once, while the switch still waits on the server
+        tracker.claim()
+        log += "signed out"
+        assertEquals(listOf("signed out"), log)
+        gate.complete(Unit)
+        running.join(); queued.join()
+        // the queued switch never started
+        assertFalse(log.contains("queued switch"))
+    }
 }

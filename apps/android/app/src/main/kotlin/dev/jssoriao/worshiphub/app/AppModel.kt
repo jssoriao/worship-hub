@@ -809,7 +809,15 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
     }
 
-    suspend fun signOut() = asked { endSession() }
+    /**
+     * Sign Out overtakes everything: it takes the token at once (queued switches never start, a running one writes nothing)
+     * and clears the session and church data without waiting in the queue.
+     */
+    suspend fun signOut() {
+        scopes.claim()
+        preparing?.cancel()
+        endSession()
+    }
 
     /**
      * The session is over: church data goes, the device's songs stay. Signing out ends here at once and the server is told in
