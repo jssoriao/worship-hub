@@ -1,6 +1,8 @@
 package dev.jssoriao.worshiphub.app.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -78,7 +80,17 @@ fun ChurchPicker(model: AppModel) {
                 ListItem(
                     onClick = { model.run { model.requestChoose(church) } },
                     leadingContent = { Icon(Icons.Outlined.Church, null) },
-                ) { Text(church.name) }
+                    trailingContent = {
+                        if (model.switchingTo == church.name) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    },
+                ) {
+                    Column {
+                        Text(church.name)
+                        if (model.offline && !model.hasSavedSongs(church.id)) {
+                            Text("Nothing saved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
             if (model.churches.isEmpty()) item { Text("No churches yet. Ask a church admin to add you.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             model.problem?.let { item { Problem(it, Modifier.padding(16.dp)) } }

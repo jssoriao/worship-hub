@@ -16,6 +16,8 @@ import dev.jssoriao.worshiphub.kit.DisplayName
 import dev.jssoriao.worshiphub.kit.EditorExit
 import dev.jssoriao.worshiphub.kit.ImportRules
 import dev.jssoriao.worshiphub.kit.Library
+import dev.jssoriao.worshiphub.kit.ChoiceQueue
+import dev.jssoriao.worshiphub.kit.LibraryToken
 import dev.jssoriao.worshiphub.kit.LibrarySwitch
 import dev.jssoriao.worshiphub.kit.OfflineSwitch
 import dev.jssoriao.worshiphub.kit.SavedKey
@@ -144,7 +146,13 @@ class AppModel(val api: WorshipHub, private val context: Context) {
 
     /** Which library answers belong to; every church loader checks it after each wait. */
     val scopes = ScopeTracker()
-    private val switchLock = Mutex()
+    /** Library choices run one after another, in the order they were asked; a choice overtaken by a newer one never starts. */
+    private val queue = ChoiceQueue()
+    /** Takes the token when the choice is asked (tap or confirm), then runs `work` in turn, if no newer choice came meanwhile. */
+    private suspend fun asked(work: suspend (ChurchScope) -> Unit): Boolean {
+        val claim = scopes.claim()
+        return queue.run(LibraryToken(claim.generation), scopes::token) { work(claim) }
+    }
     private val startLock = Mutex()
     private val libraryPrefs = LibraryPrefs(context)
     private var lastRemoved: Pair<String, Long>? = null
@@ -290,7 +298,10 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (switches.request(open, destination, player.song?.title.orEmpty(), action)) {
             action()
         } else {
+            // a question still waiting is replaced by this one: what it held (a shared file's copy) is let go
+            val replaced = onCancelSwitch
             onCancelSwitch = cancelled
+            replaced?.invoke()
             switchQuestion = player.song?.title ?: ""
         }
     }
@@ -315,12 +326,14 @@ class AppModel(val api: WorshipHub, private val context: Context) {
 
     suspend fun requestOpenDevice() = requestEditorExit { switchTo(Library.Device) { openDevice() } }
 
-    suspend fun requestChoose(church: Church) = requestEditorExit { switchTo(Library.Church(church.id)) { choose(church) } }
+    suspend fun requestChoose(church: Church) = requestEditorExit { switchTo(Library.Church(church.id)) { asked { choose(church, it) } } }
 
     suspend fun requestSignIn() = requestEditorExit {
         switchTo(Library.Church(null)) {
-            problem = null
-            showingSignIn = true
+            asked {
+                problem = null
+                showingSignIn = true
+            }
         }
     }
 
@@ -329,7 +342,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     // This device's songs
 
     /** Shows the device's songs (and closes a church's open song). */
-    suspend fun openDevice() = switchLock.withLock {
+    suspend fun openDevice() {
+        // On This Device applies at once (it advances the token itself): a church switch running or waiting writes nothing
         scopes.advance(null)
         canEditCharts = false
         loadingSongs = false
@@ -409,15 +423,32 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull().orEmpty()
         val title = DisplayName.clean(name.substringBeforeLast('.', name), "Untitled")
-        val copy = copyToCache(uri) ?: return
-        val ready: suspend () -> Unit = {
-            openDevice()
-            importState.title = title
-            importState.zip = copy
+        if (importing || importState.zip != null) {
+            problem = "Another import is running."
+            return
         }
-        requestEditorExit(cancelled = { copy.delete() }) { switchTo(Library.Device, cancelled = { copy.delete() }, action = ready) }
+        val copy = copyToCache(uri) ?: return
+        // the copy is deleted however this ends: refused, cancelled at "Stop playing?", overtaken by a later choice, or failed
+        val ready: suspend () -> Unit = {
+            val ran = try {
+                asked {
+                    openDevice()
+                    importState.title = title
+                    importState.zip = copy
+                }
+            } catch (e: Throwable) {
+                copy.delete()
+                throw e
+            }
+            if (!ran) copy.delete()
+        }
+        try {
+            requestEditorExit(cancelled = { copy.delete() }) { switchTo(Library.Device, cancelled = { copy.delete() }, action = ready) }
+        } catch (e: Throwable) {
+            copy.delete()
+            throw e
+        }
     }
-
     /** A picked or shared zip, copied into the app's cache with the import's limits (null, with `problem` set, when it could not be). */
     suspend fun copyToCache(uri: Uri): File? {
         problem = null
@@ -704,7 +735,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
     }
 
-    suspend fun signOut() = switchLock.withLock { endSession() }
+    suspend fun signOut() = asked { endSession() }
 
     /**
      * The session is over: church data goes, the device's songs stay. Signing out ends here at once and the server is told in
@@ -800,7 +831,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
      * word from the server the church opens from its saved songs (and the server is told when it can be reached), or the switch is
      * refused when nothing is saved. A failed account fetch after the server was told puts the wish back on the previous church.
      */
-    suspend fun choose(church: Church) = switchLock.withLock {
+    suspend fun choose(church: Church, claim: ChurchScope) {
         problem = null
         val previous = account?.activeChurchId
         val hasSaved = saved.data(savedKey(SavedKey.SONGS, church.id)) != null
@@ -811,7 +842,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 val refusal = OfflineSwitch.returnRefusal(church.name, hasSaved, offline = offline || !connection.online)
                 if (refusal != null) {
                     notice = Notice(church.name, refusal)
-                    return@withLock
+                    return
                 }
                 current
             } else {
@@ -819,8 +850,9 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 try {
                     api.setActiveChurch(church.id)
                     api.clearWantedChurch()
+                    if (overtaken(claim, previous)) return
                     try {
-                        api.account() ?: throw ApiError.SignedOut
+                        (api.account() ?: throw ApiError.SignedOut).also { if (overtaken(claim, previous)) return }
                     } catch (e: Exception) {
                         if (e is CancellationException || e is ApiError.SignedOut) throw e
                         if (!e.isUnreachable) {
@@ -834,7 +866,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 } catch (_: ApiError.NotInChurch) {
                     // refused: the person stays where they are, and that church's saved songs go
                     dropChurch(church.id)
-                    return@withLock
+                    return
                 } catch (e: Exception) {
                     if (e is CancellationException || e is ApiError.SignedOut) throw e
                     when (val plan = OfflineSwitch.plan(church.name, hasSaved, leaseAllows(), e)) {
@@ -845,15 +877,21 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                         }
                         is OfflineSwitch.Refuse -> {
                             notice = Notice(church.name, plan.message)
-                            return@withLock
+                            return
                         }
                         OfflineSwitch.Lapse -> {
                             lapse()
-                            return@withLock
+                            return
                         }
                         OfflineSwitch.Propagate -> throw e
                     }
                 }
+            }
+            // landing: only while no newer choice was made; an overtaken switch writes nothing
+            val scope = scopes.land(claim, found.activeChurchId)
+            if (scope == null) {
+                previous?.takeIf { it != found.activeChurchId }?.let { api.wantChurch(it) }
+                return
             }
             // a church's library has no device song open
             if (found.activeChurchId != previous || player.song?.isOnDevice == true) {
@@ -862,7 +900,6 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             }
             onDevice = false
             libraryPrefs.onDevice = false
-            val scope = scopes.advance(found.activeChurchId)
             canEditCharts = false
             if (found !== account) {
                 account = found
@@ -891,6 +928,12 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
     }
 
+    /** A newer choice was made while this one waited on the server: the server is put back on the church it had, nothing is written. */
+    private suspend fun overtaken(claim: ChurchScope, previous: String?): Boolean {
+        if (scopes.isClaimCurrent(claim)) return false
+        previous?.let { api.wantChurch(it) }
+        return true
+    }
     /** The account as it is when the person chose `church` while the server could not be asked. */
     private fun localAccount(church: Church): Account = (account ?: throw ApiError.SignedOut).copy(activeChurchId = church.id)
 

@@ -51,6 +51,7 @@ import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -313,6 +314,15 @@ private fun AccountMenu(model: AppModel, openStorage: () -> Unit) {
     var appearance by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     if (appearance) AppearanceSheet { appearance = false }
+    // the menu stays open with a spinner on the church being switched to, and closes when that switch is over
+    var waiting by remember { mutableStateOf(false) }
+    LaunchedEffect(model.switchingTo, model.switchQuestion, model.notice) {
+        if (model.switchingTo != null) waiting = true
+        else if (waiting || model.switchQuestion != null || model.notice != null) {
+            waiting = false
+            open = false
+        }
+    }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.AccountCircle, contentDescription = "Account") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -342,10 +352,13 @@ private fun AccountMenu(model: AppModel, openStorage: () -> Unit) {
                             }
                         },
                         leadingIcon = { Icon(Icons.Outlined.Church, null) },
-                        trailingIcon = { if (current) Icon(Icons.Filled.Check, contentDescription = "Shown now", tint = WorshipHubTheme.colors.highlight) },
+                        trailingIcon = {
+                            if (model.switchingTo == church.name) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else if (current) Icon(Icons.Filled.Check, contentDescription = "Shown now", tint = WorshipHubTheme.colors.highlight)
+                        },
                         onClick = {
-                            open = false
-                            if (!current) model.run { model.requestChoose(church) }
+                            if (current) open = false
+                            else model.run { model.requestChoose(church) }
                         },
                     )
                 }

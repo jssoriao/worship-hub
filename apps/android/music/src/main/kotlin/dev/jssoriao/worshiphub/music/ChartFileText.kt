@@ -27,6 +27,11 @@ object ChartFileText {
         require(result.isNotBlank()) { "That file is empty." }
         return result
     }
+    private val KEY_LINE = Regex("""\{\s*key\s*:\s*([A-G][#b]?m?)\s*\}""", RegexOption.IGNORE_CASE)
+
+    /** The `{key: X}` of a chart, for the song's key (the first one), or null. */
+    fun key(text: String): String? = KEY_LINE.find(text)?.groupValues?.get(1)
+
     private fun decode(bytes: ByteArray): String {
         strict(Charsets.UTF_8, bytes)?.let { return it }
         val b0 = bytes.getOrNull(0)?.toInt()?.and(0xFF)

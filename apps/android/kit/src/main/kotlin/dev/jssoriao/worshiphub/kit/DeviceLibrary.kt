@@ -2,6 +2,7 @@ package dev.jssoriao.worshiphub.kit
 
 import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.music.ChartFile
+import dev.jssoriao.worshiphub.music.ChartFileText
 import dev.jssoriao.worshiphub.music.Key
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -98,6 +99,12 @@ class DeviceLibrary(private val root: File) {
     @Synchronized
     fun entry(id: String): Entry? {
         if (!DeviceId.isValid(id)) return null
+        // an operation a crash interrupted is finished before anything is read
+        recoverChart(folder(id))
+        return readEntry(id)
+    }
+    /** `song.json` of `id` as it is now (no recovery: the chart journal itself reads it). */
+    private fun readEntry(id: String): Entry? {
         val dir = folder(id)
         val file = File(dir, "song.json")
         val text = runCatching { if (file.isFile && file.length() <= MAX_JSON_BYTES) file.readText() else null }.getOrNull() ?: return null
@@ -355,30 +362,203 @@ class DeviceLibrary(private val root: File) {
     }
 
     /** The song's chart (ChordPro), if it has one. */
+    @Synchronized
     fun chart(id: String): String? {
-        val file = File(folder(id), "chart.pro")
+        val dir = folder(id)
+        recoverChart(dir)
+        val file = File(dir, CHART)
         if (!file.isFile) return null
         return file.inputStream().use { ChartFile.readBounded(it, ChartFile.DEVICE_MAX) }?.toString(Charsets.UTF_8)
     }
-
     /** Whether the song has a chart file, without reading it. */
-    fun hasChart(id: String): Boolean = File(folder(id), "chart.pro").isFile
-
+    @Synchronized
+    fun hasChart(id: String): Boolean {
+        val dir = folder(id)
+        recoverChart(dir)
+        return File(dir, CHART).isFile
+    }
     /** Whether the song has beats set. */
     fun hasBeats(id: String): Boolean = entry(id)?.beats != null
     /** Saves the chart (blank removes it). Over the device limit is refused. */
     @Synchronized
     fun saveChart(id: String, text: String?) {
-        val file = File(folder(id), "chart.pro")
-        if (text.isNullOrBlank()) {
-            file.delete()
-            return
-        }
-        if (text.toByteArray().size > ChartFile.DEVICE_MAX) throw ApiError.Refused("This chart is too long.")
-        if (entry(id) == null) throw ApiError.Refused(GONE)
-        writeAtomic(file, text) // read back before the rename
+        if (text.isNullOrBlank()) removeChart(id) else importChart(id, text)
     }
-
+    // Chart journal
+    /** What a chart operation decided, written before the first change: `replace` (with the key the new chart names) or `remove`. */
+    @Serializable
+    internal class ChartJournal(val op: String, val key: String? = null)
+    /** The points where a test makes an operation stop, as a crash would (nothing after it runs and nothing is cleaned up). */
+    internal enum class ChartStep { ReplaceTempWritten, ReplaceMarkerWritten, ReplaceRenamed, ReplaceMetadataSaved, RemoveMarkerWritten, RemoveRenamed, RemoveTrashDeleted }
+    internal class SimulatedCrash : RuntimeException("simulated crash")
+    internal var faults: ((ChartStep) -> Unit)? = null
+    private fun fault(step: ChartStep) = faults?.invoke(step)
+    private fun move(from: File, to: File) {
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+    private fun exists(f: File) = Files.exists(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+    private fun saveFailed() = ApiError.Refused("This song couldn't be saved.")
+    /**
+     * Keeps `text` as the song's chart (replacing one), after the one text rule. Journalled, so a crash or a failure at any
+     * point leaves the old chart or the new one, never neither, and the song's key and the chart agree: the new text is written
+     * to `chart.pro.tmp` and read back, then `chart.op` (the operation and the key to set) is written, then the temporary
+     * file is renamed over `chart.pro`, the key is saved, and the marker is removed. A marker found later ([recoverChart],
+     * before any read) is finished, never undone.
+     */
+    @Synchronized
+    fun importChart(id: String, text: String): String {
+        val dir = folder(id)
+        if (entry(id) == null) throw ApiError.Refused(GONE)
+        val clean = try {
+            ChartFileText.validate(text.toByteArray())
+        } catch (e: IllegalArgumentException) {
+            throw ApiError.Refused(e.message ?: "That chart can't be used.")
+        }
+        val bytes = clean.toByteArray()
+        val temp = File(dir, CHART_TEMP)
+        val marker = File(dir, CHART_MARKER)
+        try {
+            try {
+                temp.writeBytes(bytes)
+                if (!temp.readBytes().contentEquals(bytes)) throw java.io.IOException("read back differs")
+                fault(ChartStep.ReplaceTempWritten)
+            } catch (e: SimulatedCrash) {
+                throw e
+            } catch (e: Exception) {
+                temp.delete()
+                throw e
+            }
+            val journal = ChartJournal("replace", ChartFileText.key(clean))
+            try {
+                writeAtomic(marker, json.encodeToString(ChartJournal.serializer(), journal))
+                fault(ChartStep.ReplaceMarkerWritten)
+            } catch (e: SimulatedCrash) {
+                throw e
+            } catch (e: Exception) {
+                marker.delete()
+                temp.delete()
+                throw e
+            }
+            try {
+                finishChart(dir, journal)
+            } catch (e: SimulatedCrash) {
+                throw e
+            } catch (e: Exception) {
+                // decided: before the rename nothing changed, so undo it; after it the new chart is in place, so finish
+                if (exists(temp)) {
+                    marker.delete()
+                    temp.delete()
+                    throw e
+                }
+                recoverChart(dir)
+                if (exists(marker)) throw e
+            }
+            return clean
+        } catch (e: java.io.IOException) {
+            throw saveFailed()
+        }
+    }
+    /** Removes the song's chart, through the same journal (the chart goes to `chart.pro.trash` first). The song's key stays. */
+    @Synchronized
+    fun removeChart(id: String) {
+        val dir = folder(id)
+        if (entry(id) == null) throw ApiError.Refused(GONE)
+        val live = File(dir, CHART)
+        val marker = File(dir, CHART_MARKER)
+        if (!live.isFile) return
+        val journal = ChartJournal("remove")
+        try {
+            try {
+                writeAtomic(marker, json.encodeToString(ChartJournal.serializer(), journal))
+                fault(ChartStep.RemoveMarkerWritten)
+            } catch (e: SimulatedCrash) {
+                throw e
+            } catch (e: Exception) {
+                marker.delete()
+                throw e
+            }
+            try {
+                finishChart(dir, journal)
+            } catch (e: SimulatedCrash) {
+                throw e
+            } catch (e: Exception) {
+                if (exists(live)) {
+                    marker.delete() // still in place: the decision is undone
+                    throw e
+                }
+                recoverChart(dir)
+                if (exists(marker)) throw e
+            }
+        } catch (e: java.io.IOException) {
+            throw saveFailed()
+        }
+    }
+    /** Carries a decided operation to its end. Every step can be repeated, so it is also what recovery runs. */
+    private fun finishChart(dir: File, journal: ChartJournal) {
+        val temp = File(dir, CHART_TEMP)
+        val live = File(dir, CHART)
+        val trashed = File(dir, CHART_TRASH)
+        val marker = File(dir, CHART_MARKER)
+        when (journal.op) {
+            "replace" -> {
+                if (exists(temp)) {
+                    // never put an unreadable file in place of the chart
+                    val ok = runCatching { ChartFileText.validate(temp.readBytes()) }.isSuccess
+                    if (!ok) {
+                        temp.delete()
+                        marker.delete()
+                        return
+                    }
+                    move(temp, live)
+                }
+                fault(ChartStep.ReplaceRenamed)
+                val key = journal.key?.let { dev.jssoriao.worshiphub.music.Key.of(it) }?.name
+                val entry = readEntry(dir.name)
+                if (key != null && entry != null && entry.key == null) write(entry.copy(key = key))
+                fault(ChartStep.ReplaceMetadataSaved)
+            }
+            "remove" -> {
+                if (exists(live)) {
+                    trashed.delete()
+                    move(live, trashed)
+                }
+                fault(ChartStep.RemoveRenamed)
+                trashed.delete()
+                fault(ChartStep.RemoveTrashDeleted)
+            }
+            else -> {
+                marker.delete() // a marker this app does not know decided nothing
+                return
+            }
+        }
+        marker.delete()
+    }
+    /**
+     * Before a song is read: finishes an operation a crash interrupted, and clears what no operation owns. A chart that is
+     * the only valid copy is never deleted.
+     */
+    private fun recoverChart(dir: File) {
+        val names = listOf(CHART_MARKER, CHART_TEMP, CHART_TRASH, CHART_MARKER + ".tmp")
+        if (names.none { exists(File(dir, it)) }) return
+        val marker = File(dir, CHART_MARKER)
+        val live = File(dir, CHART)
+        val trashed = File(dir, CHART_TRASH)
+        if (exists(marker)) {
+            val journal = runCatching { json.decodeFromString(ChartJournal.serializer(), marker.readText()) }.getOrNull()
+            if (journal != null) {
+                // could not finish now: the marker keeps the decision for the next read
+                runCatching { finishChart(dir, journal) }
+                return
+            }
+            marker.delete() // an unreadable marker decided nothing
+        }
+        File(dir, CHART_MARKER + ".tmp").delete()
+        File(dir, CHART_TEMP).delete()
+        if (exists(trashed)) {
+            // a removal's leftover with no marker: the chart goes back if nothing else is there
+            if (exists(live)) trashed.delete() else runCatching { move(trashed, live) }
+        }
+    }
     /** The song's beats, or null when it has none (or they are unusable: then it is as if there were none). */
     @Synchronized
     fun beats(id: String): Beats? {
@@ -413,7 +593,7 @@ class DeviceLibrary(private val root: File) {
 
     /**
      * Step one of a delete: the song's folder is renamed into `.trash` (one rename, so the song is whole or gone). True when
-     * it is gone from the library. The rename failing falls back to deleting in place. An id that is not a device song's does nothing.
+     * it is gone from the library. A failed rename leaves the song as it was (false). An id that is not a device song's does nothing.
      */
     @Synchronized
     fun trashSong(id: String): Boolean {
@@ -421,8 +601,8 @@ class DeviceLibrary(private val root: File) {
         val dir = runCatching { folder(id) }.getOrNull()?.takeIf { it.exists() } ?: return true
         trash.mkdirs()
         val aside = File(trash, UUID.randomUUID().toString())
-        if (dir.renameTo(aside)) return true
-        return dir.deleteRecursively()
+        // no fallback to deleting in place: a failed rename leaves the song as it was
+        return dir.renameTo(aside)
     }
     /** Step two: empties `.trash`. */
     @Synchronized
@@ -443,6 +623,10 @@ class DeviceLibrary(private val root: File) {
 
         /** The audio Android decodes (AIFF and CAF, which iOS takes too, have no Android decoder). */
         val AUDIO_EXTENSIONS = setOf("wav", "mp3", "m4a", "aac", "flac")
+        const val CHART = "chart.pro"
+        const val CHART_TEMP = "chart.pro.tmp"
+        const val CHART_TRASH = "chart.pro.trash"
+        const val CHART_MARKER = "chart.op"
         private const val MAX_BEATS_BYTES = 1024 * 1024
         private const val STALE_MS = 60L * 60 * 1000
         private const val MAX_JSON_BYTES = 1024 * 1024

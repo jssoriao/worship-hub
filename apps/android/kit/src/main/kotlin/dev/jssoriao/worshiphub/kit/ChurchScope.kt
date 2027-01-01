@@ -1,4 +1,6 @@
 package dev.jssoriao.worshiphub.kit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Which library an answer was asked for: the church (null: none, or the device) and a number that goes up whenever the
@@ -21,6 +23,44 @@ class ScopeTracker {
 
     @Synchronized
     fun isCurrent(scope: ChurchScope): Boolean = scope == current
+    /**
+     * A library choice was asked for (tapped or confirmed): every answer asked before is stale from now on, the church on
+     * screen stays until the choice lands. The claim is what [ChoiceQueue] and [land] check later.
+     */
+    @Synchronized
+    fun claim(): ChurchScope = ChurchScope(current.churchId, current.generation + 1).also { current = it }
+    /** True while no newer choice has been made since `claim`. */
+    @Synchronized
+    fun isClaimCurrent(claim: ChurchScope): Boolean = claim.generation == current.generation
+    /** The choice lands: the person is in `churchId` now. Null (nothing changes) when a newer choice was made meanwhile. */
+    @Synchronized
+    fun land(claim: ChurchScope, churchId: String?): ChurchScope? =
+        if (claim.generation == current.generation) ChurchScope(churchId, claim.generation).also { current = it } else null
+    /** The token as it is now, for [ChoiceQueue.run]. */
+    @Synchronized
+    fun token(): LibraryToken = LibraryToken(current.generation)
+}
+/**
+ * Which library's answers an async loader may still write: a number that goes up with every library choice (a church, this
+ * device, signing in or out) when it is asked for. Capture it before the first wait, ask [isCurrent] after.
+ */
+data class LibraryToken(val generation: Long = 0) {
+    fun advanced() = LibraryToken(generation + 1)
+    fun isCurrent(captured: LibraryToken) = captured.generation == generation
+}
+/**
+ * Library choices in one order. Each choice takes its token when it is asked for; a job runs in its turn, but only if no newer
+ * choice has been made since, so a church switch still waiting can never override a later "On This Device" or a later
+ * church, and the job that is running checks the token itself before it writes anything.
+ */
+class ChoiceQueue {
+    private val lock = Mutex() // fair: first asked, first served
+    /** True when `work` ran; false when a newer choice overtook this one while it waited. */
+    suspend fun run(captured: LibraryToken, current: () -> LibraryToken, work: suspend () -> Unit): Boolean = lock.withLock {
+        if (!current().isCurrent(captured)) return@withLock false
+        work()
+        true
+    }
 }
 
 /** A library the person can look at: this device's songs or a church's. */
