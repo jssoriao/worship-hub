@@ -67,8 +67,11 @@ private struct BarTitle: View {
     Text(library.isEmpty ? page : library)
       .font(.headline)
       .foregroundStyle(Theme.foreground)
-      .lineLimit(1)
-      .minimumScaleFactor(0.8)
+      // a fixed width in the middle of the bar, so a long name stays centred (two lines) instead of being pushed aside
+      .lineLimit(2)
+      .multilineTextAlignment(.center)
+      .minimumScaleFactor(0.85)
+      .frame(width: 200)
       .accessibilityAddTraits(.isHeader)
   }
 }
