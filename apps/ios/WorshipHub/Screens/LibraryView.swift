@@ -156,6 +156,9 @@ struct SongDetailView: View {
   /// semitones a service plays it from the recording
   var serviceShift: Int?
   @State private var showingFacts = false
+  // a device song's Edit sheet and delete question, opened from the About sheet's rows
+  @State private var editingDevice = false
+  @State private var deletingDevice: Song?
 
   var body: some View {
     DeviceAwareChartView(song: song, serviceShift: serviceShift)
@@ -177,6 +180,10 @@ struct SongDetailView: View {
           Button { showingFacts = true } label: { Label("About", systemImage: "info.circle") }
         }
       }
+      #if DEBUG
+        // testing in the simulator: WORSHIPHUB_ABOUT=1 opens the About sheet
+        .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_ABOUT"] == "1" { showingFacts = true } }
+      #endif
       // a device song deleted from its About sheet: the sheet and the page go with it
       .onChange(of: model.songs.contains { $0.id == opened.id }) { _, present in
         if !present, opened.isOnDevice {
@@ -193,9 +200,19 @@ struct SongDetailView: View {
             if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
             if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
             LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
-            if song.isOnDevice { DeviceSongSection(song: song) }
+            if song.isOnDevice { DeviceSongSection(song: song, editing: $editingDevice, deleting: $deletingDevice) }
           }
           .sheetList()
+          .sheet(isPresented: $editingDevice) { EditDeviceSongSheet(song: song).themedSheet() }
+          .deleteSongDialog($deletingDevice)
+          #if DEBUG
+            // testing in the simulator: WORSHIPHUB_EDIT_SONG=1 (with WORSHIPHUB_ABOUT=1) presses Edit, as the button does
+            .task {
+              guard song.isOnDevice, ProcessInfo.processInfo.environment["WORSHIPHUB_EDIT_SONG"] == "1" else { return }
+              try? await Task.sleep(for: .seconds(1))
+              editingDevice = true
+            }
+          #endif
           .navigationTitle("About")
           .navigationBarTitleDisplayMode(.inline)
           .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingFacts = false } } }

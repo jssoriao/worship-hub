@@ -30,6 +30,8 @@ public actor DeviceLibrary {
     public internal(set) var stemsMissing = false
     /// not stored: the song has a chart file
     public internal(set) var hasChart = false
+    /// not stored: the song has chords from a chords file (`analysis.json`)
+    public internal(set) var hasAnalysis = false
     public struct Stem: Codable, Sendable, Hashable {
       /// path inside the song's `stems/` folder (generated: `01.m4a`; an older import used the original name)
       public var file: String
@@ -208,6 +210,7 @@ public actor DeviceLibrary {
     guard let base = folder(entry.id) else { return }
     let fm = FileManager.default
     entry.hasChart = fm.fileExists(atPath: base.appendingPathComponent("chart.pro").path)
+    entry.hasAnalysis = fm.fileExists(atPath: base.appendingPathComponent(DeviceAnalysis.fileName).path)
     let stems = base.appendingPathComponent("stems", isDirectory: true)
     entry.stemsMissing = entry.stems.contains { stemURL($0.file, in: stems) == nil }
   }
@@ -319,7 +322,7 @@ public actor DeviceLibrary {
   /// Sets the song's beats, or clears them (nil).
   public func saveBeats(_ id: String, _ music: BeatSet?) throws {
     if let music {
-      guard Beats.bpmRange.contains(music.bpm), (2...16).contains(music.meter), !music.beats.isEmpty, music.beats.count <= Beats.maxBeats,
+      guard Beats.bpmRange.contains(music.bpm), Beats.meterRange.contains(music.meter), !music.beats.isEmpty, music.beats.count <= Beats.maxBeats,
         music.beats.allSatisfy({ $0 >= 0 }), music.downbeats.allSatisfy({ $0 >= 0 && $0 < music.beats.count })
       else { throw ImportError.damaged }
     }
@@ -328,6 +331,38 @@ public actor DeviceLibrary {
       $0.meter = music?.meter
       $0.beats = music?.beats
       $0.downbeats = music?.downbeats
+    }
+  }
+  // MARK: Chords
+  /// The song's analysis file (chords from a chords file, with the song's beats as they are now), or nil. Only a plain file of a sane size is read.
+  public func analysisData(_ id: String) -> Data? {
+    prepare()
+    guard let entry = readEntry(id), let base = folder(id) else { return nil }
+    let file = base.appendingPathComponent(DeviceAnalysis.fileName)
+    var info = stat()
+    guard lstat(file.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_size <= 4 * Int64(BeatFile.maxBytes) else { return nil }
+    return (try? Data(contentsOf: file)).map { DeviceAnalysis.withBeats($0, entry.music) }
+  }
+  /// Keeps the chords as the song's analysis (replacing one), or removes it (nil). The new file is written to a temporary file and read
+  /// back, then renamed over `analysis.json`: a crash leaves the old file or the new one.
+  public func saveChords(_ id: String, _ chords: ChordsFileResult?) throws {
+    prepare()
+    guard let base = folder(id), let entry = readEntry(id) else { throw ImportError.damaged }
+    let live = base.appendingPathComponent(DeviceAnalysis.fileName)
+    guard let chords else {
+      if FileManager.default.fileExists(atPath: live.path) { try FileManager.default.removeItem(at: live) }
+      return
+    }
+    let data = DeviceAnalysis.data(chords: chords, beats: entry.music)
+    let temporary = base.appendingPathComponent(DeviceAnalysis.fileName + ".tmp")
+    do {
+      try data.write(to: temporary)
+      guard let back = try? Data(contentsOf: temporary), back == data, (try? JSONSerialization.jsonObject(with: back)) != nil,
+        Darwin.rename(temporary.path, live.path) == 0
+      else { throw ImportError.damaged }
+    } catch {
+      try? FileManager.default.removeItem(at: temporary)
+      throw error as? ImportError ?? ImportError.damaged
     }
   }
   // MARK: Chart
@@ -535,6 +570,31 @@ public actor DeviceLibrary {
         try Data(chart.utf8).write(to: work.appendingPathComponent("chart.pro"))
         report.chartTaken = true
         entry.key = ChartFileText.key(of: chart)
+      }
+      // the beat and chords files beside the stems are read again here (the scan is advice only), against the length of the copied stems
+      let length = plan.beatFile == nil && plan.chordsFile == nil ? nil : copied.stems.compactMap { stem -> Double? in
+        guard let file = try? AVAudioFile(forReading: work.appendingPathComponent("stems").appendingPathComponent(stem.file)), file.processingFormat.sampleRate > 0 else { return nil }
+        return Double(file.length) / file.processingFormat.sampleRate
+      }.max()
+      if let item = plan.beatFile {
+        if let data = plan.readSmall(item, limit: BeatFile.maxBytes), let beats = try? BeatFile.read(data, duration: length) {
+          entry.bpm = beats.set.bpm
+          entry.meter = beats.set.meter
+          entry.beats = beats.set.beats
+          entry.downbeats = beats.set.downbeats
+          report.beatsTaken = true
+        } else {
+          report.skipped += 1
+        }
+      }
+      if let item = plan.chordsFile {
+        let keyData = plan.keyFile.flatMap { plan.readSmall($0, limit: BeatFile.maxBytes) }
+        if let data = plan.readSmall(item, limit: BeatFile.maxBytes), let chords = try? ChordsFile.read(data, keyFile: keyData, songKey: entry.key, duration: length) {
+          try DeviceAnalysis.data(chords: chords, beats: entry.music).write(to: work.appendingPathComponent(DeviceAnalysis.fileName))
+          report.chordsTaken = true
+        } else {
+          report.skipped += 1
+        }
       }
       try writeEntry(entry, in: work)
       try commit(work, as: id)

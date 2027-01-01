@@ -423,9 +423,10 @@ struct ChartView: View {
   private func load() async {
     problem = nil
     if song.isOnDevice {
-      // only on this device: its chart (if it has one) is here, nothing to ask a server
+      // only on this device: its chart and chords (if it has them) are here, nothing to ask a server
       chart = await app.device.chart(song.id).flatMap { Self.parse(Data($0.utf8)) }
-      analysis = nil
+      // chords from a chords file, when the song has them (a chart of its own is drawn first, as for a church song)
+      analysis = await app.deviceAnalysis(song)
       version += 1
       loading = false
       return

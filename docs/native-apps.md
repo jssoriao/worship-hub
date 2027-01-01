@@ -256,7 +256,7 @@ a song lives and what the song has, not the app's mode.
 - **Services**: not needed here (setlists on the device may come later).
 
 ### Android and the shared standalone rules
-Android follows the iOS section "Standalone rules both apps follow (On This Device)" (iOS PR #166) and "Beats (optional, from a beat file)". Where it differs, and why:
+Android follows the iOS section "Standalone rules both apps follow (On This Device)" (iOS PR #166) and "Beat and chords files". Where it differs, and why:
 - **Audio**: FLAC is kept; AIFF and CAF are iOS only (Android has no decoder for them).
 - **Session token**: stored AES-256-GCM encrypted, with the key in the Android Keystore; the ciphertext is in private preferences. There is no Keychain and no "after first unlock" setting. Until the first unlock, Android's file-based encryption keeps app storage unreadable, so the app has no code for it.
 - **Backup (UNCERTAIN, John decides)**: the whole app is excluded from cloud backup and device transfer (`allowBackup=false`, `fullBackupContent=false`, data-extraction rules exclude every domain). iOS excludes only the token, saved church answers and stems. So an Android reinstall or a new phone loses every device song, chart and beat file. Reason: one rule that cannot leak church content or the token. Option: allow backup of the device songs folder only.
@@ -272,7 +272,7 @@ Android follows the iOS section "Standalone rules both apps follow (On This Devi
 - **Deleting a device song**: renamed into `.trash`, then emptied; a failed rename leaves the song intact and reports failure.
 - **`song.json`**: v1 on Android had no `schemaVersion`, `added` as `addedAt` in epoch ms and beats in `beats.json`; it is read and rewritten as v2 (beats inside `song.json`).
 - **Library switches** run on the model's own scope (`AppModel.run`), so a dialog leaving the screen cannot cancel them; the account menu lists On This Device and each church.
-- **Beats**: there is no beat editor and no tap tool. Android reads the beat-grid JSON only. **iOS has more:** its branch also reads a chords JSON file and a key file ("Add / Replace / Remove Chords File...", "· chords" in the summary); Android does not yet (John decides whether it is a follow-up).
+- **Beats**: there is no beat editor and no tap tool. Android reads the beat-grid JSON only. **iOS has more:** its branch also reads a chords JSON file and a key file ("Add / Replace / Remove Chords File...", "· chords" in the summary); Android does not read them yet (decided: Android builds the same reader and entry points, as its own change).
   - Android has no audio decoder in the kit, so it trims beats past the song's end by the file's own `audio.durationSeconds` (when it has one), in the preview and in the save, so both counts agree; a file with no duration keeps all its beats. iOS trims at the length of the copied stems.
   - A beat file in a zip is found after a single wrapper folder is removed (`Song/beats.json` works); the same wrapper rule as charts and audio. A UTF-8 byte-order mark before the JSON is accepted.
   - About sheet rows for a device song with stems: "Beat" (None, or "130 bpm · 4/4 · 696 beats"), "Add Beat File..." / "Replace Beat File...", "Remove Beat" (asks once). The preview is "Add Beat File" / "Replace Beat File" with Save / Replace / Cancel. An unreadable file shows on the song's page: "That isn't a beat file this app can read. Try another file."
@@ -293,26 +293,50 @@ and bidirectional control characters are refused; line endings are normalised. A
 first (Cancel, Save or Replace Chart) and is not applied until then. A blank chart deletes the chart of a device song and
 is refused for a church song. The web's Chords and Lyrics edit modes come to the apps later, not now.
 
-### Beats (optional, from a beat file)
-Most people only want a chart with lyrics and chords; the click and bars are extra, and there is no beat editor (a typed tempo
-starts beat 1 at 0 s, which most songs do not). A device song has beats only from a **beat file** the person provides: found in
-an imported zip or folder (top level or a `stems` folder, one file, never treated as audio), or "Add Beat File..." /
-"Replace Beat File..." in the song's About sheet with the system file picker, shown as a preview (bpm, meter, number of beats)
-with Save / Replace; "Remove Beat" clears them. Church songs never get this (their beats come from the server).
-- **Format** (the one read so far, a beat-grid JSON file; one reader with one place to add formats): `schemaVersion` 1,
-  `summary.displayBpm`, `summary.meter.numerator`, `beats` = rows `[seconds, downbeat (1 or 0), confidence?]`; other keys ignored.
-  Preferred names `beat.json`, `beats.json`, `beat_grid.json`; other `.json` files are told apart by content (at most 12 looked at).
-- **Rules**: at most 2 MiB and 20,000 rows, strict UTF-8 JSON; every row a finite non-negative time with a 0 or 1 flag and a
-  time (whole ms) after the one before, else the whole file is refused; beats after the song's length are trimmed (Android: the file's own duration, see the divergence list); at least 2
-  usable beats. A field that is present must be valid (`summary`, `meter`, `numerator`, `displayBpm`, null included): meter 1 to 16
-  (else "BadMeter"), bpm 30 to 300 (else "BadTempo"); only an absent field takes its default (meter 4, bpm = median gap).
-  Rows before the first downbeat are a pickup, the last beats of the bar before it (the server's `splitterAnalysis` rule); a file
-  with no downbeat starts a bar on its first beat and every `meter` beats.
-- **Import**: a file that is refused does not stop the import; the song is added without beats and the summary says why. A found
-  file shows in the summary ("12 stems · chart · beat").
-- **Stored** as integer milliseconds (beats, downbeats as indices, bpm, meter) in `song.json`, written crash-safe (temp file, read
-  back, one rename). Beats saved by the earlier tools stay readable and are never migrated or dropped. The Click button shows only
-  for a song that has beats, in both libraries.
+### Beat and chords files (optional; a device song has them only from a file)
+Most people only want a chart with lyrics and chords; the click and bars are extra. A song on this device has beats only when the
+person provides a file the app can read: **a beat-grid JSON file and a chords JSON file (the formats read so far)**. More formats
+may come; each app keeps one reader that can gain formats (iOS `BeatFile` with `BeatFileFormat`, `ChordsFile`). There is no hand-made
+beat editor (no typed BPM, tap tempo or tap along): a typed BPM would start the first beat at 0, and most songs do not.
+- **Beat-grid JSON**: `schemaVersion` 1, `audio.durationSeconds`, `summary.displayBpm`, `summary.meter.numerator` (beats per bar), and
+  `beats`: rows `[seconds, downbeat (1 or 0), confidence?]` in time order. Other keys are ignored. Names seen: `beat_grid.json`,
+  `beat.json`, `beats.json`; a file is recognised by its content (an object with a `beats` list), not its name.
+- **Pickup counting** (the server's CLI counts the same way): beats before the first downbeat are the last beats of the bar before it,
+  so with the first downbeat at index `f` and `m` beats per bar, beat `i < f` is beat `((m - f mod m + i) mod m) + 1` of its bar (beat
+  `m - f + i + 1` when `f < m`). A file with no downbeat starts a bar on its first beat and every `m` beats after it. Stored as
+  `downbeats` (indices of the beats that start a bar).
+- **Validation (untrusted input)**: at most 2 MB and 20,000 rows. Any bad row refuses the whole file, with a message; nothing is
+  dropped silently: a time that is not finite or is negative, times not strictly increasing (in whole ms), a flag that is not 0 or 1, a
+  row that is not a list of at least 2 values. Meter 1 to 16 (missing = 4; anything else refuses). `displayBpm` 30 to 300 (missing = the
+  median gap of the beats; anything else refuses). At least 2 beats. The one exception: beats after the song's length (the song's own
+  length when known, else `audio.durationSeconds`) are trimmed, not an error. `schemaVersion` other than 1 is not this format.
+- **Chords JSON** (`chords.json`, recognised by an object with a `chords` list): `qualities` (names) and `chords`: rows
+  `[start s, end s, root 0-11 or -1 (no chord), quality index, confidence?]`. Any bad row refuses the whole file: times finite and
+  non-negative, starts strictly increasing, end after start (whole ms), root outside -1 to 11, a quality index outside the list (for a
+  chord with a root), a quality list that is not up to 64 strings. Chords that start after the song's length are trimmed. Max 20,000.
+  Names: root + the quality's full name (simple and complex levels) or its triad (basic): maj ``/``, min `m`/`m`, dim `dim`/`dim`, aug
+  `aug`/`aug`, maj6 `6`/``, min6 `m6`/`m`, 7 `7`/``, maj7 `maj7`/``, min7 `m7`/`m`, minmaj7 `m(maj7)`/`m`, dim7 `dim7`/`dim`, hdim7
+  `m7b5`/`dim`, sus2, sus4; an unknown name is the bare root; root -1 is `N`. Spelling: flats for the keys F, Bb, Eb, Ab, Db, Gb major
+  and their relative minors, else sharps; the key is the key file's (`key_analysis.json`: `summary.key.{name, pitchClass, mode}`, told
+  apart by content), else the song's typed key, else sharps.
+- **Where accepted**: a beat or chords file at the top level of an imported zip or folder, or in its top-level `stems` folder, is used
+  automatically (first a beat grid, first chords file, first key file among the .json files there, usual names first; at most 12 are
+  looked at). A file that is recognised but refused is not used and the scan warns with the file name and the reason. The import
+  summary and Storage say so the same way ("12 stems · chart · beat · chords"). On a device song's page: "Add Beat File…" /
+  "Replace Beat File…" / "Remove Beat" and "Add Chords File…" / "Replace Chords File…" / "Remove Chords". A picked file is read through the same
+  reader and shown ("130 bpm · 4/4 · 696 beats", "42 chords · key G") to add (or replace) or cancel; a chords pick may include the key file.
+  The pick is first copied to an app temporary file (regular files only, size-capped while copying, the provider's access closed) and only the
+  copy is read. A file that can't be opened says "Couldn't open that file. Try another file."; one still in iCloud says to download it first.
+  Every refusal message ends "Try another file." and says "has a mistake in it, so none of it was used" for a bad row. In an import the
+  song is still added: the warning says "The song was added without it." instead. The scan of a zip or folder never trims by the file's own
+  `audio.durationSeconds`; the read after the stems are copied trims by the measured song length.
+- **Stored**: beats in `song.json` (`bpm`, `meter`, `beats` ms, `downbeats`), written through the same checked temporary-file-and-rename
+  as every `song.json` change. Chords in `analysis.json` next to `song.json`, the shape church songs have (`v` 1, `key`, `bpm`,
+  `beats` as `[ms, beat in bar]`, `chords` as `[start ms, end ms, basic, simple, complex, bass]`, empty `sections` and `lines`), written
+  to `analysis.json.tmp`, read back, then renamed. The beats inside are refreshed from `song.json` whenever it is read.
+- **What the page shows**: the same rule as for a church song: `chart.pro` when the song has one, else the chords (the analysis
+  sheet), else "No Chart Yet". Without beats the Click is hidden in both libraries.
+- Songs that got beats from the removed hand-made tools keep them (same stored shape; meter 1 to 16 is accepted).
 ### Splitting a song (planned, needs an account)
 
 A stem-splitting service splits a recording into stems for a price per minute, and its key must stay on a server, so
@@ -457,18 +481,25 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   return; empty refused. A chart with no chord in brackets and no `{directive}` is plain text, shown monospaced and not transposed
   (a bracket counts as a chord only if it parses as a strict chord name: `[Chorus]` is not). A chart-only song (title + chart, no stems)
   can be created; stems cannot be added to it later (a new song is imported instead). When the chart editor merges its save replaces this.
-- **Beats (optional)**: see "Beats" above. Without beats the Click is hidden, in both libraries (nothing is drawn in its place).
+- **Beats (optional)**: without beats the Click is hidden, in both libraries (nothing is drawn in its place). Device songs get them from a
+  beat file (see "Beat and chords files"). Time signature labels: `4/4`, `6/8`, `12/8`. Storage is integer milliseconds; the player uses seconds.
 - **Partial restore**: a song whose `song.json` lists a stem that is missing has no audio at all (never a partial mix), shows as
   chart-only ("Stems missing" in Storage) and is not reopened in the player at launch.
 - **Delete**: asks once, names the song and its size, permanent ("It will be deleted from this device and can't be recovered. Frees 142 MB.").
   The folder is renamed into `.trash` first; only then the player closes, the song's key/tempo settings go and the trash is emptied.
-  Delete never full-swipes (swipe order: Rename, Delete); Storage rows and a folder that can't be opened also have a visible ⋯ menu with Delete. A folder that can't be opened is deleted through the same confirmation
+  Delete never full-swipes (swipe order: Edit, Delete; the long-press menu also has Edit…, which edits title, artist and key); Storage rows and a folder that can't be opened also have a visible ⋯ menu with Delete. A folder that can't be opened is deleted through the same confirmation
   ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
-- **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat" / "Chart only" / "Stems missing" / "Can't open
+- **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat · chords" / "Chart only" / "Stems missing" / "Can't open
   this song", or one "Nothing saved" row); church downloads are separate sections ("Church Downloads", with "Church downloads"
   = used of the 5 GB limit, so the limit never reads as the device's, then "Church Songs"); Remove All never touches device songs.
 
-**Shared test vectors**: a beat file with rows every 0.5 s from 1.5 s, downbeats at rows 0, 4 and 8 (9 rows, meter 4, `displayBpm` 120) = beats 1500 to 5500 ms, downbeats at indices 0, 4, 8, summary "120 bpm · 4/4 · 9 beats"; 10 rows with downbeats at 2 and 6 count 3, 4, 1, 2, 3, 4, 1, 2, 3, 4; downbeats at 4 and 8 give indices 0, 4, 8; a row `[-1, 0]`, times not increasing, `[0.1, 2]`, meter 0 or 17, `displayBpm` 29 or 301 refuse the file. `ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E; `DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
+**Shared test vectors**: a beat file with rows every 0.5 s from 1.5 s, downbeats at rows 0 and 4, 9 rows, meter 4, `displayBpm` 120 = beats
+1500 to 5500 ms, downbeats at indices 0 and 4 and 8, summary "120 bpm · 4/4 · 9 beats"; 10 rows with downbeats at 2 and 6 (meter 4) count
+3, 4, 1, 2, 3, 4, 1, 2, 3, 4; 10 rows with downbeats at 4 and 8 (meter 4) have downbeats at 0, 4, 8; 20 rows every 0.5 s with a 5 s duration
+keep the beats up to 5000 ms; a row `[-1, 0]`, `[1.0, 0]` after 2.5 s, `[0.1, 2]`, meter 0 or 17, `displayBpm` 29 or 301 refuse the file.
+A chords file with qualities `["maj","min","7","maj7","min7","hdim7","foo"]` and rows `[0,2,7,0] [2,4,6,1] [4,6,10,2] [6,8,-1,0] [8,10,0,4]
+[10,12,11,5] [12,14,1,6] [14,16,3,3]` spells `G F#m A#7 N Cm7 Bm7b5 C# D#maj7` in sharps and `G Gbm Bb7 N Cm7 Bm7b5 Db Ebmaj7` with a key file of F
+major (pitch class 5); basic names are `G F#m A# N Cm Bdim C# D#`.
 `ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E;
 `DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
 
@@ -484,3 +515,11 @@ Add an import debug extra equivalent to iOS `WORSHIPHUB_IMPORT` (zip or folder p
 **Offline polish (iOS, Android follows)**: Storage names every song of every saved church list (read from disk, not from the screen's church list). A refused or failed church switch uses the alert only (no second inline message). Removal and lapse alerts live on the root view so they show on any screen. Every church loader (songs, services, a service, chart and analysis files, stems and manifests) that is first to find the person removed runs the same removal cleanup once: the client tells `onChurchRemoved` (the gate and the file loaders), and the app handles repeats within 5 s once. The removed church's songs leave the screen before the fallback church takes its place. Offline coverage is what was opened or kept ready (opened songs, the next service's songs, visited service pages); more prefetching is an open decision. A signed-in person who left on This Device gets it again on the next launch (`OfflinePrefs.onDevice`). Storage names the churches that keep a song; audio two churches share has its own song id in each, so it shows as two rows while the stem files are stored once (hard links) and counted once. Choosing the church already on the account while a switch to another church is waiting cancels that switch, and returning to it from This Device goes through the same serial queue (the server is told this church first), so an overtaken switch never answers under its name. The church picker shows a spinner on the church being switched to and "Nothing saved" on offline rows without a saved copy; an undownloaded song says "Not downloaded" in the dock. Remove All asks "Remove all church downloads? Songs on This Device stay." When the server ends the session (401, or the person was removed from the church the session was in) the app signs out, deletes the church downloads and shows a "Signed Out" alert (This Device songs stay); signing out oneself shows no alert. Open-in goes through the same choice claim as a library tap: a later choice overtakes a delayed import and its app-owned copy is deleted. A library choice (church, This Device, the current church) is counted the moment it is tapped or confirmed, before any background work starts, so a later tap always wins whatever order the work runs in; the "Switching to <church>…" note goes as soon as a later choice or sign-out replaces it. Actions that need the server (requesting a sign-in code, signing in, Refresh Song) say "You're offline." without signal; "Not saved yet. Connect once to open it." is only for something that was never saved. A church song that failed to open offline opens again by itself when the network comes back.
 
 **Security (iOS, Android follows)**: the session token is in the Keychain as AfterFirstUnlockThisDeviceOnly (an older item is updated in place on read, nobody is signed out). Church content never leaves the app (no share, export or Files exposure; `LSSupportsOpeningDocumentsInPlace` false, no file sharing). Saved answers are excluded from backup and written with protection until first unlock; stems live in Caches (not backed up). No in-app Face ID lock (the system's per-app "Require Face ID" covers it). Follow-up (needs server work): "Sign out of all devices" on the web, to end a lost phone's session.
+
+## Android must change
+Android follows the iOS change to beats: drop the hand-made beat tools (the beat sheet with typed BPM, tap tempo, tap along, nudge and
+preview, and their entry points in the player and the song's About sheet, with their tests); keep songs that already have beats saved
+by them. Add the same readers for "Beat and chords files" (one place that can gain formats), with the same validation and the shared
+test vectors above; use a beat or chords file in an imported zip or folder (top level or `stems`) and say so in the import summary;
+add "Add / Replace / Remove Beat File…" and "… Chords File…" to a device song's page with the same preview before saving, and store the
+chords as `analysis.json` beside `song.json` (same shape and checked write); draw the chords when the song has no chart of its own.
