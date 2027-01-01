@@ -568,6 +568,18 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         reloadDevice()
     }
 
+    /** Saves the details on the model's own scope, so closing the dialog never cancels the write; a failure goes to [failed]. */
+    fun saveDeviceFacts(song: Song, title: String, artist: String?, key: String?, failed: (String) -> Unit) {
+        scope.launch {
+            try {
+                updateDeviceFacts(song, title, artist, key)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                failed(e.shownMessage)
+            }
+        }
+    }
+
     /** The beats a beat file gave a device song: written (checked first, one rename), then the open song is opened again so the click and bars are live. */
     suspend fun saveBeatFile(song: Song, beats: BeatFileResult) {
         require(song.isOnDevice)

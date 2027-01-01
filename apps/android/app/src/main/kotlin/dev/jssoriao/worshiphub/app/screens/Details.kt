@@ -19,22 +19,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.kit.Song
-import dev.jssoriao.worshiphub.kit.shownMessage
 import dev.jssoriao.worshiphub.music.ChartText
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 /** Title (required), artist and key of a device song. The key comes from a bottom sheet of the 24 keys, or None. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditDetails(model: AppModel, song: Song, note: (String) -> Unit, done: () -> Unit) {
-    val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf(song.title) }
     var artist by remember { mutableStateOf(song.artist.orEmpty()) }
     var key by remember { mutableStateOf(song.key) }
@@ -54,14 +49,7 @@ fun EditDetails(model: AppModel, song: Song, note: (String) -> Unit, done: () ->
                 enabled = title.isNotBlank(),
                 onClick = {
                     done()
-                    scope.launch {
-                        try {
-                            model.updateDeviceFacts(song, title, artist.ifBlank { null }, key)
-                        } catch (e: Exception) {
-                            if (e is CancellationException) throw e
-                            note(e.shownMessage)
-                        }
-                    }
+                    model.saveDeviceFacts(song, title, artist.ifBlank { null }, key, note)
                 },
             ) { Text("Save") }
         },
