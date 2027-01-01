@@ -58,7 +58,11 @@ struct LibraryView: View {
       .overlay { emptyState }
       .refreshable { await model.retry() }
       .searchable(text: $search, prompt: "Songs")
-      .navigationTitle(model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "Songs")
+      // scrolled away, search stays one tap away as a button
+      .searchToolbarBehavior(.minimize)
+      // a short large title; the library (a church's name can be long) on the line under it
+      .navigationTitle("Songs")
+      .navigationSubtitle(model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "")
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar {
         if model.showingDevice {
