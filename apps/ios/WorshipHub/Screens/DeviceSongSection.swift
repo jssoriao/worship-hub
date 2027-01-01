@@ -11,7 +11,7 @@ struct DeviceAwareChartView: View {
   @State private var text: String??
   /// the song has chords from a chords file (drawn when it has no chart of its own, as for a church song)
   @State private var hasChords = false
-  @State private var adding = false
+  @State private var writing = false
   var body: some View {
     if !song.isOnDevice {
       ChartView(song: song, serviceShift: serviceShift)
@@ -25,8 +25,13 @@ struct DeviceAwareChartView: View {
           ContentUnavailableView {
             Label("No Chart Yet", systemImage: "music.note.list")
           } actions: {
-            DeviceChartMenuButtons(song: song, hasChart: false)
+            Button("Write a Chart", systemImage: "square.and.pencil") { writing = true }
+              .buttonStyle(.primary)
+              .frame(minHeight: 44)
+            DeviceChartMenuButtons(song: song, hasChart: false, writing: .constant(false), showWrite: false)
           }
+          // one presenter: on the view, not on the button
+          .sheet(isPresented: $writing) { ChartEditorView(song: song).themedSheet() }
         case .some(.some(let text)):
           if ChartText.isPlain(text) { PlainChartView(text: text) } else { ChartView(song: song, serviceShift: serviceShift) }
         }
@@ -57,10 +62,16 @@ struct DeviceChartMenuButtons: View {
   @Environment(AppModel.self) private var model
   let song: Song
   let hasChart: Bool
+  /// set here, presented by the list that owns this (a presentation on a Group is copied onto every row)
+  @Binding var writing: Bool
+  var showWrite = true
   @State private var intake = false
   @State private var removing = false
   var body: some View {
     Group {
+      if showWrite, model.canEditChart(song) {
+        Button(hasChart ? "Edit Chart" : "Write a Chart", systemImage: "square.and.pencil") { writing = true }
+      }
       // each presentation hangs on its own button: on the Group, every row would get a copy that closes the other
       Button(hasChart ? "Replace Chart…" : "Add a Chart…", systemImage: "doc.badge.plus") { intake = true }
         .sheet(isPresented: $intake) { ChartIntakeSheet(song: song).themedSheet() }
@@ -245,6 +256,7 @@ struct DeviceSongSection: View {
   /// set here, presented by the About sheet's list (not by a row: rows off screen are not built, and a presentation on a
   /// Group is copied onto each section, so two of them opened and closed each other)
   @Binding var editing: Bool
+  @Binding var writing: Bool
   @Binding var deleting: Song?
   var body: some View {
     Group {
@@ -260,8 +272,8 @@ struct DeviceSongSection: View {
         if !song.hasStems, entry?.stemsMissing == true {
           Text("Stems aren't on this device.").foregroundStyle(Theme.mutedForeground)
         }
-        DeviceChartMenuButtons(song: song, hasChart: entry?.hasChart ?? false)
-        Button("Edit", systemImage: "pencil") { editing = true }
+        DeviceChartMenuButtons(song: song, hasChart: entry?.hasChart ?? false, writing: $writing)
+        Button("Edit Song Info", systemImage: "pencil") { editing = true }
       } footer: {
         Text("Saved on this device only.")
       }.themedRow()
