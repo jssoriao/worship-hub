@@ -61,12 +61,15 @@ struct DeviceChartMenuButtons: View {
   @State private var removing = false
   var body: some View {
     Group {
+      // each presentation hangs on its own button: on the Group, every row would get a copy that closes the other
       Button(hasChart ? "Replace Chart…" : "Add a Chart…", systemImage: "doc.badge.plus") { intake = true }
-      if hasChart { Button("Remove Chart", systemImage: "trash", role: .destructive) { removing = true }.foregroundStyle(Theme.destructive) }
-    }
-    .sheet(isPresented: $intake) { ChartIntakeSheet(song: song).themedSheet() }
-    .confirmationDialog("Remove the chart of \"\(song.title)\"?", isPresented: $removing, titleVisibility: .visible) {
-      Button("Remove Chart", role: .destructive) { Task { await model.removeDeviceChart(song) } }
+        .sheet(isPresented: $intake) { ChartIntakeSheet(song: song).themedSheet() }
+      if hasChart {
+        Button("Remove Chart", systemImage: "trash", role: .destructive) { removing = true }.foregroundStyle(Theme.destructive)
+          .confirmationDialog("Remove the chart of \"\(song.title)\"?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Remove Chart", role: .destructive) { Task { await model.removeDeviceChart(song) } }
+          }
+      }
     }
   }
 }
@@ -239,8 +242,10 @@ struct DeviceSongSection: View {
   let song: Song
   @State private var entry: DeviceLibrary.Entry?
   @State private var chords: String?
-  @State private var editing = false
-  @State private var deleting: Song?
+  /// set here, presented by the About sheet's list (not by a row: rows off screen are not built, and a presentation on a
+  /// Group is copied onto each section, so two of them opened and closed each other)
+  @Binding var editing: Bool
+  @Binding var deleting: Song?
   var body: some View {
     Group {
       if song.hasStems {
@@ -264,11 +269,10 @@ struct DeviceSongSection: View {
         Button("Delete Song", systemImage: "trash", role: .destructive) { deleting = song }.foregroundStyle(Theme.destructive)
       }.themedRow()
     }
+    // loading only (each section may run it; it only reads)
     .task(id: model.chartRevision[song.id, default: 0]) {
       entry = await model.deviceEntry(song)
       chords = await model.deviceChordsSummary(song)
     }
-    .sheet(isPresented: $editing) { EditDeviceSongSheet(song: song).themedSheet() }
-    .deleteSongDialog($deleting)
   }
 }
