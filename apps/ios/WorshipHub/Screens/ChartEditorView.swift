@@ -20,7 +20,11 @@ struct ChartEditorView: View {
   @FocusState private var focused: Bool
   private enum Page: String, CaseIterable { case edit = "Edit", preview = "Preview" }
 
-  private var dirty: Bool { initial != nil && text != initial }
+  private var dirty: Bool { initial.map { Self.same($0, text) == false } ?? false }
+  /// the same chart, whatever line endings the text view uses
+  private static func same(_ a: String, _ b: String) -> Bool {
+    a.replacingOccurrences(of: "\r\n", with: "\n") == b.replacingOccurrences(of: "\r\n", with: "\n")
+  }
   private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   private var tooLong: Bool { text.utf8.count > ChartFileText.maxBytes }
   /// the song is open in the player, so Mark Cue has a playhead to read
@@ -212,7 +216,10 @@ struct ChartEditorView: View {
 private struct DismissAttempt: UIViewControllerRepresentable {
   let attempted: () -> Void
   func makeUIViewController(context: Context) -> Probe { Probe(attempted) }
-  func updateUIViewController(_ controller: Probe, context: Context) { controller.attempted = attempted }
+  func updateUIViewController(_ controller: Probe, context: Context) {
+    controller.attempted = attempted
+    controller.attach()
+  }
   final class Probe: UIViewController {
     var attempted: () -> Void
     private var proxy: Proxy?
@@ -224,7 +231,12 @@ private struct DismissAttempt: UIViewControllerRepresentable {
     required init?(coder: NSCoder) { nil }
     override func viewDidAppear(_ animated: Bool) {
       super.viewDidAppear(animated)
-      guard proxy == nil, let controller = presentationController else { return }
+      attach()
+    }
+    /// Puts the proxy in front of the sheet's delegate, again if SwiftUI replaced it (it does when the sheet updates).
+    func attach() {
+      guard let controller = parent?.presentationController ?? presentationController else { return }
+      if let proxy, controller.delegate === proxy { return }
       let next = Proxy(original: controller.delegate) { [weak self] in self?.attempted() }
       proxy = next
       controller.delegate = next
