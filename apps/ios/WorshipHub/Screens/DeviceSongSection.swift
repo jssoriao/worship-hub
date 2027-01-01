@@ -32,6 +32,13 @@ struct DeviceAwareChartView: View {
           }
           // one presenter: on the view, not on the button
           .sheet(isPresented: $writing) { ChartEditorView(song: song).themedSheet() }
+          // testing in the simulator: WORSHIPHUB_EDIT_CHART=1 opens the editor from this empty state (the About sheet has its own hook)
+          .task {
+            #if DEBUG
+              let env = ProcessInfo.processInfo.environment
+              if env["WORSHIPHUB_EDIT_CHART"] == "1", env["WORSHIPHUB_ABOUT"] != "1", model.canEditChart(song) { writing = true }
+            #endif
+          }
         case .some(.some(let text)):
           if ChartText.isPlain(text) { PlainChartView(text: text) } else { ChartView(song: song, serviceShift: serviceShift) }
         }
