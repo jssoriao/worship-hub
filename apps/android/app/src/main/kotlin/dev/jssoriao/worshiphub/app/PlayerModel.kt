@@ -541,6 +541,10 @@ class PlayerModel(
             val known = at.filterNotNull()
             val spread = if (known.isEmpty()) 0 else known.max() - known.min()
             Log.d("player", "[step] ${known.size} of ${at.size} stems, ${spread} frames apart")
+            if (engine.clickOn) {
+                val (onset, peak) = engine.clickProbe()
+                Log.d("player", "[click] latest click began at ${"%.3f".format(onset)} s, peak ${"%.3f".format(peak)}")
+            }
         }
     }
 

@@ -111,6 +111,12 @@ class StemEngine {
 
     /** Where each stem's decoder is, in frames (testing: they must all be the same while playing). */
     val stemPositions: List<Long?> get() = mixer.stemPositions()
+    /** Testing: where the latest click began (seconds) and how loud it was, read from the rendered output. */
+    fun clickProbe(): Pair<Double, Float> {
+        val peak = mixer.clickPeak
+        mixer.clickPeak = 0f
+        return mixer.lastClickOnset.toDouble() / mixer.sampleRate to peak
+    }
 
     fun setGains(gains: List<Float>) = mixer.setGains(gains)
 

@@ -46,7 +46,7 @@ fun Root(model: AppModel, firstTab: String?) {
         AlertDialog(
             onDismissRequest = model::cancelSignOut,
             title = { Text("Sign Out?") },
-            text = { Text(SignOutText.message(model.offline)) },
+            text = { Text(SignOutText.message(model.signOutOffline)) },
             confirmButton = { TextButton(onClick = { model.run { model.confirmSignOut() } }) { Text("Sign Out") } },
             dismissButton = { TextButton(onClick = model::cancelSignOut) { Text("Cancel") } },
         )

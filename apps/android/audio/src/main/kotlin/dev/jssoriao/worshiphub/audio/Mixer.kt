@@ -2,6 +2,7 @@ package dev.jssoriao.worshiphub.audio
 
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -61,6 +62,12 @@ class Mixer(val sampleRate: Int) {
     @Volatile
     var clickVolume = 0.8f
 
+    /** Testing: the frame where the latest click began in the rendered output, and the loudest click sample since it was last read. */
+    @Volatile
+    var lastClickOnset = -1L
+        private set
+    @Volatile
+    var clickPeak = 0f
     /** the whole mix's volume, 0..1 */
     @Volatile
     var master = 1f
@@ -170,8 +177,10 @@ class Mixer(val sampleRate: Int) {
             if (first + sound.size <= start) continue
             val from = max(start, first)
             val to = min(end, first + sound.size)
+            if (first >= start) lastClickOnset = first
             for (f in from until to) {
                 val v = sound[(f - first).toInt()] * clickVolume
+                if (abs(v) > clickPeak) clickPeak = abs(v)
                 val k = (f - start).toInt() * 2
                 out[k] += v
                 out[k + 1] += v

@@ -382,7 +382,12 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** Sign Out asks once; the dialog is on the root. */
     var confirmingSignOut by mutableStateOf(false)
         private set
-    suspend fun requestSignOut() = requestEditorExit { confirmingSignOut = true }
+    /** Read from the system when the question opens, so a network lost a moment ago still counts. */
+    var signOutOffline by mutableStateOf(false)
+    suspend fun requestSignOut() = requestEditorExit {
+        signOutOffline = offline || !connection.online
+        confirmingSignOut = true
+    }
     fun cancelSignOut() {
         confirmingSignOut = false
     }
