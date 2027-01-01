@@ -1,22 +1,26 @@
 import SwiftUI
 import WorshipHubKit
 import WorshipHubTheme
-/// The top of each tab, the same on Songs and Services: the page's name as the large title and the account button on the right.
+/// The top of each tab, the same on Songs and Services: the open library's name (a church, or On This Device) as the large title,
+/// and the account button on the right. The page's name is in the tab bar.
 /// It owns what the account menu opens (Storage, the full church list).
 struct TabChrome: ViewModifier {
   let title: String
   @State private var showingStorage = false
   /// the full church list ("All Churches…" in the menu, from 5 churches)
   @State private var choosingChurch = false
+  @Environment(AppModel.self) private var model
+  private var library: String {
+    #if DEBUG
+      // testing in the simulator: WORSHIPHUB_LIBRARY_NAME=<name> stands in for the church's name (a long one, for the layout)
+      if let name = ProcessInfo.processInfo.environment["WORSHIPHUB_LIBRARY_NAME"] { return name }
+    #endif
+    return model.showingDevice ? "On This Device" : model.activeChurch?.name ?? title
+  }
   func body(content: Content) -> some View {
     content
-      .navigationTitle(title)
+      .navigationTitle(library)
       .toolbar {
-        // the bar's left: always the open library (the page's name is only the large title; scrolled up, it is not repeated here)
-        ToolbarItem(placement: .topBarLeading) { BarTitle(page: title) }
-          .sharedBackgroundVisibility(.hidden)
-        // nothing in the middle (no small page name once the large title scrolls up)
-        ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
         ToolbarItem(placement: .topBarTrailing) { AccountMenu(showingStorage: $showingStorage, choosingChurch: $choosingChurch) }
       }
       // on the page, not in the toolbar button (a destination there may be ignored)
@@ -61,20 +65,3 @@ struct AccountMenu: View {
 
 
 
-/// The left of a tab's bar: the open library's full name, always (the page's name when no library is known).
-private struct BarTitle: View {
-  @Environment(AppModel.self) private var model
-  let page: String
-  var body: some View {
-    let library = model.showingDevice ? "On This Device" : model.activeChurch?.name ?? ""
-    Text(library.isEmpty ? page : library)
-      .font(.subheadline.weight(.semibold))
-      .foregroundStyle(Theme.foreground)
-      // left-aligned in a fixed width, two lines for a long name
-      .lineLimit(2)
-      .multilineTextAlignment(.leading)
-      .fixedSize(horizontal: false, vertical: true)
-      .frame(width: 220, alignment: .leading)
-      .accessibilityAddTraits(.isHeader)
-  }
-}

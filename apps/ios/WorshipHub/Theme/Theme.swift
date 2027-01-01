@@ -58,7 +58,10 @@ enum Theme {
     let title: [NSAttributedString.Key: Any] = [.foregroundColor: ui(.foreground)]
     let bar = UINavigationBar.appearance()
     bar.titleTextAttributes = title
-    bar.largeTitleTextAttributes = title
+    // the large title is a church's name, which can be long: smaller than iOS's 34 pt so it fits
+    var large = title
+    large[.font] = UIFont.systemFont(ofSize: 23, weight: .bold)
+    bar.largeTitleTextAttributes = large
   }
 }
 
