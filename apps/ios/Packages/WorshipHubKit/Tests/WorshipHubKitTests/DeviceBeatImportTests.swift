@@ -1,7 +1,8 @@
 import Foundation
 import Testing
 @testable import WorshipHubKit
-private let wav = silentWAV(frames: 441_000)
+// 10 s of silence at 8 kHz: the length the tests need, in a small file (a large one starved the timing tests)
+private let wav = silentWAV(frames: 80_000, rate: 8000)
 private let grid = beatGrid(gridRows(count: 8, down: [0, 4]), duration: 60)
 private let chords = chordsFile(["[0, 2, 7, 0]", "[2, 4, 0, 1]"])
 private let key = keyFile()

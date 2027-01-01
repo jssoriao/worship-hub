@@ -10,12 +10,18 @@ final class Sim {
   let log = Log()
   var token = LibraryToken()
   var screen = "start"
-  func ask(_ name: String, delay: Int) async {
+  /// A choice is counted when it is made (as the app does at the tap), before its task runs.
+  func claim() -> LibraryToken {
     token.advance()
-    let captured = token
+    return token
+  }
+  /// choices that stay in progress until the test lets them finish (no timing: the order never depends on the machine's load)
+  var held: Set<String> = []
+  func ask(_ name: String, hold: Bool = false, captured: LibraryToken) async {
+    if hold { held.insert(name) }
     await queue.run(captured: captured, current: { self.token }) {
       self.log.events.append("\(name) start")
-      try? await Task.sleep(for: .milliseconds(delay))
+      while self.held.contains(name) { await Task.yield() }
       guard self.token.isCurrent(captured) else { return }
       self.screen = name
       self.log.events.append("\(name) wrote")
@@ -47,13 +53,15 @@ struct SerialAndDraftTests {
   @MainActor
   func deviceAfterQueuedChurches() async {
     let sim = Sim()
-    let b = Task { @MainActor in await sim.ask("B", delay: 80) }
-    try? await Task.sleep(for: .milliseconds(10))
-    let c = Task { @MainActor in await sim.ask("C", delay: 10) }
-    try? await Task.sleep(for: .milliseconds(10))
+    let tb = sim.claim()
+    let b = Task { @MainActor in await sim.ask("B", hold: true, captured: tb) }
+    await started("B start", sim.log)
+    let tc = sim.claim()
+    let c = Task { @MainActor in await sim.ask("C", captured: tc) }
     // "On This Device": advanced at once, applied at once
     sim.token.advance()
     sim.screen = "device"
+    sim.held.remove("B")
     await b.value
     await c.value
     #expect(sim.screen == "device")
@@ -66,12 +74,21 @@ struct SerialAndDraftTests {
   @MainActor
   func newestChurchWins() async {
     let sim = Sim()
-    let b = Task { @MainActor in await sim.ask("B", delay: 60) }
-    try? await Task.sleep(for: .milliseconds(10))
-    let c = Task { @MainActor in await sim.ask("C", delay: 5) }
+    let tb = sim.claim()
+    let b = Task { @MainActor in await sim.ask("B", hold: true, captured: tb) }
+    await started("B start", sim.log)
+    let tc = sim.claim()
+    let c = Task { @MainActor in await sim.ask("C", captured: tc) }
+    sim.held.remove("B")
     await b.value
     await c.value
     #expect(sim.log.events == ["B start", "C start", "C wrote"])
     #expect(sim.screen == "C")
   }
+}
+
+/// Waits (without a fixed sleep) until the log shows `event`, so the order never depends on how busy the machine is.
+@MainActor
+private func started(_ event: String, _ log: Log) async {
+  while !log.events.contains(event) { await Task.yield() }
 }
