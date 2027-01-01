@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (DebugLaunch.read(this, intent)) return restart()
+        model.checkImpulse()
         val setting = ThemeSetting(ThemePrefs(this)).also { themeSetting = it }
         setContent {
             val dark = setting.mode.resolvesDark()
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (DebugLaunch.read(this, intent)) return restart()
+        model.checkImpulse()
         themeSetting.choose(ThemePrefs(this).mode) // a debug launch may have set the theme
         val shared = sharedZip(intent)
         // handled once: a rotation or a return to the app must not import it again

@@ -196,8 +196,14 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     private val sweeping: Job = scope.launch(Dispatchers.IO) {
         device.cleanup()
         File(context.cacheDir, INCOMING).deleteRecursively()
-        DebugLaunch.impulsePath?.let { path ->
-            DebugLaunch.impulsePath = null
+    }
+
+    /** Debug only: `impulse <folder>` is read by the activity after this model exists, so the check runs from there, once the sweep is done. */
+    fun checkImpulse() {
+        val path = DebugLaunch.impulsePath ?: return
+        DebugLaunch.impulsePath = null
+        scope.launch(Dispatchers.IO) {
+            sweeping.join()
             val wav = dev.jssoriao.worshiphub.app.audio.DecodedStem.impulseFrame(File(path, "impulse.wav"))
             val m4a = dev.jssoriao.worshiphub.app.audio.DecodedStem.impulseFrame(File(path, "impulse.m4a"))
             android.util.Log.d("player", "impulse check wav $wav m4a $m4a difference ${kotlin.math.abs(wav - m4a)} frames")
