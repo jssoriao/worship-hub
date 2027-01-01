@@ -173,7 +173,7 @@ object BeatGridJson : BeatFileFormat {
     }
 
     /** The bytes as a JSON value, or null when they are not strict UTF-8 JSON (a leading byte-order mark is allowed). */
-    private fun parse(bytes: ByteArray): JsonElement? {
+    internal fun parse(bytes: ByteArray): JsonElement? {
         val start = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
         val text = try {
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -192,7 +192,7 @@ object BeatGridJson : BeatFileFormat {
     }
 
     /** A JSON number as a finite Double; not a boolean, string or null. */
-    private fun number(value: JsonElement?): Double? {
+    internal fun number(value: JsonElement?): Double? {
         val p = value as? JsonPrimitive ?: return null
         if (p is JsonNull || p.isString) return null
         val d = p.content.toDoubleOrNull() ?: return null
