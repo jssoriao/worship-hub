@@ -12,6 +12,9 @@ struct TabChrome: ViewModifier {
     content
       .navigationTitle(title)
       .toolbar {
+        // the open library, short, next to the account button (the church's slug in capitals)
+        ToolbarItem(placement: .topBarTrailing) { LibraryTag() }
+          .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) { AccountMenu(showingStorage: $showingStorage, choosingChurch: $choosingChurch) }
       }
       // on the page, not in the toolbar button (a destination there may be ignored)
@@ -54,3 +57,18 @@ struct AccountMenu: View {
   }
 }
 
+
+/// The open library in a word: the church's slug in capitals, or DEVICE for the songs on this device.
+private struct LibraryTag: View {
+  @Environment(AppModel.self) private var model
+  var body: some View {
+    let tag = model.showingDevice ? "DEVICE" : (model.activeChurch?.slug ?? "").uppercased()
+    if !tag.isEmpty {
+      Text(tag)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(Theme.mutedForeground)
+        .lineLimit(1)
+        .accessibilityLabel(model.showingDevice ? "On This Device" : model.activeChurch?.name ?? tag)
+    }
+  }
+}
