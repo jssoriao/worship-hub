@@ -19,10 +19,9 @@ No account needed. Each song is a folder in the app's files directory, `files/de
 `chart.pro`; the beats are inside `song.json`), managed by kit `DeviceLibrary`; the app's cache never holds them. Importing (`screens/Import.kt`,
 kit `ZipImport`, `ImportRules`, `ImportBudget`) takes a folder or audio files from the system picker, or a zip opened or
 shared to the app; every name, size and signature is checked (limits in `docs/native-apps.md`) and the copy is staged and
-moved into place. The About sheet of a device song opens Edit Details, Import Chart File, Edit Chart and Beats. The ChordPro
+moved into place. The About sheet of a device song opens Edit Details, Import Chart File, Edit Chart and Add Beat File. The ChordPro
 editor (`screens/ChartEditor.kt`; text rules in `music/ChartText.kt`, `ChartFile.kt`) also edits church charts for people the
-server allows (`kit/ChurchScope.kt`, `EditorExit.kt`). Beats (`screens/BeatsSheet.kt`, `music/BeatGrid.kt`, kit `BeatDraft`)
-come from a typed BPM and meter, Tap Tempo or Tap Along. Storage lists device songs apart from the church stems in the cache.
+server allows (`kit/ChurchScope.kt`, `EditorExit.kt`). Beats come only from a beat-grid JSON file (`music/BeatFile.kt`, the zip or folder import, or "Add Beat File..." in `screens/BeatFileUi.kt`). Storage lists device songs apart from the church stems in the cache.
 `MainActivity` (the launcher and the zip share filters) and `PlaybackService` (Media3's session filter, so the system controls reach it; other apps' controllers may only play, pause and seek) are the only exported components.
 
 Every stem must land on the same sample as the others. `DecodedStem` decodes with the system's codecs and places each

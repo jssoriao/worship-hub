@@ -6,7 +6,7 @@ system bars and Liquid Glass; Android: Material 3, see "Platform look"), but the
 the ones below. When a decision changes, change it here in the same pull request.
 
 v1 is for the worship team: practise with the stems, read charts, see services, and use all of it offline. The apps edit
-only ChordPro charts (see "ChordPro editor on the phone") and the beats of a song on the device; the rest of editing (chords and
+only ChordPro charts (see "ChordPro editor on the phone") and the beat file of a song on the device; the rest of editing (chords and
 lyrics from the analysis, sections, services, members) stays on the web.
 
 ## Building against the API
@@ -232,7 +232,7 @@ a song lives and what the song has, not the app's mode.
   Songs belong to their library: a device song is not moved into a church, and joining or leaving a church moves no
   songs (whether a device song can be copied into My Songs is open; the API has no route for it).
   A device song never touches the network, and what only a church has (Services, Refresh Song, church actions) is not
-  shown for it, as what only a device has (rename, import, remove, beats) is not shown for a church song. Opening a
+  shown for it, as what only a device has (rename, import, remove, beat file) is not shown for a church song. Opening a
   library closes the song open from the other one.
 
 ### On this device (no account)
@@ -250,7 +250,7 @@ a song lives and what the song has, not the app's mode.
   leaves nothing. Android shares a zip to the app (`ACTION_VIEW`, `ACTION_SEND`; the only other exported component is the PlaybackService, below) and asks
   before leaving the open library; loose audio files come through the picker only.
 - **Song details**: title (device songs may repeat a title), artist, key, BPM and meter; the About sheet has Edit Details,
-  Import Chart File, Edit Chart, Beats and Remove.
+  Import Chart File, Edit Chart, Add Beat File and Remove.
 - Nothing imported is uploaded anywhere. The person must have the right to use the audio (it stays on their device).
 - **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.crd`, `.txt`), paste lyrics and chords, or write one in the ChordPro editor, always through a preview; a chart with no chord in brackets and no directive is plain text (monospaced, not transposed); a song with a chart and no stems can be created ("A Chart Without Stems").
 - **Services**: not needed here (setlists on the device may come later).
@@ -259,13 +259,11 @@ a song lives and what the song has, not the app's mode.
 Android follows the iOS section "Standalone rules both apps follow (On This Device)" (iOS PR #166). Where it differs:
 - Audio: FLAC is kept; AIFF and CAF are iOS only (no Android decoder).
 - Display names: `DisplayName.clean` drops control characters (iOS turns them into a space); the title fallback is "Untitled", stems "Stem N".
-- No downbeat chooser: the first beat is bar 1 (a nudge keeps bar lines); the meters offered are 2, 3, 4, 5, 6, 7, 9, 12 (iOS allows 2 to 16, Android stops at 12).
 - The zip cap (4 GB, as iOS `maxZipBytes`) is enforced while the shared file is copied; there is no chart scan budget. Limits are decimal (2 GB, 8 GB, 1 GB free), as on iOS.
 - Android has a chart editor (iOS: stopgap, none yet). A chart in a zip that is too long or not text is counted as a skipped file.
 - `song.json` v1 on Android: no `schemaVersion`, `addedAt` in epoch ms, beats in `beats.json`; read and rewritten as v2 (beats inside `song.json`).
-- Heard position of a tap: the output's presentation timestamp (`AudioTrack.getTimestamp`) at the touch event's time, which equals position minus (now - event) minus output latency and I/O buffer.
 - Library switches run on the model's own scope (`AppModel.run`), so a dialog leaving the screen cannot cancel them; the account menu lists On This Device and each church.
-- Tap tempo needs 3 taps, restarts after a gap over 2 s; a tap-along grid continues at the median of the last 8 gaps (as iOS).
+- Beats: `song.json` v2 holds the beats (`beats.json` of v1 is read only to migrate); the beat file is picked with the system document picker (any file can be chosen, the reader decides).
 - Debug extras: `import <zip or folder>` (also when signed in, once the device list shows) and `impulse <folder>` (logs where `impulse.wav` and `impulse.m4a` land; within 2 frames).
 - PlaybackService is exported (Media3's session filter) so the system controls reach it; `onConnect` gives other controllers play, pause and seeking only.
 - iOS bug to fix there (not touched): the cue written at a minute boundary reads `0:60.0` for 59.96 s; Android gives `1:00.0`.
@@ -283,18 +281,26 @@ and bidirectional control characters are refused; line endings are normalised. A
 first (Cancel, Save or Replace Chart) and is not applied until then. A blank chart deletes the chart of a device song and
 is refused for a church song. The web's Chords and Lyrics edit modes come to the apps later, not now.
 
-### Beats (optional, off unless the person sets them)
-
-Most people only want a chart with lyrics and chords; the click and bars are extra.
-
-- **BPM and time signature**: typed, or the BPM tapped while listening ("Tap tempo"). The first beat is tapped (or the
-  song's start is used), and a steady grid is made from it.
-- **Tap along** (optional): tap every beat through the song, for songs whose tempo changes; the taps become the grid.
-- Stored like the manifest's `music` (beats, downbeats, bpm, meter): on iOS in `beats.json` next to `song.json` (bpm and meter
-  are also in `song.json`); on Android (schema v2) all of it is inside `song.json`, and `beats.json` is read only to migrate v1, so the click and the player work as they do for church songs. Tap Along needs at least 8
-  taps and carries the last tempo to the end of the song; typing a value after taps discards the taps. The click is
-  heard while editing and the saved grid comes back on Cancel. The Click button shows only for a song that has beats.
-
+### Beats (optional, from a beat file)
+Most people only want a chart with lyrics and chords; the click and bars are extra, and there is no beat editor (a typed tempo
+starts beat 1 at 0 s, which most songs do not). A device song has beats only from a **beat file** the person provides: found in
+an imported zip or folder (top level or a `stems` folder, one file, never treated as audio), or "Add Beat File..." /
+"Replace Beat File..." in the song's About sheet with the system file picker, shown as a preview (bpm, meter, number of beats)
+with Save / Replace; "Remove Beat" clears them. Church songs never get this (their beats come from the server).
+- **Format** (the one read so far, a beat-grid JSON file; one reader with one place to add formats): `schemaVersion` 1,
+  `summary.displayBpm`, `summary.meter.numerator`, `beats` = rows `[seconds, downbeat (1 or 0), confidence?]`; other keys ignored.
+  Preferred names `beat.json`, `beats.json`, `beat_grid.json`; other `.json` files are told apart by content (at most 12 looked at).
+- **Rules**: at most 2 MiB and 20,000 rows, strict UTF-8 JSON; every row a finite non-negative time with a 0 or 1 flag and a
+  time (whole ms) after the one before, else the whole file is refused; beats after the song's length are trimmed; at least 2
+  usable beats. A field that is present must be valid (`summary`, `meter`, `numerator`, `displayBpm`, null included): meter 1 to 16
+  (else "BadMeter"), bpm 30 to 300 (else "BadTempo"); only an absent field takes its default (meter 4, bpm = median gap).
+  Rows before the first downbeat are a pickup, the last beats of the bar before it (the server's `splitterAnalysis` rule); a file
+  with no downbeat starts a bar on its first beat and every `meter` beats.
+- **Import**: a file that is refused does not stop the import; the song is added without beats and the summary says why. A found
+  file shows in the summary ("12 stems · chart · beat").
+- **Stored** as integer milliseconds (beats, downbeats as indices, bpm, meter) in `song.json`, written crash-safe (temp file, read
+  back, one rename). Beats saved by the earlier tools stay readable and are never migrated or dropped. The Click button shows only
+  for a song that has beats, in both libraries.
 ### Splitting a song (planned, needs an account)
 
 A stem-splitting service splits a recording into stems for a price per minute, and its key must stay on a server, so
@@ -398,8 +404,6 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   back before the next church request (see "Offline rules"); the previous library and its offline copy stay. A switch overtaken after
   the server moved does the same. Offline, a church with a saved song list switches from its saved copy (see "Offline rules"). The church's songs list is
   cleared when the switch lands, so no other library's rows show. A signed-in person with no church can still choose On This Device.
-- **Beat draft** (iOS `BeatDraft`): the saved beats stay the draft while a tap along runs; Cancel brings them back untouched. Done
-  applies the chosen downbeat once. A downbeat shift of 0 never rebuilds bar lines, so reopening and saving keeps them.
 - **Device songs stay out of church features**: never in services, the Home next-service card, live mode, church storage or any
   request to the server.
 - **Id**: `dev_` + 24 chars of `0-9a-z`, checked with a loop (no regex). The folder name is the identity (`song.json` must hold the same id).
@@ -441,13 +445,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   return; empty refused. A chart with no chord in brackets and no `{directive}` is plain text, shown monospaced and not transposed
   (a bracket counts as a chord only if it parses as a strict chord name: `[Chorus]` is not). A chart-only song (title + chart, no stems)
   can be created; stems cannot be added to it later (a new song is imported instead). When the chart editor merges its save replaces this.
-- **Beats (optional)**: without beats the Click is hidden, in both libraries (nothing is drawn in its place). Device songs set them in the player (Beat button) or the song's
-  About sheet: typed BPM 30-300 and time signature (labels `4/4`, `6/8`, `12/8`), first beat, tap tempo, and tap along (at least 8 taps).
-  Tap tempo, tap along and Preview need tempo 100 % and key 0; the sheet shows "Reset Key and Tempo" when they are not. Preview plays
-  the song with the unsaved beats as a click and puts the saved beats and the click back when it ends. Cancel stops only playback
-  the sheet started itself (`SheetPlayback`); a song already playing when tap along starts keeps playing. A nudge earlier drops beats that would fall before 0 (spacing and bar lines of the rest stay); it never
-  stacks beats on 0. Heard position = `position - (now - eventTimestamp) - (outputLatency + ioBuffer)`.
-  Storage is integer milliseconds; the player uses seconds.
+- **Beats (optional)**: see "Beats" above. Without beats the Click is hidden, in both libraries (nothing is drawn in its place).
 - **Partial restore**: a song whose `song.json` lists a stem that is missing has no audio at all (never a partial mix), shows as
   chart-only ("Stems missing" in Storage) and is not reopened in the player at launch.
 - **Delete**: asks once, names the song and its size, permanent ("It will be deleted from this device and can't be recovered. Frees 142 MB.").
@@ -459,12 +457,10 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   = used of the 5 GB limit, so the limit never reads as the device's, then "Church Songs"); Remove All never touches device songs.
 
 **Shared test vectors**: `BeatGrid(120 bpm, 4, first 1.5 s, duration 4 s)` = beats 1500, 2000, 2500, 3000, 3500 ms, downbeats at indices 0 and 4;
-`TapTempo([0, 0.5, 1.0, 1.5])` = 120 bpm; `[0, 0.5, 1.0, 3.5]` restarts at the 2 s gap; gaps 0.5, 0.5, 0.6, 0.6 give median 0.55 = 109.1 bpm;
-`TapAlong` with 8 taps at 0.5 s, meter 4: downbeats at taps 0, 4, 8 and the grid continues at 0.5 s to the duration;
 `ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E;
 `DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
 
-**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal (offline with nothing saved for it: "Nothing saved for <church> yet", the device library stays); switching to another church offline works from its saved copy (see "Offline rules") and a church with nothing saved shows "Nothing saved for <church> yet". A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch. Saved beats stay the draft in the beat editor until BPM, time signature or first beat is typed, so tap-along timing is kept on save.
+**Switching rules** (iOS, Android follows): the confirmation takes the pending switch in its own button action, before the dialog's dismissal callback can clear it (a Compose dismiss can run first). Going back to the church already on the account shows its saved songs at once, with or without signal (offline with nothing saved for it: "Nothing saved for <church> yet", the device library stays); switching to another church offline works from its saved copy (see "Offline rules") and a church with nothing saved shows "Nothing saved for <church> yet". A cancelled import scan writes nothing and keeps no plan. Church screens (services) are keyed by the active church and drop an answer that arrives after a switch.
 
 **Android must change** to match: ids and `song.json` shape (`added` ms, `schemaVersion`), generated stem names, staged import and sweep,
 delete via trash, the zip contract above, `DisplayName` rule, hidden Click without beats, no cookies, M4A impulse check (AAC priming
