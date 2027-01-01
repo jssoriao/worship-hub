@@ -17,10 +17,10 @@ struct ServicesView: View {
     NavigationStack {
       List {
         if !upcoming.isEmpty {
-          Section("Coming Up") { ForEach(upcoming) { row($0).themedRow() } }
+          Section { ForEach(upcoming) { row($0).themedRow() } } header: { ListHeader(title: "Coming Up") }
         }
         if !past.isEmpty {
-          Section("Earlier") { ForEach(past) { row($0).themedRow() } }
+          Section { ForEach(past) { row($0).themedRow() } } header: { ListHeader(title: "Earlier") }
         }
       }
       .appList()

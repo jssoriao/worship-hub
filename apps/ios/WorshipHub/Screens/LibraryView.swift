@@ -9,6 +9,8 @@ struct LibraryView: View {
   @Environment(ThemeSetting.self) private var theme
   @State private var search = ""
   @State private var showingStorage = false
+  /// the full church list ("All Churches…" in the menu, from 5 churches)
+  @State private var choosingChurch = false
   /// the pages open over the list (a song's page)
   @State private var path: [Song] = []
   @State private var pick: ImportPick?
@@ -65,6 +67,9 @@ struct LibraryView: View {
         ToolbarItem(placement: .topBarTrailing) { accountMenu }
       }
       .navigationDestination(isPresented: $showingStorage) { StorageView() }
+      .sheet(isPresented: $choosingChurch) {
+        NavigationStack { ChurchPickerView(inSheet: true) }.presentationBackground { SheetBackground() }
+      }
       #if DEBUG
         // testing in the simulator: WORSHIPHUB_STORAGE=1 opens Storage
         .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_STORAGE"] == "1" { showingStorage = true } }
@@ -107,7 +112,7 @@ struct LibraryView: View {
       if let account = model.account {
         Section(account.email) {}
         // the libraries: this device, then the person's churches (one at a time, never mixed)
-        Section("Library") { LibraryMenuContent() }
+        Section("Library") { LibraryMenuContent(choosingChurch: $choosingChurch) }
       } else {
         Button("Sign In to a Church", systemImage: "person.crop.circle.badge.plus") { model.requestSwitch(.signIn) }
       }
@@ -195,15 +200,20 @@ struct SongDetailView: View {
       .sheet(isPresented: $showingFacts) {
         NavigationStack {
           List {
-            Section { Text(song.title).font(.title3.weight(.semibold)) }
-            if let artist = song.artist { LabeledContent("Artist", value: artist) }
-            if let key = song.key { LabeledContent("Key", value: key) }
-            if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
-            if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
-            LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
+            Section {
+              Text(song.title).font(.title3.weight(.semibold))
+              if let artist = song.artist { LabeledContent("Artist", value: artist) }
+              if let key = song.key { LabeledContent("Key", value: key) }
+              if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
+              if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
+              LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
+            } header: {
+              ListHeader(title: "Song")
+            }
+            .themedRow()
             if song.isOnDevice { DeviceSongSection(song: song, editing: $editingDevice, writing: $writingChart, deleting: $deletingDevice) }
           }
-          .sheetList()
+          .sheetGroupedList()
           .sheet(isPresented: $editingDevice) { EditDeviceSongSheet(song: song).themedSheet() }
           .sheet(isPresented: $writingChart) { if model.canEditChart(song) { ChartEditorView(song: song).themedSheet() } }
           .deleteSongDialog($deletingDevice)
@@ -225,7 +235,8 @@ struct SongDetailView: View {
           .navigationBarTitleDisplayMode(.inline)
           .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingFacts = false } } }
         }
-        .presentationDetents([.medium])
+        // a device song's About holds its files and actions: full height; a church song's is short
+        .presentationDetents(song.isOnDevice ? [.large] : [.medium, .large])
         .presentationBackground { SheetBackground() }
       }
   }

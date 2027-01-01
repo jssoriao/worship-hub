@@ -273,6 +273,8 @@ struct DeviceSongSection: View {
           DeviceDataFileButtons(song: song, kind: .beats, has: entry?.music != nil)
           LabeledContent("Chords", value: chords ?? "None")
           DeviceDataFileButtons(song: song, kind: .chords, has: chords != nil)
+        } header: {
+          ListHeader(title: "Beat and Chords")
         }.themedRow()
       }
       Section {
@@ -281,6 +283,8 @@ struct DeviceSongSection: View {
         }
         DeviceChartMenuButtons(song: song, hasChart: entry?.hasChart ?? false, writing: $writing)
         Button("Edit Song Info", systemImage: "pencil") { editing = true }
+      } header: {
+        ListHeader(title: "Chart and Song Info")
       } footer: {
         Text("Saved on this device only.")
       }.themedRow()

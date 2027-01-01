@@ -43,26 +43,10 @@ struct DeviceStorageSection: View {
   }
 }
 
-/// A Storage section's title: larger and brighter than the rows, with an icon and the section's size, so the songs under it never
-/// read as headings and the headings never read as songs.
+/// A Storage section's title: the shared list title, with its icon and the section's size.
 struct StorageHeader: View {
   let title: String
   let systemImage: String
   var total: Int64? = nil
-  var body: some View {
-    HStack(spacing: 8) {
-      Label(title, systemImage: systemImage)
-        .font(.headline)
-        .foregroundStyle(Theme.foreground)
-      Spacer()
-      if let total {
-        Text(total.sizeText).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.mutedForeground)
-      }
-    }
-    .textCase(nil)
-    .padding(.top, 12)
-    .padding(.bottom, 4)
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
-  }
+  var body: some View { ListHeader(title: title, systemImage: systemImage, value: total?.sizeText) }
 }

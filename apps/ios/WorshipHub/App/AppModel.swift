@@ -910,6 +910,7 @@ final class AppModel {
     await saved.removeAll()
     await files.removeAll()
     OfflinePrefs.forget()
+    RecentChurches.forget()
     api.clearWantedChurch()
     offlineChoice = nil
     account = nil
