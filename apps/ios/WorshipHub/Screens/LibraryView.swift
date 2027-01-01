@@ -8,13 +8,6 @@ struct LibraryView: View {
   @Environment(AppModel.self) private var model
   @Environment(ThemeSetting.self) private var theme
   @State private var search = ""
-  @State private var showingStorage = false
-  /// the search field is open, and the list is scrolled past it (then the bar shows a magnifier)
-  @State private var searching = false
-  @State private var scrolled = false
-  private var libraryName: String { model.showingDevice ? "On This Device" : model.activeChurch?.name ?? "Songs" }
-  /// the full church list ("All Churches…" in the menu, from 5 churches)
-  @State private var choosingChurch = false
   /// the pages open over the list (a song's page)
   @State private var path: [Song] = []
   @State private var pick: ImportPick?
@@ -30,6 +23,7 @@ struct LibraryView: View {
   var body: some View {
     NavigationStack(path: $path) {
       List {
+        TabHeader(title: "Songs", search: $search, prompt: "Songs")
         ForEach(shown) { song in
           NavigationLink(value: song) { SongRow(song: song, playing: model.player.song?.id == song.id) }
             .themedRow()
@@ -61,37 +55,13 @@ struct LibraryView: View {
       .safeAreaInset(edge: .top) { if model.isSignedIn || model.api.hasSession { OfflinePill() } }
       .overlay { emptyState }
       .refreshable { await model.retry() }
-      // the search bar at the top; scrolled away, a magnifier in the bar brings it back, ready to type
-      .searchable(text: $search, isPresented: $searching, prompt: "Songs")
-      .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 60 } action: { _, now in
-        withAnimation(.easeInOut(duration: 0.2)) { scrolled = now }
-      }
-      // the library's name in the bar, smaller than a large title, on two lines when it is long
-      .navigationTitle(libraryName)
-      .navigationBarTitleDisplayMode(.inline)
+      .modifier(TabChrome(title: "Songs"))
       .navigationDestination(for: Song.self) { SongDetailView(song: $0) }
       .toolbar {
         if model.showingDevice {
           ToolbarItem(placement: .topBarTrailing) { ImportMenu(pick: $pick) }
         }
-        ToolbarItem(placement: .principal) {
-          Text(libraryName).font(.headline).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
-        }
-        if scrolled && !searching {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button { searching = true } label: { Label("Search Songs", systemImage: "magnifyingglass") }
-          }
-        }
-        ToolbarItem(placement: .topBarTrailing) { accountMenu }
       }
-      .navigationDestination(isPresented: $showingStorage) { StorageView() }
-      .sheet(isPresented: $choosingChurch) {
-        NavigationStack { ChurchPickerView(inSheet: true) }.presentationBackground { SheetBackground() }
-      }
-      #if DEBUG
-        // testing in the simulator: WORSHIPHUB_STORAGE=1 opens Storage
-        .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_STORAGE"] == "1" { showingStorage = true } }
-      #endif
       .onChange(of: model.songPageRequest, initial: true) { _, song in
         guard let song else { return }
         path = [song]
@@ -125,27 +95,6 @@ struct LibraryView: View {
     }
   }
 
-  private var accountMenu: some View {
-    Menu {
-      if let account = model.account {
-        Section(account.email) {}
-        // the libraries: this device, then the person's churches (one at a time, never mixed)
-        Section("Library") { LibraryMenuContent(choosingChurch: $choosingChurch) }
-      } else {
-        Button("Sign In to a Church", systemImage: "person.crop.circle.badge.plus") { model.requestSwitch(.signIn) }
-      }
-      Button("Storage", systemImage: "internaldrive") { showingStorage = true }
-      Picker("Appearance", selection: Binding(get: { theme.mode }, set: { theme.choose($0) })) {
-        ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
-      }
-      .pickerStyle(.menu)
-      if model.isSignedIn {
-        Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { model.confirmingSignOut = true }
-      }
-    } label: {
-      Label("Libraries and Account", systemImage: "person.crop.circle")
-    }
-  }
 }
 
 /// One song in the list: its title, then artist and key; a mark while it is the open song.
