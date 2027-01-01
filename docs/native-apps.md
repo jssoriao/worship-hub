@@ -256,18 +256,29 @@ a song lives and what the song has, not the app's mode.
 - **Services**: not needed here (setlists on the device may come later).
 
 ### Android and the shared standalone rules
-Android follows the iOS section "Standalone rules both apps follow (On This Device)" (iOS PR #166). Where it differs:
-- Audio: FLAC is kept; AIFF and CAF are iOS only (no Android decoder).
-- Display names: `DisplayName.clean` drops control characters (iOS turns them into a space); the title fallback is "Untitled", stems "Stem N".
-- The zip cap (4 GB, as iOS `maxZipBytes`) is enforced while the shared file is copied; there is no chart scan budget. Limits are decimal (2 GB, 8 GB, 1 GB free), as on iOS.
-- Android has a chart editor (iOS: stopgap, none yet). A chart in a zip that is too long or not text is counted as a skipped file.
-- `song.json` v1 on Android: no `schemaVersion`, `addedAt` in epoch ms, beats in `beats.json`; read and rewritten as v2 (beats inside `song.json`).
-- Library switches run on the model's own scope (`AppModel.run`), so a dialog leaving the screen cannot cancel them; the account menu lists On This Device and each church.
-- Beats: `song.json` v2 holds the beats (`beats.json` of v1 is read only to migrate); the beat file is picked with the system document picker (any file can be chosen, the reader decides).
-- Beat file trimming: Android trims beats at the beat file's own `audio.durationSeconds` (when present), because it does not measure the copied stems; iOS trims at the song's length. The shared rule stays the song's length; Android's is the nearest value it has.
-- Debug extras: `import <zip or folder>` (also when signed in, once the device list shows) and `impulse <folder>` (logs where `impulse.wav` and `impulse.m4a` land; within 2 frames).
-- PlaybackService is exported (Media3's session filter) so the system controls reach it; `onConnect` gives other controllers play, pause and seeking only.
-- iOS bug to fix there (not touched): the cue written at a minute boundary reads `0:60.0` for 59.96 s; Android gives `1:00.0`.
+Android follows the iOS section "Standalone rules both apps follow (On This Device)" (iOS PR #166) and "Beats (optional, from a beat file)". Where it differs, and why:
+- **Audio**: FLAC is kept; AIFF and CAF are iOS only (Android has no decoder for them).
+- **Session token**: stored AES-256-GCM encrypted, with the key in the Android Keystore; the ciphertext is in private preferences. There is no Keychain and no "after first unlock" setting. Until the first unlock, Android's file-based encryption keeps app storage unreadable, so the app has no code for it.
+- **Backup (UNCERTAIN, John decides)**: the whole app is excluded from cloud backup and device transfer (`allowBackup=false`, `fullBackupContent=false`, data-extraction rules exclude every domain). iOS excludes only the token, saved church answers and stems. So an Android reinstall or a new phone loses every device song, chart and beat file. Reason: one rule that cannot leak church content or the token. Option: allow backup of the device songs folder only.
+- **Church content leaves the app nowhere**: no content provider, no FileProvider, no share or open-in of church files. Inbound share and "Open with" accept a zip only. `PlaybackService` is the one exported component besides the launcher activity (Media3's session filter); controllers other than the app and trusted system controllers may only play, pause and seek.
+- **Chart editor**: Android has the church chart editor (editors only); offline its Save is disabled and the draft is kept. A chart in a zip that is too long or not text is counted as a skipped file; there is no chart scan budget.
+- **Back button**: closes a sheet, then a picker, then leaves the page; in the editor it asks "Save your changes?". iOS has no hardware Back.
+- **Storage rows**: a visible Delete button on each row and on folders that can't be opened, no swipe rows.
+- **Pickers**: the system document picker; imports read content URIs, never file paths. Picked single audio files never carry a beat file (as on iOS); the song's "Add Beat File..." covers that.
+- **Limits**: the shared decimal numbers (2,000,000,000 bytes per file, 8,000,000,000 per song, 1,000,000,000 free, 4,000,000,000 for the zip file, 5,000 entries, 64 stems); the zip cap is enforced while the shared file is copied.
+- **Display names**: `DisplayName.clean` removes control and format characters (iOS turns controls into a space first); length and grapheme limits are the same. Fallbacks "Untitled" and "Stem N".
+- **Network**: a `ConnectivityManager` default-network callback (validated internet capability); "foreground" is the RESUMED lifecycle state.
+- **Words**: "this phone" where iOS says "this device".
+- **Deleting a device song**: renamed into `.trash`, then emptied; a failed rename leaves the song intact and reports failure.
+- **`song.json`**: v1 on Android had no `schemaVersion`, `added` as `addedAt` in epoch ms and beats in `beats.json`; it is read and rewritten as v2 (beats inside `song.json`).
+- **Library switches** run on the model's own scope (`AppModel.run`), so a dialog leaving the screen cannot cancel them; the account menu lists On This Device and each church.
+- **Beats**: there is no beat editor and no tap tool. Android reads the beat-grid JSON only. **iOS has more:** its branch also reads a chords JSON file and a key file ("Add / Replace / Remove Chords File...", "· chords" in the summary); Android does not yet (John decides whether it is a follow-up).
+  - Android has no audio decoder in the kit, so it trims beats past the song's end by the file's own `audio.durationSeconds` (when it has one), in the preview and in the save, so both counts agree; a file with no duration keeps all its beats. iOS trims at the length of the copied stems.
+  - A beat file in a zip is found after a single wrapper folder is removed (`Song/beats.json` works); the same wrapper rule as charts and audio. A UTF-8 byte-order mark before the JSON is accepted.
+  - About sheet rows for a device song with stems: "Beat" (None, or "130 bpm · 4/4 · 696 beats"), "Add Beat File..." / "Replace Beat File...", "Remove Beat" (asks once). The preview is "Add Beat File" / "Replace Beat File" with Save / Replace / Cancel. An unreadable file shows on the song's page: "That isn't a beat file this app can read. Try another file."
+  - A refused beat file in an import adds a line "<file>: <reason> The song was added without it."
+- **Debug extras**: `import <zip or folder>` (also when signed in, once the device list shows) and `impulse <folder>` (logs where `impulse.wav` and `impulse.m4a` land; within 2 frames). Release builds ignore them. Exported components and the release manifest are checked in unit tests and again on the built release APK.
+- **iOS bug to fix there (not touched)**: the cue written at a minute boundary reads `0:60.0` for 59.96 s; Android gives `1:00.0`.
 ### ChordPro editor on the phone (everyone)
 
 The first editing tool in the apps, for device songs and for church songs (editors and up, saved with the API's
@@ -457,7 +468,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   this song", or one "Nothing saved" row); church downloads are separate sections ("Church Downloads", with "Church downloads"
   = used of the 5 GB limit, so the limit never reads as the device's, then "Church Songs"); Remove All never touches device songs.
 
-**Shared test vectors**: `BeatGrid(120 bpm, 4, first 1.5 s, duration 4 s)` = beats 1500, 2000, 2500, 3000, 3500 ms, downbeats at indices 0 and 4;
+**Shared test vectors**: a beat file with rows every 0.5 s from 1.5 s, downbeats at rows 0, 4 and 8 (9 rows, meter 4, `displayBpm` 120) = beats 1500 to 5500 ms, downbeats at indices 0, 4, 8, summary "120 bpm · 4/4 · 9 beats"; 10 rows with downbeats at 2 and 6 count 3, 4, 1, 2, 3, 4, 1, 2, 3, 4; downbeats at 4 and 8 give indices 0, 4, 8; a row `[-1, 0]`, times not increasing, `[0.1, 2]`, meter 0 or 17, `displayBpm` 29 or 301 refuse the file. `ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E; `DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
 `ChartFileText.validate` accepts UTF-8 and UTF-16 with BOM, refuses a NUL byte and 512 KB + 1, removes U+202E;
 `DisplayName.clean("a\u200Bb\u202Ec")` = "abc", empty = "Untitled" with fallback.
 
