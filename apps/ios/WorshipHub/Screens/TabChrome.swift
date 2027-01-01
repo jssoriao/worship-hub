@@ -5,20 +5,15 @@ import WorshipHubTheme
 /// It owns what the account menu opens (Storage, the full church list).
 struct TabChrome: ViewModifier {
   let title: String
-  /// the large title has scrolled up into the bar
-  @State private var scrolled = false
   @State private var showingStorage = false
   /// the full church list ("All Churches…" in the menu, from 5 churches)
   @State private var choosingChurch = false
   func body(content: Content) -> some View {
     content
       .navigationTitle(title)
-      .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: { _, now in
-        withAnimation(.easeInOut(duration: 0.2)) { scrolled = now }
-      }
       .toolbar {
-        // the bar's middle: the open library while the large title shows, the page's name once it has scrolled up into the bar
-        ToolbarItem(placement: .principal) { BarTitle(page: title, scrolled: scrolled) }
+        // the bar's middle: always the open library (the page's name is only the large title; scrolled up, it is not repeated here)
+        ToolbarItem(placement: .principal) { BarTitle(page: title) }
         ToolbarItem(placement: .topBarTrailing) { AccountMenu(showingStorage: $showingStorage, choosingChurch: $choosingChurch) }
       }
       // on the page, not in the toolbar button (a destination there may be ignored)
@@ -63,20 +58,17 @@ struct AccountMenu: View {
 
 
 
-/// The middle of a tab's bar: the open library's full name at the top of the page (the large title is below it), the page's name once
-/// the large title has scrolled up into the bar.
+/// The middle of a tab's bar: the open library's full name, always (the page's name when no library is known).
 private struct BarTitle: View {
   @Environment(AppModel.self) private var model
   let page: String
-  let scrolled: Bool
   var body: some View {
     let library = model.showingDevice ? "On This Device" : model.activeChurch?.name ?? ""
-    Text(scrolled || library.isEmpty ? page : library)
-      .font(scrolled ? .headline : .subheadline.weight(.semibold))
-      .foregroundStyle(scrolled ? Theme.foreground : Theme.mutedForeground)
+    Text(library.isEmpty ? page : library)
+      .font(.headline)
+      .foregroundStyle(Theme.foreground)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
-      .contentTransition(.opacity)
       .accessibilityAddTraits(.isHeader)
   }
 }
