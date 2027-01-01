@@ -4,6 +4,7 @@ import dev.jssoriao.worshiphub.music.BeatCandidate
 import dev.jssoriao.worshiphub.music.BeatChoice
 import dev.jssoriao.worshiphub.music.BeatFile
 import dev.jssoriao.worshiphub.music.BeatFileChoice
+import dev.jssoriao.worshiphub.music.BeatFileException
 import dev.jssoriao.worshiphub.music.BeatFileResult
 import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.music.ChartFile
@@ -28,7 +29,11 @@ import java.util.UUID
  * An import is built in `.staging/<uuid>`, checked, and moved into place with one rename, so a song folder is whole or not
  * there. A delete moves the folder into `.trash` first. [cleanup] empties both at app start and removes folders an import left half done.
  */
-class DeviceLibrary(private val root: File) {
+class DeviceLibrary(
+    private val root: File,
+    /** The length in seconds of an audio file, or null when it can't be read (the app measures with the system's readers). */
+    private val measure: ((File) -> Double?)? = null,
+) {
     /**
      * What is kept about a device song besides its files (`song.json`, schema version 2). A file with no version is version 1:
      * it had `addedAt` (epoch ms) for `added` and no beats (they lived in `beats.json`); both are read and rewritten as 2.
@@ -235,6 +240,25 @@ class DeviceLibrary(private val root: File) {
         }
     }
 
+    private fun trimmedToStems(beat: BeatFileResult?, stems: List<Entry.Stem>, folder: File): BeatFileResult? {
+        val measure = measure ?: return beat
+        if (beat == null) return null
+        val length = stems.mapNotNull { measure(File(folder, it.file)) }.maxOrNull() ?: return beat
+        return try {
+            beat.trimmedTo(length)
+        } catch (_: BeatFileException) {
+            // nothing of the grid fits inside the song: the song is added without beats
+            null
+        }
+    }
+
+    /** The song's length in seconds: its longest stem, measured. Null when it has no stems, can't be read or nothing measures. */
+    fun songLength(id: String): Double? {
+        val measure = measure ?: return null
+        val entry = entry(id) ?: return null
+        return entry.stems.mapNotNull { measure(File(File(root, "$id/stems"), it.file)) }.maxOrNull()
+    }
+
     private class Built(val stems: List<Entry.Stem>, val chart: String?, val skipped: Int = 0, val beat: BeatFileResult? = null)
 
     /**
@@ -253,7 +277,8 @@ class DeviceLibrary(private val root: File) {
             built.chart?.let { writeAtomic(File(staged, "chart.pro"), it) }
             // the song's key is the imported chart's `{key: X}` (the same rule as a chart replace)
             val chartKey = built.chart?.let { ChartFileText.key(it) }?.let { dev.jssoriao.worshiphub.music.Key.of(it) }?.name
-            val beat = built.beat
+            // beats after the end of the song (the measured length of its longest stem) are left out
+            val beat = trimmedToStems(built.beat, built.stems, stemsFolder)
             val entry = Entry(
                 id, DisplayName.clean(title), added = System.currentTimeMillis(), key = chartKey, stems = built.stems, schemaVersion = SCHEMA,
                 bpm = beat?.bpm, meter = beat?.meter, beats = beat?.grid?.beats, downbeats = beat?.grid?.downbeats,
@@ -695,7 +720,8 @@ class DeviceLibrary(private val root: File) {
                     skipped++
                 }
             }
-            return Scan(out, skipped, BeatFileChoice.choose(candidates))
+            // a scan never trims by the file's own duration: the measured length of the copied stems does
+            return Scan(out, skipped, BeatFileChoice.choose(candidates, useFileDuration = false))
         }
         /** A small plain file read into memory (never a link), or null when it is not there or over the beat-file cap. */
         private fun readSmall(f: File): ByteArray? = runCatching {

@@ -53,7 +53,8 @@ fun rememberBeatFile(model: AppModel, song: Song, replaces: Boolean, note: (Stri
                 try {
                     staged = withContext(Dispatchers.IO) {
                         val bytes = readPickedBeatFile(context, uri) ?: throw IllegalStateException()
-                        BeatFile.read(bytes)
+                        // beats after the end of the song (its longest stem, measured) are left out; else the file's own length is used
+                        BeatFile.read(bytes, model.device.songLength(song.id))
                     }
                 } catch (e: BeatFileException) {
                     note(e.message ?: BeatFileError.NotABeatFile.message)

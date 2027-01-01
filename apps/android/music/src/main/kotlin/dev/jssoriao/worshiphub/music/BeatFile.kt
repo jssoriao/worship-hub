@@ -17,6 +17,18 @@ import kotlin.math.roundToLong
 data class BeatFileResult(val bpm: Double, val meter: Int, val grid: BeatGrid.Grid, val trimmed: Int = 0) {
     /** "130 bpm · 4/4 · 696 beats" */
     val summary: String get() = BeatFile.describe(bpm, meter) + " · ${grid.beats.size} beat" + if (grid.beats.size == 1) "" else "s"
+
+    /**
+     * The same beats with the ones after `seconds` (the song's measured length) left out. Throws [BeatFileException] when fewer
+     * than 2 are left. A length that is not a positive number, or one the beats all fit in, changes nothing.
+     */
+    fun trimmedTo(seconds: Double): BeatFileResult {
+        if (!seconds.isFinite() || seconds <= 0) return this
+        val keep = grid.beats.takeWhile { it / 1000.0 <= seconds }.size
+        if (keep == grid.beats.size) return this
+        if (keep < 2) throw BeatFileException(BeatFileError.NoBeats)
+        return copy(grid = BeatGrid.Grid(grid.beats.subList(0, keep), grid.downbeats.filter { it < keep }), trimmed = trimmed + (grid.beats.size - keep))
+    }
 }
 
 /** Why a beat file was refused, in words a person can be shown (the same words as on iOS). */

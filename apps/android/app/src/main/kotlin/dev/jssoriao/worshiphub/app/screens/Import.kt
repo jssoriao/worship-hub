@@ -264,7 +264,7 @@ private fun foundInTree(context: Context, uri: Uri): PickedFiles {
             skipped++
         }
     }
-    return PickedFiles(out, root.name ?: "", skipped, BeatFileChoice.choose(candidates))
+    return PickedFiles(out, root.name ?: "", skipped, BeatFileChoice.choose(candidates, useFileDuration = false))
 }
 /** Picked audio files: single stems. One file names the song. */
 private fun foundInFiles(context: Context, uris: List<Uri>): PickedFiles {

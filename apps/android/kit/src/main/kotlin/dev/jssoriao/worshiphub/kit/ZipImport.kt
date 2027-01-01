@@ -362,7 +362,7 @@ internal object ZipImport {
                 runCatching { inflate(raf, w.info, out, limits, own) }.map { out.toByteArray() }.getOrNull()
             }
         }
-        return BeatFileChoice.choose(candidates) to (json.size - candidates.size)
+        return BeatFileChoice.choose(candidates, useFileDuration = false) to (json.size - candidates.size)
     }
 
     /** A character a name may not hold: control and format characters (bidi marks, zero-width). */

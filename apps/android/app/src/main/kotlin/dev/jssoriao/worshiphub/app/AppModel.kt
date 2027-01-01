@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.jssoriao.worshiphub.app.audio.StemLength
 import dev.jssoriao.worshiphub.app.screens.StemImport
 import dev.jssoriao.worshiphub.kit.Account
 import dev.jssoriao.worshiphub.kit.ApiError
@@ -105,7 +106,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     val saved = SavedStore(File(context.filesDir, "saved"))
 
     /** songs on this device only: no account, outside every church */
-    val device = DeviceLibrary(File(context.filesDir, "device"))
+    val device = DeviceLibrary(File(context.filesDir, "device"), measure = StemLength::seconds)
 
     /** a signed-in person chose this device's songs instead of a church */
     var onDevice by mutableStateOf(false)
