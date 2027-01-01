@@ -163,4 +163,28 @@ class ChartJournalTest {
         assertNotNull(library.entry(id))
         assertEquals(oldChart, library.chart(id))
     }
+    @Test
+    fun aRemovalKeepsItsMarkerUntilTheTrashIsReallyDeleted() {
+        val library = DeviceLibrary(root)
+        val id = library.createChartOnly("T", oldChart).id
+        val trash = File(File(root, id), "chart.pro.trash")
+        // something that cannot be deleted sits where the removed chart goes (a non-empty folder)
+        library.faults = {
+            if (it == DeviceLibrary.ChartStep.RemoveRenamed) {
+                trash.delete()
+                trash.mkdirs()
+                File(trash, "x").writeText("x")
+            }
+        }
+        assertTrue(runCatching { library.removeChart(id) }.isFailure)
+        assertTrue(File(File(root, id), "chart.op").isFile)
+        library.faults = null
+        // the chart the person removed is not put back, however often the song is read
+        assertNull(DeviceLibrary(root).chart(id))
+        assertTrue(File(File(root, id), "chart.op").isFile)
+        // once the obstacle is gone the next read finishes the removal and clears the marker
+        trash.deleteRecursively()
+        assertNull(DeviceLibrary(root).chart(id))
+        assertTrue(leftovers(id).isEmpty())
+    }
 }

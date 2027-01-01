@@ -526,6 +526,8 @@ class DeviceLibrary(private val root: File) {
                 }
                 fault(ChartStep.RemoveRenamed)
                 trashed.delete()
+                // the marker stays until the chart is really gone, else recovery would put back a chart the person removed
+                if (exists(trashed)) throw java.io.IOException("could not delete the removed chart")
                 fault(ChartStep.RemoveTrashDeleted)
             }
             else -> {
