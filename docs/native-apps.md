@@ -245,9 +245,9 @@ a song lives and what the song has, not the app's mode.
   them; Storage shows them apart and removes one only when asked.
 - **Android import checks**: a zip is copied to a temporary file in the app's cache and read from its central directory
   by the app's own reader (a name with `..`, an absolute name, a drive letter, control or format characters, a part over 255 bytes, or a symlink is skipped and counted, never read; `__MACOSX`, dot files and non-audio entries are skipped too, all reported as "N files weren't imported"; the first folder level groups the stems). At most 64
-  stems, 2 GiB per file, 8 GiB per song (the zip's copy and its inflated bytes share that budget) and 5000 zip entries; the phone must keep 1 GB free; a file must start like its extension says (WAV, MP3 frame or ID3, AAC
+  stems, 2 GB per file, 8 GB per song (the zip's copy and its inflated bytes share that budget), a 4 GB zip (checked while it is copied) and 5000 zip entries; the phone must keep 1 GB free; a file must start like its extension says (WAV, MP3 frame or ID3, AAC
   ADTS, M4A, FLAC). A song is written to a staging folder and moved into place when complete, so a failed import
-  leaves nothing. Android shares a zip to the app (`ACTION_VIEW`, `ACTION_SEND`; no other component is exported) and asks
+  leaves nothing. Android shares a zip to the app (`ACTION_VIEW`, `ACTION_SEND`; the only other exported component is the PlaybackService, below) and asks
   before leaving the open library; loose audio files come through the picker only.
 - **Song details**: title (device songs may repeat a title), artist, key, BPM and meter; the About sheet has Edit Details,
   Import Chart File, Edit Chart, Beats and Remove.
@@ -260,7 +260,7 @@ Android follows the iOS section "Standalone rules both apps follow (On This Devi
 - Audio: FLAC is kept; AIFF and CAF are iOS only (no Android decoder).
 - Display names: `DisplayName.clean` drops control characters (iOS turns them into a space); the title fallback is "Untitled", stems "Stem N".
 - No downbeat chooser: the first beat is bar 1 (a nudge keeps bar lines); the meters offered are 2, 3, 4, 5, 6, 7, 9, 12 (iOS allows 2 to 16, Android stops at 12).
-- No separate zip cap (iOS `maxZipBytes`) and no chart scan budget; the zip's copy shares the 8 GB budget.
+- The zip cap (4 GB, as iOS `maxZipBytes`) is enforced while the shared file is copied; there is no chart scan budget. Limits are decimal (2 GB, 8 GB, 1 GB free), as on iOS.
 - Android has a chart editor (iOS: stopgap, none yet). A chart in a zip that is too long or not text is counted as a skipped file.
 - `song.json` v1 on Android: no `schemaVersion`, `addedAt` in epoch ms, beats in `beats.json`; read and rewritten as v2 (beats inside `song.json`).
 - Heard position of a tap: the output's presentation timestamp (`AudioTrack.getTimestamp`) at the touch event's time, which equals position minus (now - event) minus output latency and I/O buffer.

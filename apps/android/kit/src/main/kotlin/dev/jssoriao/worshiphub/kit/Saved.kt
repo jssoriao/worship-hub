@@ -132,8 +132,11 @@ class SavedStore(private val root: File) {
                         save(key, bytes, it.header("ETag"))
                     }
                     304 -> data(key)
-                    404 -> null.also { remove(key) }
-                    else -> throw api.fileFailure(it.code, it.header("Content-Type"))
+                    404 -> null.also {
+                        if (!guard()) throw CancellationException("The library changed")
+                        remove(key)
+                    }
+                    else -> throw api.fileFailure(it.code, it.header("Content-Type"), it.peekBody(4096).string())
                 }
             }
         } catch (e: IOException) {

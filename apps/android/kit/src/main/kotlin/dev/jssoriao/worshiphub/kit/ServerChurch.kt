@@ -98,7 +98,10 @@ class ChurchGate(private val server: ServerChurch, private val tokens: TokenStor
         } catch (e: IOException) {
             throw (e as? GateError)?.error ?: ApiError.ChurchNotSynced
         }
-        response.use { activeChurchAnswer(it.code, SessionVerdict.isJson(it.header("Content-Type")), tokens) }
+        response.use {
+            val type = it.header("Content-Type")
+            activeChurchAnswer(it.code, SessionVerdict.isJson(type), SessionVerdict.isOurs(type, it.peekBody(4096).string()), tokens)
+        }
     }
     companion object {
         private const val SET_ACTIVE = "/api/auth/organization/set-active"
@@ -112,16 +115,16 @@ class ChurchGate(private val server: ServerChurch, private val tokens: TokenStor
         /** The calls about the account, not a church. Anything else is gated (the safe default). */
         fun isAccountPath(path: String) = path in OPEN_PATHS || OPEN_PREFIXES.any { path.startsWith(it) }
         /** What a set-active answer means. Shared by the gate and `setActiveChurch`. */
-        fun activeChurchAnswer(status: Int, ourJson: Boolean, tokens: TokenStore) {
+        fun activeChurchAnswer(status: Int, json: Boolean, ourError: Boolean, tokens: TokenStore) {
             when {
                 status in 200..299 -> return
-                status == 401 -> if (ourJson) {
+                status == 401 -> if (ourError) {
                     tokens.save(null)
                     throw ApiError.SignedOut
                 } else {
                     throw ApiError.Unreachable
                 }
-                status == 400 || status == 403 || status == 404 -> throw if (ourJson) ApiError.NotInChurch else ApiError.Unreachable
+                status == 400 || status == 403 || status == 404 -> throw if (json) ApiError.NotInChurch else ApiError.Unreachable
                 else -> throw ApiError.Unreachable
             }
         }

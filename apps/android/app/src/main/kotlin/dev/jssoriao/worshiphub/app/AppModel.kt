@@ -135,24 +135,48 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** Whether the song's chart can be edited by this person here: a device song always; a church song when the server allows. */
     fun mayEdit(song: Song): Boolean = song.isOnDevice || (!showingDevice && canEditCharts)
 
+    /** Which library answers belong to; every church loader checks it after each wait. */
+    val scopes = ScopeTracker()
     /** the open song, docked on every screen */
     val player = PlayerModel(
         context, api, saved, StemFiles(api, File(context.cacheDir, "stems")), device, SongPrefs(context), OfflinePrefs(context), Connection(context),
+        scopes, { sessionEnded() },
     )
     private var lastLoad = 0L
     val activeChurch: Church? get() = churches.firstOrNull { it.id == account?.activeChurchId }
     private val scope = MainScope()
     private val connection = Connection(context)
     private var preparing: Job? = null
+    private var preparingScope: ChurchScope? = null
 
-    /** Which library answers belong to; every church loader checks it after each wait. */
-    val scopes = ScopeTracker()
     /** Library choices run one after another, in the order they were asked; a choice overtaken by a newer one never starts. */
     private val queue = ChoiceQueue()
     /** Takes the token when the choice is asked (tap or confirm), then runs `work` in turn, if no newer choice came meanwhile. */
     private suspend fun asked(work: suspend (ChurchScope) -> Unit): Boolean {
         val claim = scopes.claim()
+        preparing?.cancel()
         return queue.run(LibraryToken(claim.generation), scopes::token) { work(claim) }
+    }
+    /**
+     * A loader found out the server ended the session (the API's own 401). One handler for all of them: church playback
+     * closes, every church answer and stem goes, "Signed Out" shows. It is not a library choice, so nothing overtakes it.
+     */
+    fun sessionEnded() {
+        scope.launch { endSession(serverEnded = true) }
+    }
+    /**
+     * A song file of the church on screen, asked again and saved. The library is captured now; a choice made meanwhile stops
+     * the request's write or removal. A session the server ended goes through [sessionEnded].
+     */
+    suspend fun refreshChurchFile(songId: String, path: String): ByteArray? {
+        val asked = scopes.capture()
+        val guard = { scopes.isCurrent(asked) }
+        try {
+            return saved.refreshFile(api, songId, path, guard)
+        } catch (e: ApiError.SignedOut) {
+            if (guard()) sessionEnded()
+            throw e
+        }
     }
     private val startLock = Mutex()
     private val libraryPrefs = LibraryPrefs(context)
@@ -449,11 +473,18 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             problem = "Another import is running."
             return
         }
+        // the choice is claimed when the share arrives: a library chosen during a long copy overtakes this import
+        val claim = scopes.claim()
+        preparing?.cancel()
         val copy = copyToCache(uri) ?: return
+        if (!scopes.isClaimCurrent(claim)) {
+            copy.delete()
+            return
+        }
         // the copy is deleted however this ends: refused, cancelled at "Stop playing?", overtaken by a later choice, or failed
         val ready: suspend () -> Unit = {
             val ran = try {
-                asked {
+                queue.run(LibraryToken(claim.generation), scopes::token) {
                     openDevice()
                     importState.title = title
                     importState.zip = copy
@@ -591,6 +622,11 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         problem = null
         lastLoad = System.currentTimeMillis()
         val hadSession = api.hasSession
+        // a loader cleared the token (a definite end) but church state is still here: clean it and say so
+        if (!hadSession && (account != null || saved.data(SavedKey.ACCOUNT) != null)) {
+            endSession(serverEnded = true)
+            return
+        }
         if (hadSession && account == null) restoreSaved()
         // the last library the person chose (an automatic fallback to the device is not remembered)
         onDevice = hadSession && libraryPrefs.onDevice
@@ -661,7 +697,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** The server could not be asked: the saved church, this device's songs, or (after 14 days) neither. */
     private suspend fun startUnreachable() {
         offline = true
-        when (StartPlan.decide(hasSavedChurch = activeChurch != null, leaseAllows = leaseAllows(), outcome = StartPlan.Outcome.Unreachable)) {
+        when (StartPlan.decide(hasSavedChurch = activeChurch?.let { hasSavedSongs(it.id) } == true, leaseAllows = leaseAllows(), outcome = StartPlan.Outcome.Unreachable)) {
             StartPlan.Lapse -> lapse()
             StartPlan.ShowSavedChurch -> if (onDevice) reloadDevice() else {
                 val church = account?.activeChurchId
@@ -680,7 +716,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     private fun restoreSaved() {
         account = saved.value(Account.serializer(), SavedKey.ACCOUNT)
         churches = saved.value(ListSerializer(Church.serializer()), SavedKey.CHURCHES).orEmpty()
-        if (account != null && !libraryPrefs.onDevice && activeChurch != null && leaseAllows()) {
+        if (account != null && !libraryPrefs.onDevice && activeChurch?.let { hasSavedSongs(it.id) } == true && leaseAllows()) {
             val scope = scopes.advance(account?.activeChurchId)
             songs = saved.value(SONGS, savedKey(SavedKey.SONGS, scope.churchId)).orEmpty()
             phase = Phase.Ready
@@ -726,11 +762,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     /** The app came back to the screen: check what changed (at most every 30 s). */
     suspend fun refresh() {
         if (phase == Phase.Starting || loadingSongs || System.currentTimeMillis() - lastLoad < 30_000) return
-        if (onDevice) {
-            if (isSignedIn) start()
-            return
-        }
-        if (phase == Phase.Ready) loadSongs()
+        // signed in: the session, the church list and the lease are checked again, then the library reloads
+        if (isSignedIn) start() else if (phase == Phase.Ready) loadSongs()
     }
 
     suspend fun requestCode(email: String): Boolean {
@@ -879,13 +912,10 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                         (api.account() ?: throw ApiError.SignedOut).also { if (overtaken(claim, previous)) return }
                     } catch (e: Exception) {
                         if (e is CancellationException || e is ApiError.SignedOut) throw e
-                        if (!e.isUnreachable) {
-                            // all or nothing: the server is put back on the church the person was in
-                            previous?.let { api.wantChurch(it) }
-                            throw e
-                        }
-                        offlineLanding = true
-                        localAccount(church)
+                        // all or nothing, whatever failed: the server is put back on the church the person was in, then the
+                        // outer handler decides (an unreachable server lands only a church with a saved list, with the wish set)
+                        previous?.let { api.wantChurch(it) }
+                        throw e
                     }
                 } catch (_: ApiError.NotInChurch) {
                     // refused: the person stays where they are, and that church's saved songs go
@@ -1072,7 +1102,13 @@ class AppModel(val api: WorshipHub, private val context: Context) {
      * network. Their stems download when each song is opened.
      */
     private fun prepareNextService(scope: ChurchScope) {
-        if (nextService == null || preparing?.isActive == true || !connection.online) return
+        if (nextService == null || !connection.online) return
+        if (preparing?.isActive == true) {
+            // a job for the same library keeps going; one for another library is replaced
+            if (preparingScope == scope) return
+            preparing?.cancel()
+        }
+        preparingScope = scope
         val ids = serviceSongIds
         val list = songs.filter { it.id in ids && !it.isOnDevice }
         preparing = this.scope.launch {
@@ -1113,9 +1149,9 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (song.isOnDevice) return "Up to date"
         val before = listOf("chart.pro", "analysis.json", "stems/manifest.json").map { saved.file(song.id, it)?.contentHashCode() }
         return try {
-            val chart = saved.refreshFile(api, song.id, "chart.pro")?.contentHashCode()
-            val analysis = saved.refreshFile(api, song.id, "analysis.json")?.contentHashCode()
-            val manifest = if (song.hasStems) saved.refreshFile(api, song.id, "stems/manifest.json")?.contentHashCode() else before[2]
+            val chart = refreshChurchFile(song.id, "chart.pro")?.contentHashCode()
+            val analysis = refreshChurchFile(song.id, "analysis.json")?.contentHashCode()
+            val manifest = if (song.hasStems) refreshChurchFile(song.id, "stems/manifest.json")?.contentHashCode() else before[2]
             val chartChanged = chart != before[0] || analysis != before[1]
             if (chartChanged) bump(song.id)
             if (manifest != before[2] && player.song?.id == song.id) player.reopen()
@@ -1138,7 +1174,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     suspend fun chartTextForEdit(song: Song): String? {
         if (song.isOnDevice) return chartText(song)
         return try {
-            saved.refreshFile(api, song.id, "chart.pro")?.decodeToString()
+            refreshChurchFile(song.id, "chart.pro")?.decodeToString()
         } catch (e: Exception) {
             if (e is CancellationException || !e.isUnreachable) throw e
             offline = true

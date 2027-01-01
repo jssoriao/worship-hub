@@ -75,7 +75,7 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
             // the person moved to another library meanwhile: this answer is not theirs to see
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            if (e is ApiError.SignedOut) model.signOut()
+            if (e is ApiError.SignedOut) model.sessionEnded()
             if (e.isUnreachable) model.couldNotReachServer()
             // offline with a saved list: show it, quietly
             problem = if (e.isUnreachable && services.isNotEmpty()) null else e.shownMessage
@@ -158,7 +158,7 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
             // the person moved to another library meanwhile
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            if (e is ApiError.SignedOut) model.signOut()
+            if (e is ApiError.SignedOut) model.sessionEnded()
             problem = if (e.isUnreachable && service != null) null else e.shownMessage
         }
         loading = false

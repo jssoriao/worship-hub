@@ -173,13 +173,15 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         loading = source == null
         var failure: Exception? = null
         try {
-            analysis = saved.refreshFile(model.api, song.id, "analysis.json")?.let { Analysis.parse(it.decodeToString()) }
+            analysis = model.refreshChurchFile(song.id, "analysis.json")?.let { Analysis.parse(it.decodeToString()) }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             failure = e
         }
         try {
-            setChart(saved.refreshFile(model.api, song.id, "chart.pro")?.decodeToString()?.takeIf { it.isNotBlank() })
+            setChart(model.refreshChurchFile(song.id, "chart.pro")?.decodeToString()?.takeIf { it.isNotBlank() })
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             failure = e
         }
         loading = false

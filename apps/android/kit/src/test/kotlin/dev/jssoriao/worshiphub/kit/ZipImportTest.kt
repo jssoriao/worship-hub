@@ -31,6 +31,28 @@ class ZipImportTest {
         dir.deleteRecursively()
     }
 
+    @Test
+    fun aCopyStopsAtTheZipCapWhileCopying() {
+        val data = ByteArray(5_000_000) { 1 }
+        val target = File(dir, "incoming/x.zip")
+        val limits = ImportRules.Limits(maxZipBytes = 2_500_000, freeSpace = { Long.MAX_VALUE })
+        var read = 0L
+        val source = object : java.io.InputStream() {
+            val inner = data.inputStream()
+            override fun read() = inner.read()
+            override fun read(b: ByteArray, off: Int, len: Int) = inner.read(b, off, len).also { if (it > 0) read += it }
+        }
+        try {
+            library.copyBounded({ source }, target, limits)
+            fail("should refuse")
+        } catch (e: ApiError.Refused) {
+            assertEquals(unreadable, e.message)
+        }
+        assertFalse(target.exists())
+        assertTrue("read $read", read < 5_000_000)
+        // exactly the cap still copies
+        assertEquals(2_500_000L, library.copyBounded({ data.copyOf(2_500_000).inputStream() }, target, limits))
+    }
     private fun audio(name: String, extra: String = "") = (Audio.head(name) + extra).toByteArray(Charsets.ISO_8859_1)
 
     /** a zip made by the JDK (deflated entries with data descriptors) */

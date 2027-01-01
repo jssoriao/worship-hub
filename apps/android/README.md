@@ -23,7 +23,7 @@ moved into place. The About sheet of a device song opens Edit Details, Import Ch
 editor (`screens/ChartEditor.kt`; text rules in `music/ChartText.kt`, `ChartFile.kt`) also edits church charts for people the
 server allows (`kit/ChurchScope.kt`, `EditorExit.kt`). Beats (`screens/BeatsSheet.kt`, `music/BeatGrid.kt`, kit `BeatDraft`)
 come from a typed BPM and meter, Tap Tempo or Tap Along. Storage lists device songs apart from the church stems in the cache.
-`MainActivity` is the only exported component (the launcher and the zip share filters).
+`MainActivity` (the launcher and the zip share filters) and `PlaybackService` (Media3's session filter, so the system controls reach it; other apps' controllers may only play, pause and seek) are the only exported components.
 
 Every stem must land on the same sample as the others. `DecodedStem` decodes with the system's codecs and places each
 block by its time: an MP3 through its own frame index (only the encoder's delay from the LAME tag is dropped: Android's

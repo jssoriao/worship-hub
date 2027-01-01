@@ -77,11 +77,29 @@ class ChurchGateTest {
     fun aFileJsonFourOhOneSignsOut() {
         val tokens = MemoryTokenStore("t")
         val api = hub(tokens = tokens)
-        assertTrue(api.fileFailure(401, "application/json") is ApiError.SignedOut)
+        assertTrue(api.fileFailure(401, "application/json", """{"error":"unauthorized"}""") is ApiError.SignedOut)
         assertNull(tokens.read())
         tokens.save("t")
-        assertTrue(api.fileFailure(401, "text/html") is ApiError.Unreachable)
+        assertTrue(api.fileFailure(401, "text/html", "<html></html>") is ApiError.Unreachable)
         assertEquals("t", tokens.read())
+        for (body in listOf("", "not json", "[]", """{"error":5}""", """{"message":"x"}""", "null")) {
+            assertTrue(body, api.fileFailure(401, "application/json", body) is ApiError.Unreachable)
+            assertTrue(body, api.fileFailure(401, "application/json", null) is ApiError.Unreachable)
+        }
+        assertEquals("t", tokens.read())
+    }
+    @Test
+    fun aJsonLabelWithoutOurErrorShapeNeverSignsOut() = runTest {
+        for (body in listOf("", "garbage", "[]", """{"error":5}""", """{"msg":"x"}""")) {
+            answer = { json(401, body) }
+            val tokens = MemoryTokenStore("t")
+            val api = hub(tokens = tokens)
+            listOf<suspend () -> Unit>({ api.account() }, { api.songs() }, { api.services() }, { api.saveChart("song_a", "x") }, { api.setActiveChurch("org_b") }).forEach {
+                val e = thrown(it)
+                assertTrue("$body $e", e.isUnreachable)
+                assertEquals("t", tokens.read())
+            }
+        }
     }
     @Test
     fun serverTroubleKeepsTheSession() = runTest {
@@ -267,5 +285,29 @@ class ChurchGateTest {
         assertTrue(thrown { hub().setActiveChurch("org_b") } is ApiError.Unreachable)
         answer = { json(503, "{}") }
         assertTrue(thrown { hub().setActiveChurch("org_b") }.isUnreachable)
+    }
+    @Test
+    fun aFileAnswerForAnotherLibraryNeverWritesOrRemoves() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("wh-saved").toFile()
+        try {
+            val store = SavedStore(dir)
+            store.save(SavedStore.fileKey("song_a", "chart.pro"), "old".toByteArray(), null)
+            val api = hub()
+            var current = true
+            // a 404 arriving after the person moved on removes nothing
+            answer = { json(404, """{"error":"not found"}""") }
+            val late = { current }
+            val gone = async { runCatching { store.refreshFile(api, "song_a", "chart.pro") { late().also { current = false } } } }
+            gone.await()
+            assertTrue(store.file("song_a", "chart.pro") != null)
+            // a 200 after the move writes nothing
+            current = true
+            answer = { MockResponse().setResponseCode(200).setHeader("Content-Type", "text/plain").setBody("new") }
+            var calls = 0
+            runCatching { store.refreshFile(api, "song_a", "chart.pro") { calls++ == 0 } }
+            assertEquals("old", store.file("song_a", "chart.pro")!!.decodeToString())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

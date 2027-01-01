@@ -200,7 +200,7 @@ class WorshipHub(
         val body = buildJsonObject { put("organizationId", churchId) }.toString().toRequestBody(JSON_TYPE)
         val request = Request.Builder().url(apiUrl("api", "auth", "organization", "set-active")).post(body).build()
         val answer = send(request, client = quick, passed = setOf(400, 401, 403, 404, 429))
-        ChurchGate.activeChurchAnswer(answer.code, answer.json, tokens)
+        ChurchGate.activeChurchAnswer(answer.code, answer.jsonType, answer.json, tokens)
     }
     /** The church the server must be put on before the next church request (null: none). */
     val wantedChurch: String? get() = serverChurch.wanted
@@ -293,7 +293,7 @@ class WorshipHub(
         })
     }
 
-    private class Answer(val code: Int, val body: String, val json: Boolean)
+    private class Answer(val code: Int, val body: String, val json: Boolean, val jsonType: Boolean = false)
     private fun apiUrl(vararg segments: String): HttpUrl =
         baseUrl.toHttpUrl().newBuilder().apply { segments.forEach(::addPathSegment) }.build()
     /**
@@ -313,8 +313,8 @@ class WorshipHub(
                 client.newCall(request).execute().use { response ->
                     val code = response.code
                     val text = response.body?.string().orEmpty()
-                    val json = SessionVerdict.isJson(response.header("Content-Type"))
-                    if (response.isSuccessful || code in passed) return@withContext Answer(code, text, json)
+                    val json = SessionVerdict.isOurs(response.header("Content-Type"), text)
+                    if (response.isSuccessful || code in passed) return@withContext Answer(code, text, json, SessionVerdict.isJson(response.header("Content-Type")))
                     words(code)?.let { throw ApiError.Refused(it) }
                     throw failure(code, json, text)
                 }
@@ -334,7 +334,7 @@ class WorshipHub(
         } catch (e: ClientException) {
             val response = e.response as? ClientError<*>
             val text = response?.body as? String
-            val json = response?.headers.orEmpty().entries.any { (k, v) -> k.equals("content-type", ignoreCase = true) && v.any(SessionVerdict::isJson) }
+            val json = response?.headers.orEmpty().entries.any { (k, v) -> k.equals("content-type", ignoreCase = true) && v.any(SessionVerdict::isJson) } && SessionVerdict.isOurs("application/json", text)
             special(e.statusCode, errorText(text))?.let { throw it }
             if (e.statusCode == 401 && !signsOut) throw if (json) ApiError.WrongCode else ApiError.Unreachable
             throw failure(e.statusCode, json, text.orEmpty())
@@ -361,8 +361,8 @@ class WorshipHub(
     /** A song file answered 401: the session ended, forget it here too. */
     internal fun sessionEnded(): ApiError = signedOut()
     /** What a song file answer that is not 200 means: signed out (our JSON 401), no church, unreachable, or a plain refusal. */
-    internal fun fileFailure(status: Int, contentType: String?): ApiError = when {
-        status == 401 -> if (SessionVerdict.isJson(contentType)) signedOut() else ApiError.Unreachable
+    internal fun fileFailure(status: Int, contentType: String?, body: String?): ApiError = when {
+        status == 401 -> if (SessionVerdict.isOurs(contentType, body)) signedOut() else ApiError.Unreachable
         status == 409 -> ApiError.NoActiveChurch
         status >= 500 || status == 429 -> ApiError.Unreachable
         else -> ApiError.Unexpected(status)

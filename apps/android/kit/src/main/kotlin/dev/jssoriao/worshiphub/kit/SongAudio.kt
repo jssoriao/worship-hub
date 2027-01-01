@@ -243,7 +243,7 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
             throw e.asApiError()
         }
         response.use {
-            if (it.code != 200) throw api.fileFailure(it.code, it.header("Content-Type"))
+            if (it.code != 200) throw api.fileFailure(it.code, it.header("Content-Type"), it.peekBody(4096).string())
             try {
                 temp.outputStream().use { out -> it.body.byteStream().copyTo(out) }
             } catch (_: IOException) {

@@ -1,6 +1,9 @@
 package dev.jssoriao.worshiphub.kit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 /** The keys the app's saved answers use. One place, so what a screen writes and what Storage and the offline switch read cannot drift. */
 object SavedKey {
@@ -121,6 +124,17 @@ enum class SessionVerdict {
         }
         /** Whether a Content-Type header value says the body is JSON. */
         fun isJson(contentType: String?) = contentType.orEmpty().lowercase().contains("json")
+
+        /**
+         * Whether an answer is the API's own error shape: a JSON content type and a body that is an object with an `error`
+         * string. A header alone is not enough (a proxy can label anything JSON); empty, malformed, array or wrong-shaped
+         * bodies are not ours.
+         */
+        fun isOurs(contentType: String?, body: String?): Boolean {
+            if (!isJson(contentType) || body == null) return false
+            val obj = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return false
+            return (obj["error"] as? JsonPrimitive)?.isString == true
+        }
     }
 }
 /**

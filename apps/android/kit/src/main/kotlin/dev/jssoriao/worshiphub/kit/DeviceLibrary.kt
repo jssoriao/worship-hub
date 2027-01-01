@@ -274,7 +274,7 @@ class DeviceLibrary(private val root: File) {
         root.mkdirs()
         return build(title, limits, chartOnly = true) { _, _ -> Built(emptyList(), chart) }
     }
-    /** Copies a zip's bytes to `target`, counting every byte in the budget (a file that is too big or does not fit is refused). */
+    /** Copies a zip's bytes to `target`, counting every byte in the budget and stopping at the compressed-zip cap (a file that is too big or does not fit is refused). */
     fun copyBounded(open: () -> InputStream, target: File, limits: ImportRules.Limits): Long {
         target.parentFile?.mkdirs()
         val budget = limits.budget(target.parentFile ?: root)
@@ -286,6 +286,8 @@ class DeviceLibrary(private val root: File) {
                     while (true) {
                         val n = input.read(buffer)
                         if (n < 0) break
+                        // a zip over the compressed cap stops here, not after it is all written
+                        if (total + n > limits.maxZipBytes) throw ApiError.Refused(ZipImport.UNREADABLE)
                         budget.consume(n.toLong())
                         out.write(buffer, 0, n)
                         total += n

@@ -31,6 +31,7 @@ import dev.jssoriao.worshiphub.kit.StorageRules
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.SavedStore
+import dev.jssoriao.worshiphub.kit.ScopeTracker
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.SongAudio
 import dev.jssoriao.worshiphub.kit.SongStem
@@ -65,6 +66,10 @@ class PlayerModel(
     val prefs: SongPrefs,
     val offline: OfflinePrefs,
     private val connection: Connection,
+    /** which library is on screen: a song file is saved or forgotten only for the library that asked for it */
+    private val scopes: ScopeTracker,
+    /** a request found out the server ended the session: the app signs out (never overtaken by a library choice) */
+    private val sessionEnded: () -> Unit,
 ) {
     sealed interface Phase {
         data object Idle : Phase
@@ -236,11 +241,22 @@ class PlayerModel(
     /** The stems manifest: the saved copy at once (checked with the server meanwhile, used next time), else downloaded. */
     private suspend fun manifest(songId: String): ByteArray {
         val path = "stems/manifest.json"
+        // the library that asked is captured now: a choice made meanwhile stops every write and removal
+        val asked = scopes.capture()
+        val guard = { scopes.isCurrent(asked) }
         saved.file(songId, path)?.let {
-            scope.launch { quietly { saved.refreshFile(api, songId, path) } }
+            scope.launch {
+                try {
+                    saved.refreshFile(api, songId, path, guard)
+                } catch (e: ApiError.SignedOut) {
+                    if (guard()) sessionEnded()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                }
+            }
             return it
         }
-        return saved.refreshFile(api, songId, path) ?: throw ApiError.Refused("This song has no stems yet.")
+        return saved.refreshFile(api, songId, path, guard) ?: throw ApiError.Refused("This song has no stems yet.")
     }
 
     private suspend fun load(song: Song) {
@@ -320,6 +336,8 @@ class PlayerModel(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "open", e)
+            // the server ended the session: church playback is closed by the app's one handler
+            if (e is ApiError.SignedOut) sessionEnded()
             // a church song with no saved stems and no server to get them from: not downloaded yet (it reopens when the network returns)
             phase = if (StorageRules.isNotDownloaded(e, song.isOnDevice)) Phase.Failed(StorageRules.NOT_DOWNLOADED, notDownloaded = true) else Phase.Failed(e.shownMessage)
         }
@@ -337,7 +355,13 @@ class PlayerModel(
                 // on mobile data without a yes, only a part the mix needs now
                 val next = needed ?: if (mayDownload(audio.songId)) warm.firstOrNull { it in missing } ?: missing.firstOrNull() else null
                 next ?: return@launch
-                val file = runCatching { files.file(audio.stems[next], audio) }.getOrNull() ?: return@launch
+                val file = try {
+                    files.file(audio.stems[next], audio)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (e is ApiError.SignedOut) sessionEnded()
+                    return@launch
+                }
                 try {
                     withContext(Dispatchers.IO) { engine.setFile(next, file) }
                 } catch (e: Exception) {
