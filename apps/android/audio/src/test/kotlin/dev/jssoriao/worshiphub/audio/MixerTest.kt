@@ -136,6 +136,23 @@ class MixerTest {
         for (f in 0 until 4_000) assertEquals(0f, out[2 * f], 0f)
         assertTrue((4_001 until 4_020).any { abs(out[2 * it]) > 0.1f })
     }
+    @Test
+    fun aFirstBeatAtOneAndAHalfSecondsSoundsThereAlsoAfterASeek() {
+        val m = Mixer(8_000)
+        m.load(listOf(Ramp(40_000)), listOf(1.5 to true, 2.1 to false))
+        m.setGains(listOf(0f))
+        m.clickOn = true
+        val out = FloatArray(2_000)
+        var frames = 0
+        while (frames < 13_000) { m.render(out, 1_000); frames += 1_000 }
+        assertEquals(12_000L, m.lastClickOnset)
+        assertTrue(m.clickPeak > 0.1f)
+        m.seek(15_000)
+        m.clickPeak = 0f
+        while (m.position < 17_000) m.render(out, 1_000)
+        assertEquals(16_800L, m.lastClickOnset)
+        assertTrue(m.clickPeak > 0.1f)
+    }
 }
 
 class MixRulesTest {

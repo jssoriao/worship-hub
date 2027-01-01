@@ -1,6 +1,9 @@
 package dev.jssoriao.worshiphub.kit
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -9,6 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
@@ -228,37 +232,88 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
         }
         return freed
     }
+    /** Goes up when a song's stems (or all of them) are removed: a download that began before never lands its file afterwards. */
+    private var allGeneration = 0L
+    private val songGeneration = mutableMapOf<String, Long>()
+    private val running = mutableMapOf<Call, String>()
+    @Synchronized
+    private fun generationOf(songId: String): Pair<Long, Long> = allGeneration to (songGeneration[songId] ?: 0L)
+    @Synchronized
+    private fun begin(call: Call, songId: String) { running[call] = songId }
+    @Synchronized
+    private fun end(call: Call) { running.remove(call) }
+    /** Runs `write` only if the song's stems were not removed since `generation`, with removal held off meanwhile. */
+    @Synchronized
+    private fun <T> ifStill(songId: String, generation: Pair<Long, Long>, write: () -> T): T {
+        if (generationOf(songId) != generation) throw CancellationException("The song's downloads were removed")
+        return write()
+    }
+    @Synchronized
+    private fun invalidate(songId: String?) {
+        if (songId == null) allGeneration++ else songGeneration[songId] = (songGeneration[songId] ?: 0L) + 1
+        running.filter { songId == null || it.value == songId }.keys.forEach { it.cancel() }
+    }
     /** The stem on the device, downloaded first when it is not there. */
     suspend fun file(stem: SongStem, audio: SongAudio): File = withContext(Dispatchers.IO) {
+        DeviceId.refuseNetwork(audio.songId)
         saved(stem, audio)?.let { return@withContext it }
         val target = place(stem, audio)
+        val generation = generationOf(audio.songId)
         // the same stem is here already under another song (a song two churches share): one file on the phone, linked, nothing downloaded
-        if (stem.version != null && linkTwin(target)) return@withContext target
+        ensureActive()
+        if (stem.version != null && ifStill(audio.songId, generation) { linkTwin(target) }) return@withContext target
         target.parentFile.mkdirs()
         val temp = File(target.parentFile, target.name + ".part")
-        val response = try {
-            api.http.newCall(Request.Builder().url(stem.url).build()).execute()
-        } catch (_: IOException) {
-            throw ApiError.Offline
-        }
-        response.use {
-            if (it.code == 401) throw api.sessionEnded()
-            if (it.code != 200) throw ApiError.Unexpected(it.code)
-            try {
-                temp.outputStream().use { out -> it.body.byteStream().copyTo(out) }
-            } catch (_: IOException) {
-                temp.delete()
-                throw ApiError.Offline
+        val asked = Request.Builder().url(stem.url).build()
+        val call = api.http.newCall(asked)
+        val seen = api.sessionEpoch()
+        begin(call, audio.songId)
+        try {
+            val response = try {
+                call.execute()
+            } catch (e: IOException) {
+                if (generationOf(audio.songId) != generation) throw CancellationException("The song's downloads were removed")
+                throw e.asApiError()
             }
+            response.use {
+                if (it.code != 200) throw api.fileFailure(it.code, it.header("Content-Type"), it.peekBody(4096).string(), seen)
+                // a portal's page or a redirect is not the stem
+                if (!FileAnswer.audioKeepable(it.header("Content-Type"), it.request.url == asked.url)) throw ApiError.Unreachable
+                try {
+                    val copied = temp.outputStream().use { out -> it.body.byteStream().copyTo(out) }
+                    val promised = it.body.contentLength()
+                    if (promised >= 0 && copied != promised) throw IOException("short body")
+                } catch (_: IOException) {
+                    temp.delete()
+                    if (generationOf(audio.songId) != generation) throw CancellationException("The song's downloads were removed")
+                    throw ApiError.Offline
+                }
+            }
+            // a download its caller gave up on (a library switch cancelled the job while the blocking read went on) never lands
+            if (!isActive) {
+                temp.delete()
+                throw CancellationException("The download was cancelled")
+            }
+            // the last step is atomic with removal: a removal before it deletes the part file, after it deletes the finished file
+            try {
+                ifStill(audio.songId, generation) {
+                    target.delete()
+                    if (!temp.renameTo(target)) throw ApiError.Refused("Can't save the stems on this phone.")
+                }
+            } catch (e: CancellationException) {
+                temp.delete()
+                throw e
+            }
+        } finally {
+            end(call)
         }
-        target.delete()
-        if (!temp.renameTo(target)) throw ApiError.Refused("Can't save the stems on this phone.")
         target
     }
-
     /** The song was played (or opened) now: it is the last to go. */
     @Synchronized
     fun touch(songId: String, at: Long = System.currentTimeMillis()) {
+        // a device song is not a download: it is never recorded here
+        if (DeviceId.looksLikeDevice(songId)) return
         used[songId] = at
         writeIndex()
     }
@@ -321,6 +376,8 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
     /** One song's stems, gone from the device. */
     @Synchronized
     fun remove(songId: String) {
+        if (DeviceId.looksLikeDevice(songId)) return
+        invalidate(songId)
         File(root, songId).deleteRecursively()
         used.remove(songId)
         writeIndex()
@@ -329,12 +386,14 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
     /** Everything of every song, gone (sign-out). */
     @Synchronized
     fun removeAll() {
+        invalidate(null)
         root.deleteRecursively()
         used = mutableMapOf()
     }
 
     companion object {
-        const val LIMIT = 1_000_000_000L
+        /** What church downloads may take on the phone (decimal bytes, the same 5 GB on iOS). Device songs never count. */
+        const val LIMIT = 5_000_000_000L
         const val IDLE_DAYS = 5.0
     }
 }

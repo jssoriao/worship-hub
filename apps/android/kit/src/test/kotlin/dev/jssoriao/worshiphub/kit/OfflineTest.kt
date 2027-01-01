@@ -1,5 +1,6 @@
 package dev.jssoriao.worshiphub.kit
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -35,7 +36,7 @@ class OfflineTest {
     @Test
     fun aSongFileIsAskedForWithItsETag() = runTest {
         val saved = SavedStore(File(dir, "saved"))
-        server.enqueue(MockResponse().setBody("{title: A}").setHeader("ETag", "\"one\""))
+        server.enqueue(MockResponse().setBody("{title: A}").setHeader("Content-Type", "text/plain").setHeader("ETag", "\"one\""))
         assertEquals("{title: A}", saved.refreshFile(hub, "song_1", "chart.pro")!!.decodeToString())
         assertEquals("/api/songs/song_1/chart.pro", server.takeRequest().path)
         server.enqueue(MockResponse().setResponseCode(304))
@@ -43,7 +44,7 @@ class OfflineTest {
         assertEquals("\"one\"", server.takeRequest().getHeader("If-None-Match"))
         assertEquals(listOf("chart.pro"), saved.songFiles()["song_1"]!!.map { it.path })
         // gone on the server: gone here
-        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(404).setHeader("Content-Type", "text/plain").setBody("Not Found"))
         assertNull(saved.refreshFile(hub, "song_1", "chart.pro"))
         assertNull(saved.file("song_1", "chart.pro"))
     }
@@ -163,4 +164,38 @@ class OfflineTest {
         files.touch("song_1", 0)
         assertEquals(emptyList<String>(), files.tidy(keep = setOf("song_1"), now = 30 * 86_400_000L))
     }
+    @Test
+    fun aDownloadCancelledByALibrarySwitchNeverLandsItsFile() {
+        val files = StemFiles(hub, File(dir, "stems"))
+        val audio = SongAudio.read(manifest.toByteArray(), "song_1", server.url("/").toString().trimEnd('/'), "standard")
+        val bass = audio.stems.last()
+        server.enqueue(MockResponse().setBody("x".repeat(2000)).throttleBody(100, 100, java.util.concurrent.TimeUnit.MILLISECONDS))
+        kotlinx.coroutines.runBlocking {
+            val job = launch(kotlinx.coroutines.Dispatchers.Default) { files.file(bass, audio) }
+            Thread.sleep(300)
+            // the blocking read cannot be interrupted: the job is only marked cancelled, the bytes keep arriving
+            job.cancel()
+            job.join()
+        }
+        assertEquals(emptyList<String>(), File(dir, "stems").walkTopDown().filter { it.isFile && it.name != "used.json" }.map { it.name }.toList())
+    }
+    /** A download still running when its song (or everything) is removed never leaves a file behind. */
+    private fun removedDuringDownload(remove: (StemFiles) -> Unit) {
+        val files = StemFiles(hub, File(dir, "stems"))
+        val audio = SongAudio.read(manifest.toByteArray(), "song_1", server.url("/").toString().trimEnd('/'), "standard")
+        val bass = audio.stems.last()
+        server.enqueue(MockResponse().setBody("x".repeat(4000)).throttleBody(100, 200, java.util.concurrent.TimeUnit.MILLISECONDS))
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val worker = Thread { try { kotlinx.coroutines.runBlocking { files.file(bass, audio) } } catch (e: Throwable) { failure.set(e) } }
+        worker.start()
+        Thread.sleep(400)
+        remove(files)
+        worker.join(10_000)
+        assertTrue(failure.get() is kotlinx.coroutines.CancellationException || failure.get() is java.io.IOException || failure.get() is ApiError)
+        assertEquals(emptyList<String>(), File(dir, "stems").walkTopDown().filter { it.isFile && it.name != "used.json" }.map { it.name }.toList())
+    }
+    @Test
+    fun aDownloadOvertakenByRemovingTheSongLeavesNoFile() = removedDuringDownload { it.remove("song_1") }
+    @Test
+    fun aDownloadOvertakenByRemoveAllLeavesNoFile() = removedDuringDownload { it.removeAll() }
 }

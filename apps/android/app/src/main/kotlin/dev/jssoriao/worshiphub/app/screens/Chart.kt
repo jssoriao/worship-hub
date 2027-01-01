@@ -143,7 +143,7 @@ fun ChartActions(model: AppModel, state: ChartState, note: (String) -> Unit) {
             // a device song has no server copy to ask for
             if (!state.song.isOnDevice) {
                 HorizontalDivider()
-                DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
+                DropdownMenuItem(text = { Text("Refresh Song") }, enabled = !model.offline, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
                     open = false
                     scope.launch { note(model.refreshSong(state.song)) }
                 })
@@ -169,9 +169,14 @@ private fun Choice(text: String, selected: Boolean, enabled: Boolean = true, cho
  * with Follow off); with Follow on each section's top goes to the top of the screen and the sung line is kept in sight.
  */
 @Composable
-fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier) {
+fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier, empty: (@Composable () -> Unit)? = null) {
     LaunchedEffect(state.song.id, model.chartRevision[state.song.id]) { state.load() }
     val source = state.source
+    val plain = state.plainText
+    if (source == null && plain != null) {
+        PlainChart(plain, modifier)
+        return
+    }
     if (source == null) {
         when {
             state.loading -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
@@ -179,7 +184,7 @@ fun ChartPane(model: AppModel, state: ChartState, modifier: Modifier = Modifier)
                 val scope = rememberCoroutineScope()
                 CantLoad("the Chart", state.problem!!, modifier) { scope.launch { state.load() } }
             }
-            else -> Empty("No Chart Yet", modifier = modifier, icon = Icons.Outlined.TextFields)
+            else -> Empty("No Chart Yet", modifier = modifier, icon = Icons.Outlined.TextFields, actions = empty)
         }
         return
     }
@@ -698,5 +703,13 @@ private fun Strip(named: List<SheetBlock>, open: () -> Unit, go: (SheetBlock) ->
                 }
             }
         }
+    }
+}
+
+/** A chart with no chords or directives: the text as written, monospaced so spaced-out chords stay above their words. */
+@Composable
+private fun PlainChart(text: String, modifier: Modifier) {
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+        Text(text, Modifier.padding(16.dp), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
     }
 }

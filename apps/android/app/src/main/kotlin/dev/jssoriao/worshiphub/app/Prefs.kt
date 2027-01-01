@@ -3,9 +3,13 @@ package dev.jssoriao.worshiphub.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.core.content.edit
 import dev.jssoriao.worshiphub.app.ui.ThemeMode
+import dev.jssoriao.worshiphub.kit.PendingStore
+import dev.jssoriao.worshiphub.kit.SongPrefsRules
+import dev.jssoriao.worshiphub.kit.UsableNetwork
 
 /**
  * What this device remembers per song, so the chart and the player agree: the key it is played in (semitones from the
@@ -39,8 +43,14 @@ class SongPrefs(context: Context) {
         get() = store.getFloat("chart.scale", 1f)
         set(value) = store.edit { putFloat("chart.scale", value) }
 
-    /** Everything, gone (sign-out). */
-    fun forget() = store.edit { clear() }
+    /** Sign-out: what belongs to churches goes; device songs' settings and the chart display settings stay (see [SongPrefsRules]). */
+    fun forgetChurch() = store.edit { store.all.keys.filterNot(SongPrefsRules::keepOnSignOut).forEach { remove(it) } }
+
+    /** A song removed from this device: its saved key and tempo go. */
+    fun forgetSong(songId: String) = store.edit {
+        remove("key.$songId")
+        remove("tempo.$songId")
+    }
 }
 
 /** How stems download: the quality and whether mobile data may be used. */
@@ -73,12 +83,56 @@ class ThemePrefs(context: Context) {
         // written at once: a debug launch may restart the process right after
         set(value) = store.edit(commit = true) { putString("theme", value.id) }
 }
+/**
+ * The church the person chose while the server could not be told (its id). Apart from the saved answers, so the cleanup of a
+ * church's data cannot drop it by key prefix; sign-out and a lapse clear it.
+ */
+class PendingPrefs(context: Context) : PendingStore {
+    private val store = context.getSharedPreferences("pending", Context.MODE_PRIVATE)
+    override fun read(): String? = store.getString("church", null)
+    override fun write(churchId: String?) = store.edit(commit = true) { if (churchId == null) remove("church") else putString("church", churchId) }
+}
+/**
+ * The library the person chose last, remembered across launches: true for On This Device. Only a person's own choice is
+ * written here; an automatic fallback to the device (no network, no saved church) is not. Sign-out clears it.
+ */
+class LibraryPrefs(context: Context) {
+    private val store = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+    var onDevice: Boolean
+        get() = store.getBoolean("onDevice", false)
+        set(value) = store.edit { putBoolean("onDevice", value) }
+    fun forget() = store.edit { clear() }
+}
 /** The network now: whether there is one and whether it costs (mobile data, a hotspot, Data Saver). */
 class Connection(context: Context) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
-
     val online: Boolean
         get() = manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-
     val metered: Boolean get() = manager.isActiveNetworkMetered
+    private fun usable(c: NetworkCapabilities?) =
+        c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    /**
+     * Calls `onBecameUsable` when the default network turns usable (it reaches the internet and the system has checked that it
+     * does): the network came back, or a captive portal was cleared. Close the result to stop.
+     */
+    fun watch(onBecameUsable: () -> Unit): AutoCloseable {
+        var was = usable(manager.getNetworkCapabilities(manager.activeNetwork))
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val now = usable(capabilities)
+                val fire = UsableNetwork.becameUsable(was, now)
+                was = now
+                if (fire) onBecameUsable()
+            }
+            override fun onLost(network: Network) {
+                was = false
+            }
+        }
+        try {
+            manager.registerDefaultNetworkCallback(callback)
+        } catch (_: RuntimeException) {
+            return AutoCloseable {}
+        }
+        return AutoCloseable { runCatching { manager.unregisterNetworkCallback(callback) } }
+    }
 }

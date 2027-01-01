@@ -5,8 +5,9 @@ it. This file holds the decisions both apps share, so they behave the same. Each
 system bars and Liquid Glass; Android: Material 3, see "Platform look"), but the screens, words, rules and behaviour are
 the ones below. When a decision changes, change it here in the same pull request.
 
-v1 is for the worship team: practise with the stems, read charts, see services, and use all of it offline. Editing
-(chords, sections, lyrics, charts, services, members) stays on the web.
+v1 is for the worship team: practise with the stems, read charts, see services, and use all of it offline. The apps edit
+only ChordPro charts (see "ChordPro editor on the phone") and the beat file of a song on the device; the rest of editing (chords and
+lyrics from the analysis, sections, services, members) stays on the web.
 
 ## Building against the API
 
@@ -221,14 +222,18 @@ a song lives and what the song has, not the app's mode.
   and beats. The screens unlock by what is there: beats give the click and bars, an analysis gives the analysis sheet
   with line and word highlights, cues give section follow; a song with only a chart and stems still plays, with Scroll or
   Pages to move through the chart by hand.
-- **Libraries** (the church switcher lists them; one is open at a time, they are never mixed into one list):
-  - **On this device**: no account needed, outside every church. The app opens on it when nobody is signed in.
-  - **My Songs**: a personal account, which is a church with one member on the server (see `docs/plan.md`).
-  - **A church** the person belongs to, as today.
+- **Libraries** (one is open at a time, they are never mixed into one list):
+  - **On this device**: no account needed, outside every church. The app opens on it when nobody is signed in; signed in,
+    the account menu has "On This Device" next to the church.
+  - **A church** the person belongs to.
+  - **My Songs** (a personal account, which is a church with one member on the server, see `docs/plan.md`) is not
+    built yet.
 
   Songs belong to their library: a device song is not moved into a church, and joining or leaving a church moves no
-  songs (whether a device song can be copied into My Songs is open).
-- **Order of work**: the device library and import first, then personal accounts, then splitting.
+  songs (whether a device song can be copied into My Songs is open; the API has no route for it).
+  A device song never touches the network, and what only a church has (Services, Refresh Song, church actions) is not
+  shown for it, as what only a device has (rename, import, remove, beat file) is not shown for a church song. Opening a
+  library closes the song open from the other one.
 
 ### On this device (no account)
 
@@ -238,17 +243,55 @@ a song lives and what the song has, not the app's mode.
   stems take their names from the files and are put in band order. Copied into the app's own storage (iOS Application
   Support, Android app files), never its cache: these are the person's songs, so tidying (5 days, 5 GB) never removes
   them; Storage shows them apart and removes one only when asked.
+- **Android import checks**: a zip is copied to a temporary file in the app's cache and read from its central directory
+  by the app's own reader (a name with `..`, an absolute name, a drive letter, control or format characters, a part over 255 bytes, or a symlink is skipped and counted, never read; `__MACOSX`, dot files and non-audio entries are skipped too, all reported as "N files weren't imported"; the first folder level groups the stems). At most 64
+  stems, 2 GB per file, 8 GB per song (the zip's copy and its inflated bytes share that budget), a 4 GB zip (checked while it is copied) and 5000 zip entries; the phone must keep 1 GB free; a file must start like its extension says (WAV, MP3 frame or ID3, AAC
+  ADTS, M4A, FLAC). A song is written to a staging folder and moved into place when complete, so a failed import
+  leaves nothing. Android shares a zip to the app (`ACTION_VIEW`, `ACTION_SEND`; the only other exported component is the PlaybackService, below) and asks
+  before leaving the open library; loose audio files come through the picker only.
+- **Song details**: title (device songs may repeat a title), artist, key, BPM and meter; the About sheet has Edit Details,
+  Import Chart File, Edit Chart, Add Beat File and Remove.
 - Nothing imported is uploaded anywhere. The person must have the right to use the audio (it stays on their device).
-- **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.txt`) or write one in the ChordPro editor.
+- **Chart**: import a ChordPro file (`.pro`, `.cho`, `.chordpro`, `.crd`, `.txt`), paste lyrics and chords, or write one in the ChordPro editor, always through a preview; a chart with no chord in brackets and no directive is plain text (monospaced, not transposed); a song with a chart and no stems can be created ("A Chart Without Stems").
 - **Services**: not needed here (setlists on the device may come later).
 
+### Android and the shared standalone rules
+Android follows the iOS section "Standalone rules both apps follow (On This Device)" (iOS PR #166) and "Beat and chords files". Where it differs, and why:
+- **Audio**: FLAC is kept; AIFF and CAF are iOS only (Android has no decoder for them).
+- **Session token**: stored AES-256-GCM encrypted, with the key in the Android Keystore; the ciphertext is in private preferences. There is no Keychain and no "after first unlock" setting. Until the first unlock, Android's file-based encryption keeps app storage unreadable, so the app has no code for it.
+- **Backup (UNCERTAIN, John decides)**: the whole app is excluded from cloud backup and device transfer (`allowBackup=false`, `fullBackupContent=false`, data-extraction rules exclude every domain). iOS excludes only the token, saved church answers and stems. So an Android reinstall or a new phone loses every device song, chart and beat file. Reason: one rule that cannot leak church content or the token. Option: allow backup of the device songs folder only.
+- **Church content leaves the app nowhere**: no content provider, no FileProvider, no share or open-in of church files. Inbound share and "Open with" accept a zip only. `PlaybackService` is the one exported component besides the launcher activity (Media3's session filter); controllers other than the app and trusted system controllers may only play, pause and seek.
+- **Chart editor**: Android has the church chart editor (editors only); offline its Save is disabled and the draft is kept. A chart in a zip that is too long or not text is counted as a skipped file; there is no chart scan budget.
+- **Back button**: closes a sheet, then a picker, then leaves the page; in the editor it asks "Save your changes?". iOS has no hardware Back.
+- **Storage rows**: a visible Delete button on each row and on folders that can't be opened, no swipe rows.
+- **Pickers**: the system document picker; imports read content URIs, never file paths. Picked single audio files never carry a beat file (as on iOS); the song's "Add Beat File..." covers that.
+- **Limits**: the shared decimal numbers (2,000,000,000 bytes per file, 8,000,000,000 per song, 1,000,000,000 free, 4,000,000,000 for the zip file, 5,000 entries, 64 stems); the zip cap is enforced while the shared file is copied.
+- **Display names**: `DisplayName.clean` removes control and format characters (iOS turns controls into a space first); length and grapheme limits are the same. Fallbacks "Untitled" and "Stem N".
+- **Network**: a `ConnectivityManager` default-network callback (validated internet capability); "foreground" is the RESUMED lifecycle state.
+- **Words**: "this phone" where iOS says "this device".
+- **Deleting a device song**: renamed into `.trash`, then emptied; a failed rename leaves the song intact and reports failure.
+- **`song.json`**: v1 on Android had no `schemaVersion`, `added` as `addedAt` in epoch ms and beats in `beats.json`; it is read and rewritten as v2 (beats inside `song.json`).
+- **Library switches** run on the model's own scope (`AppModel.run`), so a dialog leaving the screen cannot cancel them; the account menu lists On This Device and each church.
+- **Beats**: there is no beat editor and no tap tool. Android reads the beat-grid JSON only. **iOS has more:** its branch also reads a chords JSON file and a key file ("Add / Replace / Remove Chords File...", "· chords" in the summary); Android does not read them yet (decided: Android builds the same reader and entry points, as its own change).
+  - Android has no audio decoder in the kit, so it trims beats past the song's end by the file's own `audio.durationSeconds` (when it has one), in the preview and in the save, so both counts agree; a file with no duration keeps all its beats. iOS trims at the length of the copied stems.
+  - A beat file in a zip is found after a single wrapper folder is removed (`Song/beats.json` works); the same wrapper rule as charts and audio. A UTF-8 byte-order mark before the JSON is accepted.
+  - About sheet rows for a device song with stems: "Beat" (None, or "130 bpm · 4/4 · 696 beats"), "Add Beat File..." / "Replace Beat File...", "Remove Beat" (asks once). The preview is "Add Beat File" / "Replace Beat File" with Save / Replace / Cancel. An unreadable file shows on the song's page: "That isn't a beat file this app can read. Try another file."
+  - A refused beat file in an import adds a line "<file>: <reason> The song was added without it."
+- **Debug extras**: `import <zip or folder>` (also when signed in, once the device list shows) and `impulse <folder>` (logs where `impulse.wav` and `impulse.m4a` land; within 2 frames). Release builds ignore them. Exported components and the release manifest are checked in unit tests and again on the built release APK.
+- **iOS bug to fix there (not touched)**: the cue written at a minute boundary reads `0:60.0` for 59.96 s; Android gives `1:00.0`.
 ### ChordPro editor on the phone (everyone)
 
 The first editing tool in the apps, for device songs and for church songs (editors and up, saved with the API's
-`PUT chart.pro`, as on the web). It is the web's `ChartEditor` on a phone: the text with chords in brackets, sections
+`PUT chart.pro`, as on the web; the permission is the server's answer, never a role name, and with no network a church
+chart cannot be edited). It is the web's `ChartEditor` on a phone: the text with chords in brackets, sections
 (`{start_of_verse}`, `{comment}`), the key and key changes (`{key}`, the "Key change" list), and **Mark cue**, which puts
 `{cue: m:ss}` for the current playhead at the cursor (a cue per section, or per line for those who want finer follow).
-The web's Chords and Lyrics edit modes come to the apps later, not now.
+The editor is full screen, with the tab bar and the play bar hidden and its own mini transport; Save stores and closes it,
+Back or Cancel with unsaved text asks "Save your changes?" (Save, Don't Save, Cancel), and so does anything else that would
+leave (a library switch, a shared zip, sign-out). A chart is at most 512 KiB on the device and 200 KiB for a church; NUL
+and bidirectional control characters are refused; line endings are normalised. An imported chart file shows a preview
+first (Cancel, Save or Replace Chart) and is not applied until then. A blank chart deletes the chart of a device song and
+is refused for a church song. The web's Chords and Lyrics edit modes come to the apps later, not now.
 
 ### Beat and chords files (optional; a device song has them only from a file)
 Most people only want a chart with lyrics and chords; the click and bars are extra. A song on this device has beats only when the

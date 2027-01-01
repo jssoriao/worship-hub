@@ -25,9 +25,19 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = (application as WorshipHubApp).model.player
-        session = MediaSession.Builder(this, SessionPlayer(player)).build()
+        session = MediaSession.Builder(this, SessionPlayer(player)).setCallback(Policy()).build()
     }
 
+    /** Who may control the session: this app and the system's trusted controllers keep everything; any other app may only play, pause and seek. */
+    private inner class Policy : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            if (!ControllerPolicy.fullAccess(controller.isTrusted, controller.packageName, packageName)) {
+                builder.setAvailablePlayerCommands(ControllerPolicy.limited())
+            }
+            return builder.build()
+        }
+    }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: android.content.Intent?) {
@@ -56,10 +66,8 @@ class SessionPlayer(private val model: PlayerModel) : SimpleBasePlayer(Looper.ge
         val song = model.song
         val ready = model.phase == PlayerModel.Phase.Ready
         val commands = Player.Commands.Builder()
-            .addAll(
-                Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
-                Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA, Player.COMMAND_STOP, Player.COMMAND_RELEASE,
-            )
+            .addAll(*ControllerPolicy.LIMITED)
+            .addAll(Player.COMMAND_STOP, Player.COMMAND_RELEASE)
             .build()
         val builder = State.Builder()
             .setAvailableCommands(commands)
@@ -109,4 +117,15 @@ class SessionPlayer(private val model: PlayerModel) : SimpleBasePlayer(Looper.ge
         model.onChange = null
         return Futures.immediateVoidFuture()
     }
+}
+
+/** Which commands a controller of the media session gets. Pure, so it is tested. */
+object ControllerPolicy {
+    /** What any app may do: play, pause, seek, and read what is playing. */
+    val LIMITED = intArrayOf(
+        Player.COMMAND_PLAY_PAUSE, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+        Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA,
+    )
+    fun fullAccess(isTrusted: Boolean, controllerPackage: String, ownPackage: String) = isTrusted || controllerPackage == ownPackage
+    fun limited(): Player.Commands = Player.Commands.Builder().addAll(*LIMITED).build()
 }

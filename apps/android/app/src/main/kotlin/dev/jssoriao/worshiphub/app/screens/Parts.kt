@@ -31,6 +31,7 @@ fun Empty(
     icon: ImageVector? = null,
     retry: (() -> Unit)? = null,
     retryLabel: String = "Try Again",
+    actions: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier.fillMaxSize().padding(32.dp),
@@ -41,6 +42,7 @@ fun Empty(
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
         retry?.let { OutlinedButton(onClick = it) { Text(retryLabel) } }
+        actions?.invoke()
     }
 }
 
@@ -73,3 +75,20 @@ fun sheetRowColors() = androidx.compose.material3.ListItemDefaults.colors(contai
 /** The colour of fills that must reach 3:1 against the page (sliders, progress, switches): the gold brand does not on Light, the focus colour does. */
 @Composable
 fun fillColor() = dev.jssoriao.worshiphub.app.ui.WorshipHubTheme.colors.ring
+
+/** The offline note on Songs and Services: a quiet pill, not a button. "Switching to <church>…" while a live switch runs. */
+@Composable
+fun OfflineNote(model: dev.jssoriao.worshiphub.app.AppModel, modifier: Modifier = Modifier) {
+    val text = dev.jssoriao.worshiphub.kit.OfflineNote.text(
+        model.offline, model.switchingTo, model.songsSavedAt(), System.currentTimeMillis(),
+    ) { at -> java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(at)) } ?: return
+    androidx.compose.foundation.layout.Row(
+        modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (model.switchingTo != null) androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = fillColor())
+        else Icon(Icons.Outlined.WifiOff, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

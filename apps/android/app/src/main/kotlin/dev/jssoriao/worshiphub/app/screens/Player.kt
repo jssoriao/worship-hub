@@ -140,7 +140,7 @@ fun PlayerSheet(model: AppModel, showChart: () -> Unit) {
                             player.resetMix()
                         })
                         if (!song.isOnDevice) {
-                            DropdownMenuItem(text = { Text("Refresh Song") }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
+                            DropdownMenuItem(text = { Text("Refresh Song") }, enabled = !model.offline, leadingIcon = { Icon(Icons.Outlined.Refresh, null) }, onClick = {
                                 more = false
                                 scope.launch { note = model.refreshSong(song) }
                             })
@@ -161,7 +161,7 @@ fun PlayerSheet(model: AppModel, showChart: () -> Unit) {
             when (val phase = player.phase) {
                 PlayerModel.Phase.Idle, is PlayerModel.Phase.Loading -> Loading(phase)
                 is PlayerModel.Phase.AskingMobileData -> AskMobileData(player, phase.bytes)
-                is PlayerModel.Phase.Failed -> Empty("Can't Open the Song", phase.message, retry = {
+                is PlayerModel.Phase.Failed -> Empty(if (phase.notDownloaded) "Not Downloaded" else "Can't Open the Song", phase.message, retry = {
                     player.close()
                     player.open(song)
                 })
@@ -302,13 +302,16 @@ private fun Settings(player: PlayerModel) {
             Stepper(player.keyLabel ?: "Key ${if (player.key > 0) "+" else ""}${player.key}", "Key", { player.stepKey(-1) }, { player.stepKey(1) })
             Box(Modifier.weight(1f))
             Stepper(player.tempoLabel, "Tempo", { player.stepTempo(-1) }, { player.stepTempo(1) })
-            Box(Modifier.weight(1f))
-            IconToggleButton(
-                checked = player.clickOn,
-                onCheckedChange = { player.toggleClick() },
-                modifier = Modifier.semantics { stateDescription = if (player.clickOn) "On" else "Off" },
-            ) {
-                Icon(if (player.clickOn) Icons.Outlined.Timer else Icons.Outlined.TimerOff, contentDescription = "Click")
+            // the click needs beats: a song without them (church or device) has no click button
+            if (player.hasBeats) {
+                Box(Modifier.weight(1f))
+                IconToggleButton(
+                    checked = player.clickOn,
+                    onCheckedChange = { player.toggleClick() },
+                    modifier = Modifier.semantics { stateDescription = if (player.clickOn) "On" else "Off" },
+                ) {
+                    Icon(if (player.clickOn) Icons.Outlined.Timer else Icons.Outlined.TimerOff, contentDescription = "Click")
+                }
             }
         }
     }

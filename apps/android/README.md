@@ -13,8 +13,16 @@ Kotlin, Jetpack Compose and Material 3. Android 10 (API 29) and up. The screens,
   Kotlin. Its tests read `contracts/golden/chords.json` and must answer the same as the web for every case.
 - `kit`: the API as the app uses it (sign-in, churches, songs, services), the bearer token and the errors people see.
   Plain Kotlin, tested against a fake server.
-- `app`: the Android app. Songs on this device (no account) live in the app's files folder (`files/device/<id>/`, kit
-  `DeviceLibrary`), imported with the system file picker (a folder or audio files).
+- `app`: the Android app.
+## Songs on this device
+No account needed. Each song is a folder in the app's files directory, `files/device/<id>/` (`song.json`, `stems/`,
+`chart.pro`; the beats are inside `song.json`), managed by kit `DeviceLibrary`; the app's cache never holds them. Importing (`screens/Import.kt`,
+kit `ZipImport`, `ImportRules`, `ImportBudget`) takes a folder or audio files from the system picker, or a zip opened or
+shared to the app; every name, size and signature is checked (limits in `docs/native-apps.md`) and the copy is staged and
+moved into place. The About sheet of a device song opens Edit Details, Import Chart File, Edit Chart and Add Beat File. The ChordPro
+editor (`screens/ChartEditor.kt`; text rules in `music/ChartText.kt`, `ChartFile.kt`) also edits church charts for people the
+server allows (`kit/ChurchScope.kt`, `EditorExit.kt`). Beats come only from a beat-grid JSON file (`music/BeatFile.kt`, the zip or folder import, or "Add Beat File..." in `screens/BeatFileUi.kt`). Storage lists device songs apart from the church stems in the cache. A beat file is read by `BeatFile` (one reader, `BeatFileFormat` objects for formats; at most 2 MiB, strict UTF-8 JSON, `schemaVersion` 1); an import finds one at the top level or in a `stems` folder of a zip or folder, and the result is stored in `song.json`. There is no beat editor. The whole app is excluded from backup (`allowBackup=false`), so device songs do not come back after a reinstall. The differences from iOS are listed in `docs/native-apps.md`, "Android and the shared standalone rules".
+`MainActivity` (the launcher and the zip share filters) and `PlaybackService` (Media3's session filter, so the system controls reach it; other apps' controllers may only play, pause and seek) are the only exported components.
 
 Every stem must land on the same sample as the others. `DecodedStem` decodes with the system's codecs and places each
 block by its time: an MP3 through its own frame index (only the encoder's delay from the LAME tag is dropped: Android's
@@ -48,7 +56,7 @@ Otherwise the check is skipped (see `docs/native-apps.md`, "This Mac as the CI r
          --es apiUrl http://10.0.2.2:8787 --es token "'<token>'"
 
    `apiUrl` is remembered until another is given (`--es apiUrl ""` goes back to the live site); `tab services` opens on
-   Services. For one launch: `practice <song id or first>` opens the song in the player (`sheet 0` keeps the sheet
+   Services. For one launch: `import <zip or folder path inside the app's folders>` imports it as a device song, `impulse <folder>` logs where `impulse.wav` and `impulse.m4a` land (must agree within 2 frames), `practice <song id or first>` opens the song in the player (`sheet 0` keeps the sheet
    closed), `seek <seconds>`, `autoplay 1`, and `checkseek 1`, which logs for every stem how far a seeked decode is from a
    straight one (it must be 0). The player logs what it does: `adb logcat -s player`. Release builds ignore these extras and always use the live site. Only debug builds may use plain HTTP, and
    only to `10.0.2.2`, `127.0.0.1` and `localhost`.

@@ -5,6 +5,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -123,7 +124,7 @@ class WorshipHubTest {
         hub.setActiveChurch("org_2")
         assertEquals("renewed", tokens.read())
         server.enqueue(json("""{"error":"You are not a member"}""", 403))
-        expect(ApiError.Refused("You're not in that church.")) { hub.setActiveChurch("org_3") }
+        expect(ApiError.NotInChurch) { hub.setActiveChurch("org_3") }
     }
 
     @Test
@@ -149,5 +150,94 @@ class WorshipHubTest {
         tokens.save("t")
         server.shutdown()
         expect(ApiError.Offline) { hub.songs() }
+    }
+
+    private val editBody = """{"permissions":{"content":["edit"]}}"""
+
+    @Test
+    fun asksTheServerWhetherThePersonMayEditContent() = runTest {
+        tokens.save("tok")
+        server.enqueue(json("""{"error":null,"success":true}"""))
+        assertTrue(hub.canEditContent())
+        val sent = server.takeRequest()
+        assertEquals("POST", sent.method)
+        assertEquals("/api/auth/organization/has-permission", sent.path)
+        assertEquals("Bearer tok", sent.getHeader("Authorization"))
+        assertEquals(editBody, sent.body.readUtf8())
+        server.enqueue(json("""{"error":null,"success":false}"""))
+        assertFalse(hub.canEditContent())
+        server.enqueue(json("""{"success":"yes"}"""))
+        assertFalse(hub.canEditContent())
+        server.enqueue(MockResponse().setResponseCode(200).setBody("not json"))
+        assertFalse(hub.canEditContent())
+    }
+
+    @Test
+    fun noPermissionAnswersAreNo() = runTest {
+        for (status in listOf(400, 403, 404)) {
+            server.enqueue(json("""{"error":"x"}""", status = status))
+            assertFalse("$status", hub.canEditContent())
+        }
+    }
+
+    @Test
+    fun anEndedSessionIsSignedOutWhenAskingForPermission() = runTest {
+        tokens.save("tok")
+        server.enqueue(json("""{"error":"x"}""", status = 401))
+        expect(ApiError.SignedOut) { hub.canEditContent() }
+        assertNull(tokens.read())
+        server.enqueue(json("""{}""", status = 429))
+        expect(ApiError.Unreachable) { hub.canEditContent() }
+        server.enqueue(json("""{}""", status = 500))
+        expect(ApiError.Unreachable) { hub.canEditContent() }
+    }
+
+    @Test
+    fun savesAChartAsPlainText() = runTest {
+        tokens.save("tok")
+        server.enqueue(MockResponse().setResponseCode(204))
+        hub.saveChart("song_abc", "[C]café")
+        val sent = server.takeRequest()
+        assertEquals("PUT", sent.method)
+        assertEquals("/api/songs/song_abc/chart.pro", sent.path)
+        assertEquals("text/plain; charset=utf-8", sent.getHeader("Content-Type"))
+        assertEquals("Bearer tok", sent.getHeader("Authorization"))
+        assertEquals("[C]café", sent.body.readUtf8())
+    }
+
+    @Test
+    fun chartSaveAnswersHaveTheirWords() = runTest {
+        tokens.save("tok")
+        server.enqueue(json("""{"error":"x"}""", status = 401))
+        expect(ApiError.SignedOut) { hub.saveChart("song_abc", "x") }
+        assertNull(tokens.read())
+        server.enqueue(json("""{"error":"server words"}""", status = 403))
+        expect(ApiError.Refused("Only editors can change charts.")) { hub.saveChart("song_abc", "x") }
+        server.enqueue(json("""{"error":"not found"}""", status = 404))
+        expect(ApiError.Refused("This song is no longer in the church.")) { hub.saveChart("song_abc", "x") }
+        server.enqueue(json("""{}""", status = 409))
+        expect(ApiError.NoActiveChurch) { hub.saveChart("song_abc", "x") }
+        server.enqueue(json("""{}""", status = 413))
+        expect(ApiError.Refused("This chart is too long.")) { hub.saveChart("song_abc", "x") }
+        server.enqueue(json("""{}""", status = 429))
+        expect(ApiError.Unreachable) { hub.saveChart("song_abc", "x") }
+        server.enqueue(json("""{"error":"Bad chart."}""", status = 400))
+        expect(ApiError.Refused("Bad chart.")) { hub.saveChart("song_abc", "x") }
+        server.enqueue(json("""{}""", status = 500))
+        expect(ApiError.Unreachable) { hub.saveChart("song_abc", "x") }
+    }
+
+    @Test
+    fun aTooLongChartIsNotSent() = runTest {
+        val before = server.requestCount
+        expect(ApiError.Refused("This chart is too long.")) { hub.saveChart("song_abc", "a".repeat(204801)) }
+        assertEquals(before, server.requestCount)
+    }
+
+    @Test
+    fun noNetworkIsOfflineForPermissionAndSave() = runTest {
+        val dead = WorshipHub("http://127.0.0.1:1", MemoryTokenStore("tok"))
+        expect(ApiError.Offline) { dead.canEditContent() }
+        expect(ApiError.Offline) { dead.saveChart("song_abc", "x") }
     }
 }

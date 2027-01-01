@@ -25,9 +25,13 @@ import dev.jssoriao.worshiphub.audio.Mix
 import dev.jssoriao.worshiphub.audio.MixState
 import dev.jssoriao.worshiphub.audio.StemLayout
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.ClickBeat
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
+import dev.jssoriao.worshiphub.kit.StorageRules
 import dev.jssoriao.worshiphub.kit.isOnDevice
+import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.SavedStore
+import dev.jssoriao.worshiphub.kit.ScopeTracker
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.SongAudio
 import dev.jssoriao.worshiphub.kit.SongStem
@@ -61,6 +65,10 @@ class PlayerModel(
     val prefs: SongPrefs,
     val offline: OfflinePrefs,
     private val connection: Connection,
+    /** which library is on screen: a song file is saved or forgotten only for the library that asked for it */
+    private val scopes: ScopeTracker,
+    /** a request found out the server ended the session: the app signs out (never overtaken by a library choice) */
+    private val sessionEnded: () -> Unit,
 ) {
     sealed interface Phase {
         data object Idle : Phase
@@ -68,7 +76,7 @@ class PlayerModel(
         /** downloading what the first play needs */
         data class Loading(val done: Int, val of: Int) : Phase
         data object Ready : Phase
-        data class Failed(val message: String) : Phase
+        data class Failed(val message: String, val notDownloaded: Boolean = false) : Phase
 
         /** on mobile data, the stems wait for a yes (about this many bytes) */
         data class AskingMobileData(val bytes: Long?) : Phase
@@ -148,7 +156,7 @@ class PlayerModel(
         get() = when (val p = phase) {
             is Phase.Loading -> if (p.of > 0) "Downloading stems ${p.done} of ${p.of}" else "Opening…"
             Phase.Idle -> if (song?.hasStems == false) listOfNotNull(song?.key).joinToString() else "Opening…"
-            is Phase.Failed -> "Can't open the song"
+            is Phase.Failed -> if (p.notDownloaded) "Not downloaded" else "Can't open the song"
             is Phase.AskingMobileData -> "Download on mobile data?"
             Phase.Ready -> listOfNotNull(keyLabel, tempoLabel).joinToString(" · ")
         }
@@ -170,6 +178,11 @@ class PlayerModel(
         changed()
     }
 
+    /** The open song's facts changed (its title, artist, key): the dock shows the new ones. */
+    fun refreshSong(updated: Song) {
+        if (song?.id == updated.id) song = updated
+    }
+
     /** Opens the song again from its (new) manifest, at the same place, paused. */
     fun reopen() {
         val s = song ?: return
@@ -177,6 +190,14 @@ class PlayerModel(
         close()
         resumeAt = at
         open(s)
+    }
+
+    /** The network is back: a church song that failed to open because it is not downloaded is tried again. */
+    fun retryAfterReconnect() {
+        val s = song ?: return
+        val failed = phase as? Phase.Failed ?: return
+        if (!StorageRules.reopensOnReturn(failed.notDownloaded, s.isOnDevice)) return
+        reopen()
     }
 
     /** The answer to "Download on mobile data?": yes (this song, or always), or not now. */
@@ -219,11 +240,22 @@ class PlayerModel(
     /** The stems manifest: the saved copy at once (checked with the server meanwhile, used next time), else downloaded. */
     private suspend fun manifest(songId: String): ByteArray {
         val path = "stems/manifest.json"
+        // the library that asked is captured now: a choice made meanwhile stops every write and removal
+        val asked = scopes.capture()
+        val guard = { scopes.isCurrent(asked) }
         saved.file(songId, path)?.let {
-            scope.launch { quietly { saved.refreshFile(api, songId, path) } }
+            scope.launch {
+                try {
+                    saved.refreshFile(api, songId, path, guard)
+                } catch (e: ApiError.SignedOut) {
+                    if (guard()) sessionEnded()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                }
+            }
             return it
         }
-        return saved.refreshFile(api, songId, path) ?: throw ApiError.Refused("This song has no stems yet.")
+        return saved.refreshFile(api, songId, path, guard) ?: throw ApiError.Refused("This song has no stems yet.")
     }
 
     private suspend fun load(song: Song) {
@@ -303,7 +335,10 @@ class PlayerModel(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "open", e)
-            phase = Phase.Failed(e.shownMessage)
+            // the server ended the session: church playback is closed by the app's one handler
+            if (e is ApiError.SignedOut) sessionEnded()
+            // a church song with no saved stems and no server to get them from: not downloaded yet (it reopens when the network returns)
+            phase = if (StorageRules.isNotDownloaded(e, song.isOnDevice)) Phase.Failed(StorageRules.NOT_DOWNLOADED, notDownloaded = true) else Phase.Failed(e.shownMessage)
         }
         changed()
     }
@@ -319,7 +354,13 @@ class PlayerModel(
                 // on mobile data without a yes, only a part the mix needs now
                 val next = needed ?: if (mayDownload(audio.songId)) warm.firstOrNull { it in missing } ?: missing.firstOrNull() else null
                 next ?: return@launch
-                val file = runCatching { files.file(audio.stems[next], audio) }.getOrNull() ?: return@launch
+                val file = try {
+                    files.file(audio.stems[next], audio)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (e is ApiError.SignedOut) sessionEnded()
+                    return@launch
+                }
                 try {
                     withContext(Dispatchers.IO) { engine.setFile(next, file) }
                 } catch (e: Exception) {
@@ -362,7 +403,8 @@ class PlayerModel(
         dismiss()
         allowedOnMobileData.clear()
         files.removeAll()
-        prefs.forget()
+        // a device song's settings and the chart display settings stay: they are not the church's
+        prefs.forgetChurch()
         offline.forget()
         store.edit { clear() }
     }
@@ -397,6 +439,11 @@ class PlayerModel(
         note("seek")
         changed()
     }
+
+    /** Where the song is right now (the shown position updates 10 times a second; a tap needs the exact one). */
+    fun playhead(): Double = engine.position
+    /** The position heard when a touch happened at `eventNanos` (`System.nanoTime` clock): latency of the output taken off. */
+    fun heardPlayhead(eventNanos: Long): Double = engine.heardPosition(eventNanos)
 
     fun skip(seconds: Double) = seek(engine.position + seconds)
 
@@ -467,11 +514,13 @@ class PlayerModel(
         changed()
     }
 
-    fun toggleClick() {
-        engine.clickOn = !engine.clickOn
+    fun toggleClick() = setClick(!engine.clickOn)
+    fun setClick(on: Boolean) {
+        engine.clickOn = on
         sync()
     }
-
+    /** The song has beats, so the click has something to play (the open song's saved ones). */
+    val hasBeats: Boolean get() = audio?.beats?.isNotEmpty() == true
     private fun sync() {
         isPlaying = engine.isPlaying
         position = engine.position
@@ -492,6 +541,10 @@ class PlayerModel(
             val known = at.filterNotNull()
             val spread = if (known.isEmpty()) 0 else known.max() - known.min()
             Log.d("player", "[step] ${known.size} of ${at.size} stems, ${spread} frames apart")
+            if (engine.clickOn) {
+                val (onset, peak) = engine.clickProbe()
+                Log.d("player", "[click] latest click began at ${"%.3f".format(onset)} s, peak ${"%.3f".format(peak)}")
+            }
         }
     }
 

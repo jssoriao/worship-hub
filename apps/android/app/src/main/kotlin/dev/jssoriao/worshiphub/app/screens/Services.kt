@@ -30,6 +30,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +46,7 @@ import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.ServiceText
 import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.Service
 import kotlinx.serialization.builtins.ListSerializer
 import dev.jssoriao.worshiphub.kit.ServiceItem
@@ -59,24 +61,38 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
+    // the screen's state belongs to one church: another church starts from nothing (never the last church's list)
+    key(model.account?.activeChurchId) { ServicesContent(model, open) }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ServicesContent(model: AppModel, open: (String) -> Unit) {
     var services by remember { mutableStateOf<List<ServiceSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // a saved list that is empty is still a saved copy (shown as "No Services Yet" with the offline note)
+    var hasSavedCopy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         loading = true
-        if (services.isEmpty()) model.savedValue(SUMMARIES, "services")?.let { services = it }
+        if (!hasSavedCopy) model.savedValue(SUMMARIES, "services")?.let { services = it; hasSavedCopy = true }
         try {
             services = model.fresh(SUMMARIES, "services") { model.api.services() }
+            hasSavedCopy = true
             problem = null
+            model.reachedServer()
+        } catch (_: AppModel.Superseded) {
+            // the person moved to another library meanwhile: this answer is not theirs to see
         } catch (e: Exception) {
-            if (e is ApiError.SignedOut) model.signOut()
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is ApiError.SignedOut) model.sessionEnded()
+            if (e.isUnreachable) model.couldNotReachServer()
             // offline with a saved list: show it, quietly
-            problem = if (e is ApiError.Offline && services.isNotEmpty()) null else e.shownMessage
+            problem = if (e.isUnreachable && hasSavedCopy) null else e.shownMessage
         }
         loading = false
     }
-    LaunchedEffect(model.account?.activeChurchId) { load() }
+    LaunchedEffect(Unit) { load() }
     val today = WorshipHub.today()
     val upcoming = services.filter { it.date >= today }.sortedWith(compareBy({ it.date }, { it.time ?: "" }))
     val past = services.filter { it.date < today }
@@ -88,6 +104,7 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "offline") { OfflineNote(model) }
                 group("Coming Up", upcoming, open)
                 group("Earlier", past, open)
             }
@@ -134,20 +151,25 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
     suspend fun load() {
         loading = true
         val name = "service/$serviceId"
+        val church = model.scopes.capture()
         if (service == null) service = model.savedValue(Service.serializer(), name)
         try {
             val found = model.api.service(serviceId)
             if (found != null) {
-                service = model.fresh(Service.serializer(), name) { found }
+                model.keep(church, Service.serializer(), name, found)
+                service = found
                 problem = null
-            } else {
+            } else if (model.scopes.isCurrent(church)) {
                 service = null
-                model.saved.remove(model.savedKey(name))
+                model.saved.remove(model.savedKey(name, church.churchId))
                 problem = "This service was deleted."
             }
+        } catch (_: AppModel.Superseded) {
+            // the person moved to another library meanwhile
         } catch (e: Exception) {
-            if (e is ApiError.SignedOut) model.signOut()
-            problem = if (e is ApiError.Offline && service != null) null else e.shownMessage
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is ApiError.SignedOut) model.sessionEnded()
+            problem = if (e.isUnreachable && service != null) null else e.shownMessage
         }
         loading = false
     }

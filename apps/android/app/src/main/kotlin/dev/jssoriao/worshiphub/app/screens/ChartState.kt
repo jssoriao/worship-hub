@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.PlayerModel
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,7 @@ import dev.jssoriao.worshiphub.music.rows
  * A song's chart and how it is shown: the files it is drawn from, the key it is played in (shared with the player),
  * letters or numbers, text size, Follow, Scroll or Pages. One per song page.
  */
-class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?, tablet: Boolean) {
+class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?, tablet: Boolean, val preview: Boolean = false) {
     private val prefs = model.player.prefs
     private val player: PlayerModel get() = model.player
 
@@ -31,7 +32,10 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
         private set
     var analysis by mutableStateOf<Analysis?>(null)
         private set
-    var loading by mutableStateOf(true)
+    /** The chart's text when it is plain text (no chords, no directives): shown as is, in a monospaced face, never transposed. */
+    var plainText by mutableStateOf<String?>(null)
+        private set
+    var loading by mutableStateOf(!preview)
         private set
     var problem by mutableStateOf<String?>(null)
         private set
@@ -58,6 +62,17 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
 
     /** the key it is shown in: the player's while this song is open in it, so the two always agree */
     val shownKey: Int get() = if (player.song?.id == song.id) player.key else localKey
+
+    /** A preview shows this text's chart, nothing is loaded or saved (the editor's Preview, and a chart file before it is saved). */
+    fun showText(text: String) {
+        setChart(text.takeIf { it.isNotBlank() })
+        analysis = null
+    }
+    private fun setChart(text: String?) {
+        val plain = text != null && Chart.isPlainText(text)
+        plainText = if (plain) text else null
+        chart = if (text == null || plain) null else Chart.parse(text)
+    }
 
     /** The file the chart is drawn from: the analysis once marked ready, else the ChordPro chart, else whatever the analysis has. */
     val source: Any?
@@ -143,35 +158,37 @@ class ChartState(private val model: AppModel, val song: Song, serviceShift: Int?
 
     /** The saved copies at once, then the server's answers (nothing new: 304, nothing downloaded). */
     suspend fun load() {
+        if (preview) return
         problem = null
         if (song.isOnDevice) {
             // only on this device: its chart (if it has one) is here, nothing to ask a server
-            chart = withContext(Dispatchers.IO) { model.device.chart(song.id) }?.let { parseChart(it.encodeToByteArray()) }
+            setChart(withContext(Dispatchers.IO) { model.device.chart(song.id) }?.takeIf { it.isNotBlank() })
             analysis = null
             loading = false
             return
         }
         val saved = model.saved
         saved.file(song.id, "analysis.json")?.let { analysis = Analysis.parse(it.decodeToString()) }
-        saved.file(song.id, "chart.pro")?.let { chart = parseChart(it) }
+        saved.file(song.id, "chart.pro")?.let { setChart(it.decodeToString().takeIf { t -> t.isNotBlank() }) }
         loading = source == null
         var failure: Exception? = null
         try {
-            analysis = saved.refreshFile(model.api, song.id, "analysis.json")?.let { Analysis.parse(it.decodeToString()) }
+            analysis = model.refreshChurchFile(song.id, "analysis.json")?.let { Analysis.parse(it.decodeToString()) }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             failure = e
         }
         try {
-            chart = saved.refreshFile(model.api, song.id, "chart.pro")?.let(::parseChart)
+            setChart(model.refreshChurchFile(song.id, "chart.pro")?.decodeToString()?.takeIf { it.isNotBlank() })
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             failure = e
         }
         loading = false
         // offline with a saved chart: show it, quietly
-        if (failure != null && !(failure is ApiError.Offline && source != null)) problem = failure.shownMessage
+        if (failure != null && !(failure.isUnreachable && source != null)) problem = failure.shownMessage
     }
 
-    private fun parseChart(bytes: ByteArray): Chart? = bytes.decodeToString().takeIf { it.isNotBlank() }?.let { Chart.parse(it) }
 
     companion object {
         const val MIN_SCALE = 0.6f
