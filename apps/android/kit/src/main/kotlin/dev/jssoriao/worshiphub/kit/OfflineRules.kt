@@ -170,3 +170,33 @@ object OfflineNote {
         else -> "Offline · showing saved copy"
     }
 }
+
+/**
+ * What a song file answer (chart, analysis, manifest, stem) must look like before it replaces or deletes the saved copy. A
+ * captive portal or proxy can answer any address with a 200 page, a redirect or a 404 page: those are "offline", never data.
+ */
+object FileAnswer {
+    /** The body of a 200 for the song file `path`, when it can be kept. `sameAddress`: no redirect carried it elsewhere. */
+    fun keepable(path: String, contentType: String?, body: ByteArray, sameAddress: Boolean): Boolean {
+        if (!sameAddress) return false
+        val type = contentType.orEmpty().lowercase()
+        if (type.contains("html")) return false
+        if (path.endsWith(".json")) {
+            return runCatching { Json.parseToJsonElement(body.toString(Charsets.UTF_8)) is JsonObject }.getOrDefault(false)
+        }
+        // a chart is text: a page that starts like a web page is not one
+        val head = body.copyOf(minOf(body.size, 64)).toString(Charsets.UTF_8).trimStart().lowercase()
+        return !(head.startsWith("<!doctype") || head.startsWith("<html"))
+    }
+    /** A 200 for a stem: audio, not a page or JSON, from the address asked for, as long as the server said. */
+    fun audioKeepable(contentType: String?, sameAddress: Boolean): Boolean {
+        val type = contentType.orEmpty().lowercase()
+        return sameAddress && !type.contains("html") && !type.contains("json") && !type.startsWith("text/")
+    }
+    /** Whether a 404 is our Worker saying the file is gone: its own "Not Found" text or its JSON error, not a page from a portal. */
+    fun isGone(contentType: String?, body: String?): Boolean {
+        val type = contentType.orEmpty().lowercase()
+        if (SessionVerdict.isOurs(contentType, body)) return true
+        return type.startsWith("text/plain") && body?.trim().equals("Not Found", ignoreCase = true)
+    }
+}

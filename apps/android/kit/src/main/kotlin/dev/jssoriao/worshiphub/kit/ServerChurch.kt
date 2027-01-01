@@ -68,16 +68,22 @@ class ServerChurch(private val store: PendingStore) {
 class GateError(val error: ApiError) : IOException(error.message)
 /** The app's error behind an IOException: the gate's refusal, else no network. */
 fun IOException.asApiError(): ApiError = (this as? GateError)?.error ?: ApiError.Offline
-class ChurchGate(private val server: ServerChurch, private val tokens: TokenStore) : Interceptor {
+class ChurchGate(
+    private val server: ServerChurch,
+    private val tokens: TokenStore,
+    private val epoch: () -> Long = { 0L },
+    private val endSession: (Long) -> Boolean = { tokens.save(null); true },
+) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (isAccountPath(request.url.encodedPath) || server.wanted == null) return chain.proceed(request)
         // the church whose activation this call made last: the one a refusal is about (the wish may have moved on meanwhile)
         var tried: String? = null
+        val seen = epoch()
         try {
             server.ensure { id ->
                 tried = id
-                activate(id, chain)
+                activate(id, chain, seen)
             }
         } catch (e: ApiError.NotInChurch) {
             tried?.let(server::notifyRemoved)
@@ -89,7 +95,7 @@ class ChurchGate(private val server: ServerChurch, private val tokens: TokenStor
         }
         return chain.proceed(request)
     }
-    private fun activate(churchId: String, chain: Interceptor.Chain) {
+    private fun activate(churchId: String, chain: Interceptor.Chain, seen: Long) {
         val url = chain.request().url.newBuilder().encodedPath(SET_ACTIVE).query(null).build()
         val body = buildJsonObject { put("organizationId", churchId) }.toString().toRequestBody(JSON)
         val call = Request.Builder().url(url).header("Accept", "application/json").post(body).build()
@@ -100,7 +106,9 @@ class ChurchGate(private val server: ServerChurch, private val tokens: TokenStor
         }
         response.use {
             val type = it.header("Content-Type")
-            activeChurchAnswer(it.code, SessionVerdict.isJson(type), SessionVerdict.isOurs(type, it.peekBody(4096).string()), tokens)
+            activeChurchAnswer(it.code, SessionVerdict.isJson(type), SessionVerdict.isOurs(type, it.peekBody(4096).string())) {
+                if (endSession(seen)) ApiError.SignedOut else ApiError.Unreachable
+            }
         }
     }
     companion object {
@@ -115,12 +123,11 @@ class ChurchGate(private val server: ServerChurch, private val tokens: TokenStor
         /** The calls about the account, not a church. Anything else is gated (the safe default). */
         fun isAccountPath(path: String) = path in OPEN_PATHS || OPEN_PREFIXES.any { path.startsWith(it) }
         /** What a set-active answer means. Shared by the gate and `setActiveChurch`. */
-        fun activeChurchAnswer(status: Int, json: Boolean, ourError: Boolean, tokens: TokenStore) {
+        fun activeChurchAnswer(status: Int, json: Boolean, ourError: Boolean, ended: () -> ApiError) {
             when {
                 status in 200..299 -> return
                 status == 401 -> if (ourError) {
-                    tokens.save(null)
-                    throw ApiError.SignedOut
+                    throw ended()
                 } else {
                     throw ApiError.Unreachable
                 }

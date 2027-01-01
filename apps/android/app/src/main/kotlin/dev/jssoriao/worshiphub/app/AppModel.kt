@@ -462,7 +462,13 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     }
 
     /** A zip somebody shared to the app: copied to the cache (bounded), then the library switch is confirmed, then the name is asked. */
-    suspend fun receiveShared(uri: Uri?) {
+    /**
+     * The choice of a shared zip, taken the moment it arrives (before the session check or the copy): a library the person taps
+     * afterwards overtakes it. Null when nothing is to be imported now (the import itself then says why).
+     */
+    fun claimShared(uri: Uri?): ChurchScope? =
+        if (uri == null || uri.scheme != "content" || importing || importState.zip != null) null else scopes.claim()
+    suspend fun receiveShared(uri: Uri?, arrived: ChurchScope? = null) {
         if (uri == null) return
         // only a content address is read: nothing else is trusted or opened
         if (uri.scheme != "content") {
@@ -478,7 +484,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             return
         }
         // the choice is claimed when the share arrives: a library chosen during a long copy overtakes this import
-        val claim = scopes.claim()
+        val claim = arrived ?: scopes.claim()
         preparing?.cancel()
         val copy = copyToCache(uri) ?: return
         if (!scopes.isClaimCurrent(claim)) {
@@ -920,6 +926,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     suspend fun choose(church: Church, claim: ChurchScope) {
         problem = null
         val previous = account?.activeChurchId
+        // the session this choice belongs to: a rollback after Sign Out (or a new sign-in) must not write a wish
+        val session = api.sessionEpoch()
         val hasSaved = saved.data(savedKey(SavedKey.SONGS, church.id)) != null
         var offlineLanding = false
         var askedServer = false
@@ -931,21 +939,40 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                     notice = Notice(church.name, refusal)
                     return
                 }
+                // the church the account is already in: the server is still told first (a crash between a switch and its rollback
+                // can leave it on another church), and nothing church-related is asked or saved before that is done
+                api.wantChurch(church.id, session)
+                try {
+                    api.ensureChurch()
+                    askedServer = true
+                } catch (_: ApiError.NotInChurch) {
+                    dropChurch(church.id)
+                    return
+                } catch (e: ApiError) {
+                    if (e is ApiError.SignedOut || !e.isUnreachable) throw e
+                    // no word from the server: the saved list opens, the wish stays for the gate, the lease is not renewed
+                    if (!hasSaved) {
+                        notice = Notice(church.name, OfflineSwitch.returnRefusal(church.name, false, offline = true).orEmpty())
+                        return
+                    }
+                    offlineLanding = true
+                }
+                if (overtaken(claim, previous, session)) return
                 current
             } else {
                 switchingTo = church.name
                 try {
                     api.setActiveChurch(church.id)
                     askedServer = true
-                    api.clearWantedChurch()
-                    if (overtaken(claim, previous)) return
+                    api.clearWantedChurch(session)
+                    if (overtaken(claim, previous, session)) return
                     try {
-                        (api.account() ?: throw ApiError.SignedOut).also { if (overtaken(claim, previous)) return }
+                        (api.account() ?: throw ApiError.SignedOut).also { if (overtaken(claim, previous, session)) return }
                     } catch (e: Exception) {
                         if (e is CancellationException || e is ApiError.SignedOut) throw e
                         // all or nothing, whatever failed: the server is put back on the church the person was in, then the
                         // outer handler decides (an unreachable server lands only a church with a saved list, with the wish set)
-                        previous?.let { api.wantChurch(it) }
+                        previous?.let { api.wantChurch(it, session) }
                         throw e
                     }
                 } catch (_: ApiError.NotInChurch) {
@@ -956,7 +983,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                     if (e is CancellationException || e is ApiError.SignedOut) throw e
                     when (val plan = OfflineSwitch.plan(church.name, hasSaved, leaseAllows(), e)) {
                         OfflineSwitch.SwitchLocally -> {
-                            api.wantChurch(church.id)
+                            api.wantChurch(church.id, session)
                             offlineLanding = true
                             localAccount(church)
                         }
@@ -975,7 +1002,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             // landing: only while no newer choice was made; an overtaken switch writes nothing
             val scope = scopes.land(claim, found.activeChurchId)
             if (scope == null) {
-                previous?.takeIf { it != found.activeChurchId }?.let { api.wantChurch(it) }
+                previous?.takeIf { it != found.activeChurchId }?.let { api.wantChurch(it, session) }
                 return
             }
             // a church's library has no device song open
@@ -1014,9 +1041,9 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     }
 
     /** A newer choice was made while this one waited on the server: the server is put back on the church it had, nothing is written. */
-    private suspend fun overtaken(claim: ChurchScope, previous: String?): Boolean {
+    private suspend fun overtaken(claim: ChurchScope, previous: String?, session: Long): Boolean {
         if (scopes.isClaimCurrent(claim)) return false
-        previous?.let { api.wantChurch(it) }
+        previous?.let { api.wantChurch(it, session) }
         return true
     }
     /** The account as it is when the person chose `church` while the server could not be asked. */

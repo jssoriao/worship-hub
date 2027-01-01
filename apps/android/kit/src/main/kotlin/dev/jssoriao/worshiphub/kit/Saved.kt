@@ -124,19 +124,26 @@ class SavedStore(private val root: File) {
         if (!guard()) throw CancellationException("The library changed")
         val key = fileKey(songId, path)
         val request = Request.Builder().url(api.songFileUrl(songId, path)).apply { etag(key)?.let { header("If-None-Match", it) } }.build()
+        val seen = api.sessionEpoch()
         try {
             api.http.newCall(request).execute().use {
+                val type = it.header("Content-Type")
                 when (it.code) {
                     200 -> it.body.bytes().also { bytes ->
+                        // not the file (a captive page, a redirect, a wrong shape): nothing is replaced, it counts as offline
+                        if (!FileAnswer.keepable(path, type, bytes, it.request.url == request.url)) throw ApiError.Unreachable
                         if (!guard()) throw CancellationException("The library changed")
                         save(key, bytes, it.header("ETag"))
                     }
                     304 -> data(key)
-                    404 -> null.also {
+                    404 -> {
+                        // only our Worker's own "not found" says the file is gone
+                        if (!FileAnswer.isGone(type, it.peekBody(4096).string())) throw ApiError.Unreachable
                         if (!guard()) throw CancellationException("The library changed")
                         remove(key)
+                        null
                     }
-                    else -> throw api.fileFailure(it.code, it.header("Content-Type"), it.peekBody(4096).string())
+                    else -> throw api.fileFailure(it.code, type, it.peekBody(4096).string(), seen)
                 }
             }
         } catch (e: IOException) {

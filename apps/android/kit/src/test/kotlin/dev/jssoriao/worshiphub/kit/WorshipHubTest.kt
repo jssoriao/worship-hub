@@ -213,7 +213,7 @@ class WorshipHubTest {
         assertNull(tokens.read())
         server.enqueue(json("""{"error":"server words"}""", status = 403))
         expect(ApiError.Refused("Only editors can change charts.")) { hub.saveChart("song_abc", "x") }
-        server.enqueue(json("""{}""", status = 404))
+        server.enqueue(json("""{"error":"not found"}""", status = 404))
         expect(ApiError.Refused("This song is no longer in the church.")) { hub.saveChart("song_abc", "x") }
         server.enqueue(json("""{}""", status = 409))
         expect(ApiError.NoActiveChurch) { hub.saveChart("song_abc", "x") }

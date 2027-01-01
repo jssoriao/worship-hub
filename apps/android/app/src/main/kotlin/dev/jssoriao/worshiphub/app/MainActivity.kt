@@ -40,9 +40,10 @@ class MainActivity : ComponentActivity() {
         }
         val shared = sharedZip(intent)
         if (shared != null) setIntent(Intent())
+        val arrived = model.claimShared(shared)
         lifecycleScope.launch {
             model.start()
-            model.receiveShared(shared)
+            model.receiveShared(shared, arrived)
             // back on the screen: check what changed
             repeatOnLifecycle(Lifecycle.State.RESUMED) { model.refresh() }
         }
@@ -55,9 +56,11 @@ class MainActivity : ComponentActivity() {
         val shared = sharedZip(intent)
         // handled once: a rotation or a return to the app must not import it again
         if (shared != null) setIntent(Intent())
+        // the choice is taken now: a library tapped while the session check runs overtakes this share
+        val arrived = model.claimShared(shared)
         lifecycleScope.launch {
             model.start()
-            model.receiveShared(shared)
+            model.receiveShared(shared, arrived)
         }
     }
 

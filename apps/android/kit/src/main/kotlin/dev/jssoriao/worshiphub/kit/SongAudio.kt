@@ -264,7 +264,9 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
         if (stem.version != null && ifStill(audio.songId, generation) { linkTwin(target) }) return@withContext target
         target.parentFile.mkdirs()
         val temp = File(target.parentFile, target.name + ".part")
-        val call = api.http.newCall(Request.Builder().url(stem.url).build())
+        val asked = Request.Builder().url(stem.url).build()
+        val call = api.http.newCall(asked)
+        val seen = api.sessionEpoch()
         begin(call, audio.songId)
         try {
             val response = try {
@@ -274,9 +276,13 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
                 throw e.asApiError()
             }
             response.use {
-                if (it.code != 200) throw api.fileFailure(it.code, it.header("Content-Type"), it.peekBody(4096).string())
+                if (it.code != 200) throw api.fileFailure(it.code, it.header("Content-Type"), it.peekBody(4096).string(), seen)
+                // a portal's page or a redirect is not the stem
+                if (!FileAnswer.audioKeepable(it.header("Content-Type"), it.request.url == asked.url)) throw ApiError.Unreachable
                 try {
-                    temp.outputStream().use { out -> it.body.byteStream().copyTo(out) }
+                    val copied = temp.outputStream().use { out -> it.body.byteStream().copyTo(out) }
+                    val promised = it.body.contentLength()
+                    if (promised >= 0 && copied != promised) throw IOException("short body")
                 } catch (_: IOException) {
                     temp.delete()
                     if (generationOf(audio.songId) != generation) throw CancellationException("The song's downloads were removed")

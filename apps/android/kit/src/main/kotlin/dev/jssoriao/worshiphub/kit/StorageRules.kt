@@ -27,4 +27,10 @@ object StorageRules {
 
     /** Whether a song that failed to open is opened again when the network returns: only a church song that was not downloaded. */
     fun reopensOnReturn(notDownloaded: Boolean, onDevice: Boolean): Boolean = notDownloaded && !onDevice
+
+    /**
+     * Whether a church song row has anything on the phone to remove (stems or saved files). A row that only names a song of a
+     * saved church list has none: it gets no Remove button, and it does not make Remove All appear.
+     */
+    fun removable(hasStems: Boolean, fileCount: Int, bytes: Long): Boolean = hasStems || fileCount > 0 || bytes > 0
 }

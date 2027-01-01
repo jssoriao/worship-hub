@@ -36,7 +36,7 @@ class OfflineTest {
     @Test
     fun aSongFileIsAskedForWithItsETag() = runTest {
         val saved = SavedStore(File(dir, "saved"))
-        server.enqueue(MockResponse().setBody("{title: A}").setHeader("ETag", "\"one\""))
+        server.enqueue(MockResponse().setBody("{title: A}").setHeader("Content-Type", "text/plain").setHeader("ETag", "\"one\""))
         assertEquals("{title: A}", saved.refreshFile(hub, "song_1", "chart.pro")!!.decodeToString())
         assertEquals("/api/songs/song_1/chart.pro", server.takeRequest().path)
         server.enqueue(MockResponse().setResponseCode(304))
@@ -44,7 +44,7 @@ class OfflineTest {
         assertEquals("\"one\"", server.takeRequest().getHeader("If-None-Match"))
         assertEquals(listOf("chart.pro"), saved.songFiles()["song_1"]!!.map { it.path })
         // gone on the server: gone here
-        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(404).setHeader("Content-Type", "text/plain").setBody("Not Found"))
         assertNull(saved.refreshFile(hub, "song_1", "chart.pro"))
         assertNull(saved.file("song_1", "chart.pro"))
     }

@@ -56,6 +56,7 @@ import dev.jssoriao.worshiphub.kit.isOnDevice
 /** One song on the device: its stems and saved files, how big, when they came. */
 private class StoredSong(val id: String, val title: String, val stems: SongStorage?, val files: List<SavedStore.SavedFile>, val churchNames: List<String> = emptyList()) {
     val bytes: Long get() = (stems?.bytes ?: 0) + files.sumOf { it.bytes }
+    val removable: Boolean get() = StorageRules.removable(stems != null, files.size, bytes)
     val updated: Long? get() = (listOfNotNull(stems?.downloaded) + files.map { it.savedAt }).maxOrNull()
 }
 
@@ -185,12 +186,14 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     trailingContent = {
                         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(sizeText(row.bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            IconButton(onClick = { remove(row.id) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Delete, contentDescription = "Remove ${row.title}") }
+                            if (row.removable) {
+                                IconButton(onClick = { remove(row.id) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Delete, contentDescription = "Remove ${row.title}") }
+                            }
                         }
                     },
                 ) { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            if (rows.isNotEmpty()) {
+            if (rows.any { it.removable }) {
                 item {
                     TextButton(onClick = { confirmingRemoveAll = true }, modifier = Modifier.padding(8.dp)) {
                         Text("Remove All", color = MaterialTheme.colorScheme.error)
@@ -225,7 +228,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
                     // a device song is never touched: it stays open
                     if (model.player.song?.isOnDevice == false) model.player.dismiss()
                     model.player.files.removeAll()
-                    rows.forEach { model.saved.removeSong(it.id) }
+                    rows.filter { it.removable }.forEach { model.saved.removeSong(it.id) }
                     revision++
                 }) { Text("Remove All", color = MaterialTheme.colorScheme.error) }
             },

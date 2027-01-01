@@ -90,9 +90,18 @@ class WorshipHub(
     pending: PendingStore = MemoryPendingStore(),
 ) {
     private val serverChurch = ServerChurch(pending)
+    /**
+     * Counts the sessions this client has had: bumped when the session is taken (Sign Out), when a sign-in starts and when the
+     * server ends it. A request notes it before it goes out; an answer that arrives after it moved belongs to an older session
+     * and must not end or change the newer one.
+     */
+    private val epochLock = Any()
+    @Volatile private var epoch = 0L
+    /** The session this request belongs to: note it before sending, hand it back with the answer. */
+    fun sessionEpoch(): Long = epoch
     /** the HTTP client every call uses (song files too): the church gate first, then the session */
     val http: OkHttpClient = base.newBuilder()
-        .addInterceptor(ChurchGate(serverChurch, tokens))
+        .addInterceptor(ChurchGate(serverChurch, tokens, { epoch }, ::endSessionIf))
         .addInterceptor(AuthInterceptor(tokens))
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -130,7 +139,10 @@ class WorshipHub(
     /** Redeems the code. The session token arrives in a header and is stored by the interceptor. */
     suspend fun signIn(email: String, code: String) {
         // a token left from an earlier session must not pass for the new one
-        tokens.save(null)
+        synchronized(epochLock) {
+            epoch++
+            tokens.save(null)
+        }
         call({ status, _ ->
             when (status) {
                 400, 401, 404 -> ApiError.WrongCode
@@ -150,6 +162,7 @@ class WorshipHub(
      */
     suspend fun account(): Account? {
         if (!hasSession) return null
+        val seen = epoch
         val request = Request.Builder().url(apiUrl("api", "auth", "get-session")).get().build()
         val answer = try {
             send(request, client = quick, passed = setOf(401))
@@ -159,25 +172,22 @@ class WorshipHub(
         }
         if (answer.code == 401) {
             if (!answer.json) throw ApiError.Unreachable
-            tokens.save(null)
-            return null
+            return endedOrStale(seen)
         }
         val text = answer.body.trim()
-        if (text == "null") {
-            tokens.save(null)
-            return null
-        }
+        if (text == "null") return endedOrStale(seen)
         return parseAccount(text) ?: throw ApiError.Unreachable
     }
     /**
      * Forgets the session here at once and returns the token it had, so the server can be told ([endOnServer]). Also forgets
      * the church the server was waiting to be told about.
      */
-    fun takeSession(): String? {
+    fun takeSession(): String? = synchronized(epochLock) {
+        epoch++
         val old = tokens.read()
         tokens.save(null)
         serverChurch.clear()
-        return old
+        old
     }
     /** Ends the session `oldToken` on the server: best effort, 10 seconds at most, with that token only (never a later sign-in's). */
     suspend fun endOnServer(oldToken: String?) {
@@ -205,14 +215,23 @@ class WorshipHub(
     suspend fun setActiveChurch(churchId: String) {
         val body = buildJsonObject { put("organizationId", churchId) }.toString().toRequestBody(JSON_TYPE)
         val request = Request.Builder().url(apiUrl("api", "auth", "organization", "set-active")).post(body).build()
+        val seen = epoch
         val answer = send(request, client = quick, passed = setOf(400, 401, 403, 404, 429))
-        ChurchGate.activeChurchAnswer(answer.code, answer.jsonType, answer.json, tokens)
+        ChurchGate.activeChurchAnswer(answer.code, answer.jsonType, answer.json) { signedOut(seen) }
     }
     /** The church the server must be put on before the next church request (null: none). */
     val wantedChurch: String? get() = serverChurch.wanted
     /** The person chose this church while the server could not be told: nothing church-related is asked until it is. */
     fun wantChurch(churchId: String) = serverChurch.want(churchId)
+    /** The same, but only while the session is still the one `session` ([sessionEpoch]) noted: a late rollback never outlives Sign Out. */
+    fun wantChurch(churchId: String, session: Long) = synchronized(epochLock) {
+        if (session == epoch) serverChurch.want(churchId)
+    }
     fun clearWantedChurch() = serverChurch.clear()
+    /** The same, only while the session is still `session`. */
+    fun clearWantedChurch(session: Long) = synchronized(epochLock) {
+        if (session == epoch) serverChurch.clear()
+    }
     /** Told the church id when a request found out the person is no longer in it. */
     fun onChurchRemoved(handler: ((String) -> Unit)?) = serverChurch.onRemoved(handler)
     /**
@@ -314,6 +333,7 @@ class WorshipHub(
         passed: Set<Int> = emptySet(),
         words: (Int) -> String? = { null },
     ): Answer {
+        val seen = epoch
         try {
             return withContext(Dispatchers.IO) {
                 client.newCall(request).execute().use { response ->
@@ -321,8 +341,9 @@ class WorshipHub(
                     val text = response.body?.string().orEmpty()
                     val json = SessionVerdict.isOurs(response.header("Content-Type"), text)
                     if (response.isSuccessful || code in passed) return@withContext Answer(code, text, json, SessionVerdict.isJson(response.header("Content-Type")))
-                    words(code)?.let { throw ApiError.Refused(it) }
-                    throw failure(code, json, text)
+                    // a call's own words only for an answer that is the API's (a portal's 403 or 404 page says nothing about the call)
+                    if (json || code == 413) words(code)?.let { throw ApiError.Refused(it) }
+                    throw failure(code, json, text, seen)
                 }
             }
         } catch (e: IOException) {
@@ -335,15 +356,17 @@ class WorshipHub(
      * message for a 4xx; everything else (5xx, 429, a body that cannot be read, a timeout) is unreachable, no network is offline.
      */
     private suspend fun <T> call(special: (Int, String?) -> Exception? = { _, _ -> null }, signsOut: Boolean = true, run: suspend () -> T): T {
+        val seen = epoch
         try {
             return run()
         } catch (e: ClientException) {
             val response = e.response as? ClientError<*>
             val text = response?.body as? String
             val json = response?.headers.orEmpty().entries.any { (k, v) -> k.equals("content-type", ignoreCase = true) && v.any(SessionVerdict::isJson) } && SessionVerdict.isOurs("application/json", text)
-            special(e.statusCode, errorText(text))?.let { throw it }
+            // a 404 only counts as the API's own answer ("deleted") when it is in the API's JSON shape: a portal's page is no answer
+            if (json || e.statusCode != 404) special(e.statusCode, errorText(text))?.let { throw it }
             if (e.statusCode == 401 && !signsOut) throw if (json) ApiError.WrongCode else ApiError.Unreachable
-            throw failure(e.statusCode, json, text.orEmpty())
+            throw failure(e.statusCode, json, text.orEmpty(), seen)
         } catch (e: ServerException) {
             throw ApiError.Unreachable
         } catch (e: ApiError) {
@@ -358,27 +381,32 @@ class WorshipHub(
         }
     }
     /** What a refused answer means for a call that has no words of its own for it. */
-    private fun failure(status: Int, json: Boolean, body: String): ApiError = when {
-        status == 401 -> if (json) signedOut() else ApiError.Unreachable
+    private fun failure(status: Int, json: Boolean, body: String, seen: Long): ApiError = when {
+        status == 401 -> if (json) signedOut(seen) else ApiError.Unreachable
         status == 409 -> ApiError.NoActiveChurch
         status >= 500 || status == 429 -> ApiError.Unreachable
         else -> errorText(body)?.takeIf { json }?.let { ApiError.Refused(it) } ?: ApiError.Unreachable
     }
-    /** A song file answered 401: the session ended, forget it here too. */
-    internal fun sessionEnded(): ApiError = signedOut()
     /** What a song file answer that is not 200 means: signed out (our JSON 401), no church, unreachable, or a plain refusal. */
-    internal fun fileFailure(status: Int, contentType: String?, body: String?): ApiError = when {
-        status == 401 -> if (SessionVerdict.isOurs(contentType, body)) signedOut() else ApiError.Unreachable
+    internal fun fileFailure(status: Int, contentType: String?, body: String?, seen: Long = epoch): ApiError = when {
+        status == 401 -> if (SessionVerdict.isOurs(contentType, body)) signedOut(seen) else ApiError.Unreachable
         status == 409 -> ApiError.NoActiveChurch
         status >= 500 || status == 429 -> ApiError.Unreachable
         else -> ApiError.Unexpected(status)
     }
 
-    /** The session ended on the server: forget it here too. */
-    private fun signedOut(): ApiError {
+    /**
+     * The session a request noted (`seen`) ended on the server: forget it here too. An answer about an older session (Sign Out
+     * or a new sign-in came meanwhile) changes nothing and only counts as no answer.
+     */
+    private fun signedOut(seen: Long): ApiError = if (endSessionIf(seen)) ApiError.SignedOut else ApiError.Unreachable
+    private fun endSessionIf(seen: Long): Boolean = synchronized(epochLock) {
+        if (epoch != seen) return@synchronized false
+        epoch++
         tokens.save(null)
-        return ApiError.SignedOut
+        true
     }
+    private fun endedOrStale(seen: Long): Account? = if (endSessionIf(seen)) null else throw ApiError.Unreachable
 
     companion object {
         /** The live site. */
