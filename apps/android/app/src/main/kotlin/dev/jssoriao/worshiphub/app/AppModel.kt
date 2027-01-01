@@ -184,6 +184,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     }
     private val startLock = Mutex()
     private val libraryPrefs = LibraryPrefs(context)
+    /** The churches opened last, newest first (the account menu's short list). */
+    val recentChurches: List<String> get() = libraryPrefs.recentChurches
     private var lastRemoved: Pair<String, Long>? = null
     private val watcher: AutoCloseable
     init {
@@ -1053,6 +1055,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             }
             onDevice = false
             libraryPrefs.onDevice = false
+            found.activeChurchId?.let { libraryPrefs.opened(it) }
             canEditCharts = false
             if (found !== account) {
                 account = found

@@ -60,13 +60,13 @@ import kotlinx.coroutines.launch
 /** The church's services: what is coming, then what has been. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
+fun ServicesScreen(model: AppModel, open: (String) -> Unit, openStorage: () -> Unit) {
     // the screen's state belongs to one church: another church starts from nothing (never the last church's list)
-    key(model.account?.activeChurchId) { ServicesContent(model, open) }
+    key(model.account?.activeChurchId) { ServicesContent(model, open, openStorage) }
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ServicesContent(model: AppModel, open: (String) -> Unit) {
+private fun ServicesContent(model: AppModel, open: (String) -> Unit, openStorage: () -> Unit) {
     var services by remember { mutableStateOf<List<ServiceSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -97,7 +97,12 @@ private fun ServicesContent(model: AppModel, open: (String) -> Unit) {
     val upcoming = services.filter { it.date >= today }.sortedWith(compareBy({ it.date }, { it.time ?: "" }))
     val past = services.filter { it.date < today }
 
-    Scaffold(contentWindowInsets = WindowInsets(0), topBar = { TopAppBar(title = { Text("Services") }) }) { padding ->
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
+        TopAppBar(
+            title = { Text(if (model.showingDevice) "On This Device" else model.activeChurch?.name ?: "Services", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            actions = { AccountMenu(model, openStorage = openStorage) },
+        )
+    }) { padding ->
         PullToRefreshBox(
             isRefreshing = loading && services.isNotEmpty(),
             onRefresh = { scope.launch { load() } },

@@ -1,5 +1,6 @@
 package dev.jssoriao.worshiphub.app
 
+import dev.jssoriao.worshiphub.kit.ChurchMenu
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -101,6 +102,11 @@ class LibraryPrefs(context: Context) {
     var onDevice: Boolean
         get() = store.getBoolean("onDevice", false)
         set(value) = store.edit { putBoolean("onDevice", value) }
+    /** The churches opened last, newest first; forgotten with the rest at sign-out. */
+    var recentChurches: List<String>
+        get() = store.getString("recent", "").orEmpty().split(',').filter { it.isNotEmpty() }
+        set(value) = store.edit { putString("recent", value.joinToString(",")) }
+    fun opened(churchId: String) { recentChurches = ChurchMenu.remember(recentChurches, churchId) }
     fun forget() = store.edit { clear() }
 }
 /** The network now: whether there is one and whether it costs (mobile data, a hotspot, Data Saver). */
