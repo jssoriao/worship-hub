@@ -136,13 +136,20 @@ struct SongRow: View {
   var playing = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 6) {
-        if playing { Image(systemName: "waveform").foregroundStyle(Theme.highlight).accessibilityLabel("Open in the player") }
-        Text(song.title)
+    // laid out like a song in a service's order: the name (and what else it has) on the left, the key on the right
+    HStack {
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 6) {
+          if playing { Image(systemName: "waveform").foregroundStyle(Theme.highlight).accessibilityLabel("Open in the player") }
+          Text(song.title)
+        }
+        let facts = [song.artist, song.isOnDevice && !song.hasStems ? "Chart only" : nil].compactMap { $0 }.joined(separator: " · ")
+        if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(Theme.mutedForeground) }
       }
-      let facts = [song.artist, song.key, song.isOnDevice && !song.hasStems ? "Chart only" : nil].compactMap { $0 }.joined(separator: " · ")
-      if !facts.isEmpty { Text(facts).font(.subheadline).foregroundStyle(Theme.mutedForeground) }
+      Spacer()
+      if let key = song.key {
+        Text(key).font(.subheadline.monospaced()).foregroundStyle(Theme.mutedForeground).fixedSize().accessibilityLabel("Key \(key)")
+      }
     }
   }
 }
