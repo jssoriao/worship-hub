@@ -164,5 +164,9 @@ private fun EditorRoute(model: AppModel, id: String?, nav: NavHostController) {
         Empty("Song Not Found")
         return
     }
+    if (!model.mayEdit(song)) {
+        Empty("Can't Edit This Song", "Songs of a church are read-only in the app.")
+        return
+    }
     ChartEditor(model, song, close = { nav.popBackStack() })
 }

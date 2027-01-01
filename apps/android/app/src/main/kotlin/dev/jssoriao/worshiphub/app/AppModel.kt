@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import dev.jssoriao.worshiphub.app.screens.StemImport
 import dev.jssoriao.worshiphub.kit.Account
 import dev.jssoriao.worshiphub.kit.ApiError
+import dev.jssoriao.worshiphub.kit.ChartEditPolicy
 import dev.jssoriao.worshiphub.kit.Church
 import dev.jssoriao.worshiphub.kit.ChurchScope
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
@@ -124,7 +125,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     var brokenSongs by mutableStateOf<List<DeviceLibrary.Broken>>(emptyList())
         private set
 
-    /** The person may edit charts in the active church (the server said so; false on any doubt, offline, or on the device). */
+    /** The server said the person may edit charts in the active church (false on any doubt, offline, or on the device). Asked only while [ChartEditPolicy.CHURCH_EDITING] is on. */
     var canEditCharts by mutableStateOf(false)
         private set
 
@@ -132,8 +133,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     val showingDevice: Boolean get() = phase == Phase.SignedOut || onDevice
     val isSignedIn: Boolean get() = account != null
 
-    /** Whether the song's chart can be edited by this person here: a device song always; a church song when the server allows. */
-    fun mayEdit(song: Song): Boolean = song.isOnDevice || (!showingDevice && canEditCharts)
+    /** Whether the song can be edited here: only a device song today (church songs are read-only, see [ChartEditPolicy]). */
+    fun mayEdit(song: Song): Boolean = ChartEditPolicy.canEdit(song, !showingDevice && canEditCharts)
 
     /** Which library answers belong to; every church loader checks it after each wait. */
     val scopes = ScopeTracker()
@@ -1125,6 +1126,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
 
     /** Asks the server whether this person may edit charts here; only the answer for the church still on screen counts. */
     private suspend fun refreshPermission(scope: ChurchScope) {
+        // church songs are read-only in the apps: nothing asks the server who may edit
+        if (!ChartEditPolicy.CHURCH_EDITING) return
         val allowed = try {
             api.canEditContent()
         } catch (_: ApiError.SignedOut) {
@@ -1272,7 +1275,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         } else {
             // the session ended or the library changed under the editor: the text stays on its screen, nothing is sent
             if (showingDevice) throw ApiError.Refused("Sign in to save this chart.")
-            if (!canEditCharts) throw ApiError.Refused("Only editors can change charts.")
+            if (!ChartEditPolicy.canEdit(song, canEditCharts)) throw ApiError.Refused("Songs of a church can't be edited in the app.")
             val scope = scopes.capture()
             try {
                 api.saveChart(song.id, text)
