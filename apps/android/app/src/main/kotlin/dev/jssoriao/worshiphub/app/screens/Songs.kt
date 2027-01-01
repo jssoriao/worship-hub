@@ -71,6 +71,7 @@ import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.isOnDevice
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
@@ -452,8 +453,10 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
         }
     }
     if (showingFacts) {
-        ModalBottomSheet(onDismissRequest = { showingFacts = false }) {
-            Column(Modifier.padding(bottom = 24.dp)) {
+        // opens fully: a device song has many rows and the ones below the fold would be easy to miss
+        ModalBottomSheet(onDismissRequest = { showingFacts = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            // a device song has many rows (beat and chords files, the chart, its info, delete): they scroll
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 24.dp)) {
                 Text(song.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Start)
                 song.artist?.let { Fact("Artist", it) }
                 song.key?.let { Fact("Key", it) }
