@@ -455,6 +455,13 @@ final class AppModel {
       return .success(text)
     } catch { return .failure(error as? ImportError ?? .damaged) }
   }
+  /// Whether the chart editor may open for this song (the one policy: only songs on this device today).
+  func canEditChart(_ song: Song) -> Bool { ChartEditPolicy.canEdit(song, role: nil) }
+  /// Saves the editor's text as the song's chart through the same journalled write as an import.
+  func saveDeviceChartText(_ song: Song, _ text: String) async -> Result<String, ImportError> {
+    guard canEditChart(song) else { return .failure(.damaged) }
+    return await importDeviceChart(song, Data(text.utf8))
+  }
   func removeDeviceChart(_ song: Song) async {
     try? await device.removeChart(song.id)
     await deviceChanged(song.id)

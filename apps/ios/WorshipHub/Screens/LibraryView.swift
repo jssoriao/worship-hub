@@ -158,6 +158,7 @@ struct SongDetailView: View {
   @State private var showingFacts = false
   // a device song's Edit sheet and delete question, opened from the About sheet's rows
   @State private var editingDevice = false
+  @State private var writingChart = false
   @State private var deletingDevice: Song?
 
   var body: some View {
@@ -200,10 +201,11 @@ struct SongDetailView: View {
             if let bpm = song.bpm { LabeledContent("Tempo", value: "\(bpm.formatted(.number.precision(.fractionLength(0...1)))) bpm") }
             if let meter = song.meter { LabeledContent("Beats per Bar", value: "\(meter)") }
             LabeledContent("Stems", value: song.hasStems ? "Yes" : "None yet")
-            if song.isOnDevice { DeviceSongSection(song: song, editing: $editingDevice, deleting: $deletingDevice) }
+            if song.isOnDevice { DeviceSongSection(song: song, editing: $editingDevice, writing: $writingChart, deleting: $deletingDevice) }
           }
           .sheetList()
           .sheet(isPresented: $editingDevice) { EditDeviceSongSheet(song: song).themedSheet() }
+          .sheet(isPresented: $writingChart) { if model.canEditChart(song) { ChartEditorView(song: song).themedSheet() } }
           .deleteSongDialog($deletingDevice)
           #if DEBUG
             // testing in the simulator: WORSHIPHUB_EDIT_SONG=1 (with WORSHIPHUB_ABOUT=1) presses Edit, as the button does
@@ -211,6 +213,12 @@ struct SongDetailView: View {
               guard song.isOnDevice, ProcessInfo.processInfo.environment["WORSHIPHUB_EDIT_SONG"] == "1" else { return }
               try? await Task.sleep(for: .seconds(1))
               editingDevice = true
+            }
+            // WORSHIPHUB_EDIT_CHART=1 (with WORSHIPHUB_ABOUT=1) presses Edit Chart / Write a Chart
+            .task {
+              guard song.isOnDevice, ProcessInfo.processInfo.environment["WORSHIPHUB_EDIT_CHART"] == "1" else { return }
+              try? await Task.sleep(for: .seconds(1))
+              writingChart = true
             }
           #endif
           .navigationTitle("About")
