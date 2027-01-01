@@ -8,13 +8,15 @@ data class ImportSummary(val stems: Int, val groups: Int, val bytes: Long, val s
 /** What an import accepts: limits, safe file names, and the check that a file is what its extension says. Pure. The numbers are the same as on iOS. */
 object ImportRules {
     const val MAX_STEMS = 64
-    const val MAX_FILE_BYTES = 2L * 1024 * 1024 * 1024
-    const val MAX_TOTAL_BYTES = 8L * 1024 * 1024 * 1024
+    const val MAX_FILE_BYTES = 2_000_000_000L
+    const val MAX_TOTAL_BYTES = 8_000_000_000L
+    /** the largest zip file read at all (compressed size) */
+    const val MAX_ZIP_BYTES = 4_000_000_000L
     const val MAX_ZIP_ENTRIES = 5000
     const val MAX_NAME = 120
 
     /** free space that must stay on the device after an import */
-    const val MIN_FREE_MARGIN = 1024L * 1024 * 1024
+    const val MIN_FREE_MARGIN = 1_000_000_000L
 
     /** The limits one import runs under (the defaults; tests pass small ones). */
     data class Limits(
@@ -23,6 +25,7 @@ object ImportRules {
         val maxTotalBytes: Long = MAX_TOTAL_BYTES,
         val maxZipEntries: Int = MAX_ZIP_ENTRIES,
         val freeMargin: Long = MIN_FREE_MARGIN,
+        val maxZipBytes: Long = MAX_ZIP_BYTES,
         /** free bytes where `file` is (tests make it small or unknown) */
         val freeSpace: (File) -> Long = { ImportBudget.nearestExisting(it).usableSpace },
     ) {

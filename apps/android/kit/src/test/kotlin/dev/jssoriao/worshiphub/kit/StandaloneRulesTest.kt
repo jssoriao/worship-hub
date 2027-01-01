@@ -30,6 +30,13 @@ class StandaloneRulesTest {
         assertEquals("abc", DisplayName.clean("a\u200Bb\u202Ec"))
         assertEquals("Untitled", DisplayName.clean(""))
         assertEquals("Untitled", DisplayName.clean(" \u200B "))
+        assertEquals("a b", DisplayName.clean("  a \n\t b  "))
+        assertEquals(100, DisplayName.clean("a".repeat(120)).length)
+        assertTrue(DisplayName.clean("\uD83C\uDFB5".repeat(120)).toByteArray().size <= 255)
+        assertEquals("", DisplayName.clean("", ""))
+        assertEquals("Stem 1", DisplayName.clean("\u200B\u0007", "Stem 1"))
+        assertEquals("Caf\u00E9", DisplayName.clean("Cafe\u0301"))
+        assertTrue(DisplayName.clean("\u00E9".repeat(200)).toByteArray().size <= 255)
     }
     @Test
     fun anEmptyStemNameIsNumbered() {
@@ -52,6 +59,21 @@ class StandaloneRulesTest {
         assertTrue(File(dir, "library/.trash").list()!!.isNotEmpty())
         library.emptyTrash()
         assertFalse(File(dir, "library/.trash").exists())
+    }
+    @Test
+    fun aFailedRenameLeavesTheSongWhereItWas() {
+        val e = library.importFiles(listOf(file("x/A.mp3")), "One")
+        val root = File(dir, "library")
+        // a library folder that cannot be written to makes the move into .trash fail
+        org.junit.Assume.assumeTrue(root.setWritable(false) && !File(root, "probe").mkdir())
+        try {
+            assertFalse(library.trashSong(e.id))
+            library.emptyTrash()
+        } finally {
+            root.setWritable(true)
+        }
+        assertEquals("One", library.entry(e.id)?.song?.title)
+        assertTrue(File(root, "${e.id}/song.json").isFile)
     }
     @Test
     fun aFolderScanSkipsHiddenAndOtherFilesAndSymlinks() {

@@ -77,6 +77,13 @@ class ZipImportTest {
         import(bytes, limits(maxTotal = 1L shl 30))
     }
     @Test
+    fun `a zip file over the compressed cap is refused`() {
+        val bytes = zip("a.mp3" to audio("a.mp3", "x".repeat(400)))
+        refused(bytes, limits().copy(maxZipBytes = bytes.size - 1L), unreadable)
+        import(bytes, limits().copy(maxZipBytes = bytes.size.toLong()))
+    }
+
+    @Test
     fun importsStemsAtTheTopWithGeneratedNames() {
         val e = import(zip("Bass.mp3" to audio("a.mp3"), "Lead_Vocals.wav" to audio("a.wav")))
         assertEquals("Zip Song", e.title)
@@ -271,6 +278,18 @@ class ZipImportTest {
         val disks = z.bytes.copyOf().also { it[z.eocdStart + 4] = 1 }
         refused(disks, message = unreadable)
         refused(ZipBuilder.build(listOf(Entry("a.mp3", audio("a.mp3"), method = 9, hostByte = 0))).bytes, message = unreadable)
+    }
+
+    @Test
+    fun aFakeEndRecordInsideTheCommentIsIgnored() {
+        // a fake end-of-directory record in the comment, claiming 1000 entries
+        val fake = byteArrayOf(0x50, 0x4B, 5, 6) + ByteArray(16).also { it[4] = 0xE8.toByte(); it[5] = 3; it[6] = 0xE8.toByte(); it[7] = 3 } + byteArrayOf(0, 0)
+        import(ZipBuilder.build(listOf(good()), comment = fake).bytes)
+    }
+
+    @Test
+    fun aSilentStemWithAHugeRatioIsAccepted() {
+        assertEquals(1, import(zip("silence.mp3" to audio("a.mp3", "\u0000".repeat(3_000_000))), limits(maxFile = 4_000_000, maxTotal = 8_000_000)).stems.size)
     }
 
     @Test

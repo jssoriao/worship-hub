@@ -222,6 +222,7 @@ class DeviceLibraryTest {
         library.rename(e.id, "Renamed")
         assertTrue(f.readText().contains("\"added\":1234"))
         assertFalse(f.readText().contains("addedAt\":1"))
+        assertFalse(f.readText().contains("addedAt"))
     }
 
     @Test

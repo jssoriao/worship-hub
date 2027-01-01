@@ -73,7 +73,7 @@ class DeviceLibrary(private val root: File) {
     @Serializable
     private class BeatsFile(val bpm: Double, val meter: Int, val beats: List<Long>, val downbeats: List<Int>)
 
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private val staging get() = File(root, STAGING)
     private val trash get() = File(root, TRASH)
 

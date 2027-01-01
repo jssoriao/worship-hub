@@ -90,4 +90,23 @@ class ChartFileTest {
         refused("a.pro", ByteArray(0))
         refused("a.pro", "  \n".toByteArray())
     }
+    @Test
+    fun iosVectorsForTheOneDecodeRule() {
+        assertEquals("[G]La", ChartFileText.validate("[G]La".toByteArray()))
+        assertEquals("cé", ChartFileText.validate(byteArrayOf(0x63, 0xE9.toByte())))
+        assertEquals("abc\td", ChartFileText.validate("a\u202Eb\u0007c\td".toByteArray()))
+        for (bad in listOf(byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x00, 0x01), "   \n ".toByteArray(), ByteArray(0))) {
+            try {
+                ChartFileText.validate(bad)
+                fail("expected a refusal")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+    }
+
+    @Test
+    fun theKeyIsTheFirstKeyLine() {
+        assertEquals("Bb", ChartFileText.key("{title: X}\n{key: Bb}\n[Bb]x"))
+        assertEquals(null, ChartFileText.key("no key"))
+    }
 }

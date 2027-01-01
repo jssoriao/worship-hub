@@ -185,4 +185,31 @@ class BeatGridTest {
         refused { BeatGrid.Grid(emptyList(), emptyList()).check() }
         refused { BeatGrid.toMusicJson(120.0, 4, BeatGrid.Grid(listOf(0L, 500, 500), listOf(0))) }
     }
+    @Test
+    fun oneWrongTapDoesNotMoveTheMedianAndSlowTapsKeepTheirTempo() {
+        assertEquals(120.0, TapTempo.bpm(listOf(0, 500, 1000, 1500, 2200, 2700, 3200))!!, 0.0)
+        assertEquals(31.6, TapTempo.bpm(listOf(0, 1900, 3800))!!, 0.0)
+    }
+
+    @Test
+    fun aNudgeNeverGoesBeforeZeroAndKeepsTheSpacing() {
+        val set = BeatGrid.steady(120.0, 4, 100, 2000)
+        val back = BeatGrid.nudge(set, -500, 2000)!!
+        assertEquals(100L, back.beats.first())
+        assertEquals(set.beats.size - 1, back.beats.size)
+        assertTrue(back.beats.zipWithNext().all { (a, b) -> b - a == 500L })
+        assertEquals(110L, BeatGrid.nudge(set, 10, 2000)!!.beats.first())
+    }
+
+    @Test
+    fun aFastGridNudgedBackKeepsDistinctBeatsAndBarLines() {
+        val set = BeatGrid.steady(300.0, 4, 0, 3000)
+        val back = BeatGrid.nudge(set, -500, 3000)!!
+        assertEquals(100L, back.beats.first())
+        assertEquals(back.beats.size, back.beats.toSet().size)
+        assertTrue(back.beats.all { it >= 0 })
+        assertEquals(1, back.downbeats.first())
+        assertTrue(back.downbeats.all { it in back.beats.indices })
+        assertEquals(null, BeatGrid.nudge(set, -1_000_000, 3000))
+    }
 }

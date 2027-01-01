@@ -24,7 +24,7 @@ internal class StemWriter(private val stemsFolder: File, private val limits: Imp
             val n = input.read(buffer)
             if (n < 0) break
             size += n
-            if (size > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / MIB} MB at most).")
+            if (size > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / 1_000_000} MB at most).")
             budget.consume(n.toLong())
             out.write(buffer, 0, n)
         }
@@ -116,7 +116,7 @@ internal object ZipImport {
 
     private fun readDirectory(raf: RandomAccessFile, limits: ImportRules.Limits): List<Info> {
         val length = raf.length()
-        if (length < 22) refuse()
+        if (length < 22 || length > limits.maxZipBytes) refuse()
         val tailLength = minOf(length, 22L + 65535).toInt()
         val tailStart = length - tailLength
         val tail = readAt(raf, tailStart, tailLength)
@@ -339,7 +339,7 @@ internal object ZipImport {
     }
     /** Writes one entry's bytes to `out`: counted as they come out, stopped at the declared size, CRC-32 checked. */
     private fun inflate(raf: RandomAccessFile, info: Info, out: OutputStream, limits: ImportRules.Limits, budget: ImportBudget) {
-        if (info.usize > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / (1024 * 1024)} MB at most).")
+        if (info.usize > limits.maxFileBytes) throw ApiError.Refused("A file is too big (${limits.maxFileBytes / 1_000_000} MB at most).")
         raf.seek(info.dataStart)
         val crc = CRC32()
         var remaining = info.csize
