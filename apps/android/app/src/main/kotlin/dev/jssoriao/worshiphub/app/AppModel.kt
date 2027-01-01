@@ -1291,6 +1291,13 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         bump(song.id)
     }
 
+    /** Removes a device song's chart (the person confirmed): the same journalled write as a replace, so a crash leaves the old chart or none. */
+    suspend fun removeDeviceChart(song: Song) {
+        if (!song.isOnDevice) throw ApiError.Refused("Songs of a church can't be edited in the app.")
+        withContext(Dispatchers.IO) { device.saveChart(song.id, null) }
+        bump(song.id)
+    }
+
     /** Songs of the next service (their charts and analyses will be kept on the device). */
     val serviceSongIds: Set<String>
         get() = nextService?.items.orEmpty().filter { it.kind == ServiceItem.Kind.Song && !it.archived }.mapNotNull { it.songId }.toSet()

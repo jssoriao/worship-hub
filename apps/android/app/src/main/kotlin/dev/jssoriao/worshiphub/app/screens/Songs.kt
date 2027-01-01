@@ -401,6 +401,8 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
     var editing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var removingBeat by remember { mutableStateOf(false) }
+    var addingChart by remember { mutableStateOf(false) }
+    var removingChart by remember { mutableStateOf(false) }
     var beatRevision by remember { mutableIntStateOf(0) }
     var beatCount by remember { mutableStateOf<Int?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -438,10 +440,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
             note?.let { Note(it) { note = null } }
             ChartPane(model, chart, empty = if (!model.mayEdit(song)) null else ({
                 Button(onClick = edit, Modifier.heightIn(min = 48.dp)) { Text("Write a Chart") }
-                importChart?.let { import ->
-                    OutlinedButton(onClick = import.file, Modifier.heightIn(min = 48.dp)) { Text("Import a Chart File") }
-                    OutlinedButton(onClick = import.paste, Modifier.heightIn(min = 48.dp)) { Text("Paste Lyrics & Chords") }
-                }
+                OutlinedButton(onClick = { addingChart = true }, Modifier.heightIn(min = 48.dp)) { Text("Add a Chart…") }
             }))
         }
     }
@@ -478,15 +477,31 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                 }
                 Fact("Stems", if (song.hasStems) "Yes" else "None yet")
                 if (model.mayEdit(song)) {
+                    val hasChart = chart.chart != null
                     ListItem(
                         onClick = {
                             showingFacts = false
                             edit()
                         },
                         leadingContent = { Icon(Icons.Outlined.EditNote, null) },
-                    ) { Text("Edit Chart") }
-                }
-                if (song.isOnDevice) {
+                    ) { Text(if (hasChart) "Edit Chart" else "Write a Chart") }
+                    ListItem(
+                        onClick = {
+                            showingFacts = false
+                            addingChart = true
+                        },
+                        leadingContent = { Icon(Icons.Outlined.UploadFile, null) },
+                    ) { Text(if (hasChart) "Replace Chart…" else "Add a Chart…") }
+                    if (hasChart) {
+                        ListItem(
+                            onClick = {
+                                showingFacts = false
+                                removingChart = true
+                            },
+                            leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            colors = sheetRowColors(),
+                        ) { Text("Remove Chart", color = MaterialTheme.colorScheme.error) }
+                    }
                     ListItem(
                         onClick = {
                             showingFacts = false
@@ -494,20 +509,8 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                         },
                         leadingContent = { Icon(Icons.Outlined.Edit, null) },
                     ) { Text("Edit Song Info") }
-                    ListItem(
-                        onClick = {
-                            showingFacts = false
-                            importChart?.invoke()
-                        },
-                        leadingContent = { Icon(Icons.Outlined.UploadFile, null) },
-                    ) { Text("Import Chart File") }
-                    ListItem(
-                        onClick = {
-                            showingFacts = false
-                            importChart?.paste?.invoke()
-                        },
-                        leadingContent = { Icon(Icons.Outlined.ContentPaste, null) },
-                    ) { Text("Paste Lyrics & Chords") }
+                }
+                if (song.isOnDevice) {
                     ListItem(
                         onClick = {
                             showingFacts = false
@@ -515,7 +518,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                         },
                         leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                         colors = sheetRowColors(),
-                    ) { Text("Remove from This Device", color = MaterialTheme.colorScheme.error) }
+                    ) { Text("Delete Song", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
@@ -540,6 +543,52 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                 }) { Text("Remove Beat", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { removingBeat = false }) { Text("Cancel") } },
+        )
+    }
+    if (addingChart) {
+        ModalBottomSheet(onDismissRequest = { addingChart = false }) {
+            Column(Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    if (chart.chart != null) "Replace Chart" else "Add a Chart",
+                    Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                ListItem(
+                    onClick = {
+                        addingChart = false
+                        importChart?.file?.invoke()
+                    },
+                    leadingContent = { Icon(Icons.Outlined.UploadFile, null) },
+                ) { Text("Choose a Chart File") }
+                ListItem(
+                    onClick = {
+                        addingChart = false
+                        importChart?.paste?.invoke()
+                    },
+                    leadingContent = { Icon(Icons.Outlined.ContentPaste, null) },
+                ) { Text("Paste Lyrics & Chords") }
+            }
+        }
+    }
+    if (removingChart) {
+        AlertDialog(
+            onDismissRequest = { removingChart = false },
+            title = { Text("Remove the chart of \"${song.title}\"?") },
+            text = { Text("It will be deleted from this device and can't be recovered. You can write or add a chart again.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingChart = false
+                    scope.launch {
+                        try {
+                            model.removeDeviceChart(song)
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            note = e.shownMessage
+                        }
+                    }
+                }) { Text("Remove Chart", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removingChart = false }) { Text("Cancel") } },
         )
     }
     if (editing) EditDetails(model, song, note = { note = it }) { editing = false }
