@@ -3,7 +3,18 @@ package dev.jssoriao.worshiphub.kit
 import java.io.File
 
 /** What a scan found before anything is copied: "12 stems in 3 groups, 842 MB" (`bytes` is what the source says; unknown sizes count 0). */
-data class ImportSummary(val stems: Int, val groups: Int, val bytes: Long, val skipped: Int)
+data class ImportSummary(
+    val stems: Int,
+    val groups: Int,
+    val bytes: Long,
+    val skipped: Int,
+    /** the scan found a chart beside the stems */
+    val chart: Boolean = false,
+    /** the beat file found beside the stems and what it gave (trimmed by its own `audio.durationSeconds` when it has one) */
+    val beat: dev.jssoriao.worshiphub.music.BeatFileResult? = null,
+    /** a beat file that was recognised but refused, as "name: reason. The song was added without it." */
+    val warnings: List<String> = emptyList(),
+)
 
 /** What an import accepts: limits, safe file names, and the check that a file is what its extension says. Pure. The numbers are the same as on iOS. */
 object ImportRules {

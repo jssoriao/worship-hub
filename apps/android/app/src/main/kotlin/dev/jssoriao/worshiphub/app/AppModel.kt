@@ -34,7 +34,7 @@ import dev.jssoriao.worshiphub.kit.StemFiles
 import dev.jssoriao.worshiphub.kit.StorageRules
 import dev.jssoriao.worshiphub.kit.WorshipHub
 import dev.jssoriao.worshiphub.kit.isOnDevice
-import dev.jssoriao.worshiphub.music.BeatGrid
+import dev.jssoriao.worshiphub.music.BeatFileResult
 import dev.jssoriao.worshiphub.kit.shownMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -428,7 +428,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     }
 
     /** Imports stems as one song of this device (a folder's audio, its subfolders groups; or picked files). */
-    suspend fun importSong(found: List<DeviceLibrary.Found>, title: String) = runImport { device.import(found, title) }
+    suspend fun importSong(found: List<DeviceLibrary.Found>, title: String, beat: BeatFileResult? = null) = runImport { device.import(found, title, beat = beat) }
 
     /** A song with a title and a chart and no stems (stems can't be added to it later). */
     suspend fun createChartOnly(title: String, chart: String) = runImport { device.createChartOnly(title, chart) }
@@ -562,10 +562,10 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         reloadDevice()
     }
 
-    /** The beats of a device song, as set in the Beats sheet: written (checked first), then the open song is opened again so the click and bars are live. */
-    suspend fun saveBeats(song: Song, bpm: Double, meter: Int, grid: BeatGrid.Grid) {
+    /** The beats a beat file gave a device song: written (checked first, one rename), then the open song is opened again so the click and bars are live. */
+    suspend fun saveBeatFile(song: Song, beats: BeatFileResult) {
         require(song.isOnDevice)
-        withContext(Dispatchers.IO) { device.saveBeats(song.id, bpm, meter, grid) }
+        withContext(Dispatchers.IO) { device.saveBeats(song.id, beats.bpm, beats.meter, beats.grid) }
         beatsChanged(song)
     }
 

@@ -38,7 +38,6 @@ import dev.jssoriao.worshiphub.kit.SongStem
 import dev.jssoriao.worshiphub.kit.StemFiles
 import dev.jssoriao.worshiphub.kit.WorshipHub
 import dev.jssoriao.worshiphub.kit.shownMessage
-import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.music.Key
 import dev.jssoriao.worshiphub.app.audio.DecodedStem
 import kotlinx.coroutines.CancellationException
@@ -522,14 +521,6 @@ class PlayerModel(
     }
     /** The song has beats, so the click has something to play (the open song's saved ones). */
     val hasBeats: Boolean get() = audio?.beats?.isNotEmpty() == true
-    /** Plays the click on another grid (the beats being set); null puts the song's own beats back. The stems are not touched. */
-    fun previewBeats(grid: BeatGrid.Grid?) {
-        val downbeats = grid?.downbeats.orEmpty().toSet()
-        engine.setBeats(
-            if (grid != null) grid.beats.mapIndexed { i, ms -> ClickBeat(ms / 1000.0, i in downbeats) } else audio?.beats.orEmpty(),
-        )
-    }
-
     private fun sync() {
         isPlaying = engine.isPlaying
         position = engine.position

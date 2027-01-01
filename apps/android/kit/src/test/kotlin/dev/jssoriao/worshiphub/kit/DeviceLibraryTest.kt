@@ -302,7 +302,7 @@ class DeviceLibraryTest {
     fun beatsAreSavedReadAndCleared() {
         val e = library.importFiles(listOf(file("x/A.mp3")), "First")
         assertNull(library.beats(e.id))
-        val grid = BeatGrid.steady(120.0, 4, 250, 3000)
+        val grid = BeatGrid.Grid(listOf(250L, 750, 1250, 1750, 2250, 2750), listOf(0, 4))
         library.saveBeats(e.id, 120.0, 4, grid)
         // the beats live in song.json (no beats.json)
         val saved = File(dir, "library/${e.id}/song.json").readText()
@@ -353,28 +353,6 @@ class DeviceLibraryTest {
         assertFalse(File(folder, "beats.json").exists())
     }
     @Test
-    fun anUntouchedSavedGridIsReturnedAsItWas() {
-        // a tap along's irregular timing survives a draft the person did not change
-        val tapped = BeatGrid.Grid(listOf(0L, 510, 1000, 1480, 2020, 2500, 3010, 3490), listOf(0, 4))
-        val saved = DeviceLibrary.Beats(120.0, 4, tapped)
-        val draft = dev.jssoriao.worshiphub.kit.BeatDraft.start(saved, 5000)
-        assertEquals(saved, (draft.build() as dev.jssoriao.worshiphub.kit.BeatDraft.Built.Ok).beats)
-        assertFalse(draft.dirty)
-        // typing the same tempo again is still untouched; a different one rebuilds
-        assertEquals(saved.grid, (draft.typeBpm("120").build() as dev.jssoriao.worshiphub.kit.BeatDraft.Built.Ok).beats.grid)
-        assertTrue(draft.typeBpm("100").dirty)
-    }
-    @Test
-    fun aNudgeEarlierDropsBeatsBeforeZeroAndKeepsTheBars() {
-        val saved = DeviceLibrary.Beats(120.0, 4, BeatGrid.steady(120.0, 4, 100, 6000))
-        val moved = (dev.jssoriao.worshiphub.kit.BeatDraft.start(saved, 6000).nudge(-200).build() as dev.jssoriao.worshiphub.kit.BeatDraft.Built.Ok).beats.grid
-        // 100 -> -100 is dropped, 600 -> 400, and the bars that began at indices 4 and 8 now begin at 3 and 7
-        assertEquals(listOf(400L, 900, 1400, 1900, 2400, 2900), moved.beats.take(6))
-        assertEquals(listOf(3, 7), moved.downbeats.take(2))
-        assertTrue(moved.beats.all { it >= 0 })
-        assertEquals(moved.beats.distinct(), moved.beats)
-    }
-    @Test
     fun aSongIdCannotPointOutsideTheLibrary() {
         try {
             library.chart("../x")
@@ -389,5 +367,52 @@ class DeviceLibraryTest {
         val keyed = library.createChartOnly("Keyed", "{title: X}\n{key: A}\n[A]Made up")
         assertEquals("A", library.entry(keyed.id)?.key)
         assertNull(library.entry(library.createChartOnly("Plain", "[C]Made up").id)?.key)
+    }
+    private val beatText = "{\"schemaVersion\":1,\"summary\":{\"displayBpm\":100,\"meter\":{\"numerator\":3}},\"beats\":[[0.5,1],[1.1,0],[1.7,0],[2.3,1],[2.9,0]]}"
+
+    @Test
+    fun aFolderWithABeatFileNextToTheStemsGivesTheSongItsBeats() {
+        file("song/Bass.mp3")
+        File(dir, "song/beats.json").writeText(beatText)
+        File(dir, "song/notes.txt").writeText("x")
+        val scan = DeviceLibrary.scanFolder(File(dir, "song"))
+        assertEquals("100 bpm · 3/4 · 5 beats", scan.summary.beat?.summary)
+        // the beat file is not audio and not "left out"; the other file is
+        assertEquals(1, scan.skipped)
+        val entry = library.importFolder(File(dir, "song"), "Song")
+        assertEquals(listOf(500L, 1100, 1700, 2300, 2900), library.entry(entry.id)!!.beats)
+        assertEquals(listOf(0, 3), library.entry(entry.id)!!.downbeats)
+        assertEquals(3, library.entry(entry.id)!!.meter)
+        assertTrue(library.audio(entry.id)!!.beats.isNotEmpty())
+        // the beat file itself is not kept beside the song: the beats are in song.json
+        assertFalse(File(dir, "library/${entry.id}").walkTopDown().any { it.name == "beats.json" })
+        // in a `stems` folder too; a link or a hidden file never
+        file("two/stems/Bass.mp3")
+        File(dir, "two/stems/beat.json").writeText(beatText)
+        assertEquals(5, DeviceLibrary.scanFolder(File(dir, "two")).summary.beat?.grid?.beats?.size)
+        file("three/Bass.mp3")
+        File(dir, "three/.beats.json").writeText(beatText)
+        assertNull(DeviceLibrary.scanFolder(File(dir, "three")).summary.beat)
+    }
+
+    @Test
+    fun beatsSavedFromABeatFileReplaceAndRemoveAndAnOldToolsBeatsStillLoad() {
+        val e = library.importFiles(listOf(file("x/A.mp3")), "First")
+        // beats the removed hand-made tools saved (2 to 12 beats a bar, any tempo from 30 to 300) keep working
+        val folder = File(dir, "library/${e.id}")
+        val good = File(folder, "song.json").readText()
+        File(folder, "song.json").writeText(good.dropLast(1) + ""","bpm":92.5,"meter":6,"beats":[0,650,1300,1950],"downbeats":[0]}""")
+        assertEquals(listOf(0L, 650, 1300, 1950), library.beats(e.id)!!.grid.beats)
+        assertEquals(6, library.beats(e.id)!!.meter)
+        assertTrue(library.audio(e.id)!!.beats.isNotEmpty())
+        // a beat file's beats replace them, in one checked write
+        val result = dev.jssoriao.worshiphub.music.BeatFile.read(beatText.toByteArray())
+        library.saveBeats(e.id, result.bpm, result.meter, result.grid)
+        assertEquals(result.grid.beats, library.entry(e.id)!!.beats)
+        assertEquals(3, library.entry(e.id)!!.meter)
+        assertTrue(folder.list().orEmpty().none { it.endsWith(".tmp") })
+        // and Remove Beat takes them away again
+        library.clearBeats(e.id)
+        assertNull(library.beats(e.id))
     }
 }

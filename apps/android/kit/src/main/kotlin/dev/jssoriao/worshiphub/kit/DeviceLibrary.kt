@@ -1,5 +1,10 @@
 package dev.jssoriao.worshiphub.kit
 
+import dev.jssoriao.worshiphub.music.BeatCandidate
+import dev.jssoriao.worshiphub.music.BeatChoice
+import dev.jssoriao.worshiphub.music.BeatFile
+import dev.jssoriao.worshiphub.music.BeatFileChoice
+import dev.jssoriao.worshiphub.music.BeatFileResult
 import dev.jssoriao.worshiphub.music.BeatGrid
 import dev.jssoriao.worshiphub.music.ChartFile
 import dev.jssoriao.worshiphub.music.ChartFileText
@@ -170,7 +175,7 @@ class DeviceLibrary(private val root: File) {
      */
     fun importFolder(source: File, title: String, limits: ImportRules.Limits = ImportRules.Limits()): Entry {
         val scan = scanFolder(source)
-        return import(scan.found, title, limits, scan.skipped)
+        return import(scan.found, title, limits, scan.skipped, scan.beat.result)
     }
 
     /** Imports audio files picked one by one as one song (single stems, no groups). */
@@ -178,7 +183,7 @@ class DeviceLibrary(private val root: File) {
         import(files.filter { isAudio(it.name) }.map { f -> Found(f.name, "", f.length()) { f.inputStream() } }, title, limits)
 
     /** Imports what was found (from a folder or picked files, wherever they come from) as one song. */
-    fun import(found: List<Found>, title: String, limits: ImportRules.Limits = ImportRules.Limits(), skipped: Int = 0): Entry {
+    fun import(found: List<Found>, title: String, limits: ImportRules.Limits = ImportRules.Limits(), skipped: Int = 0, beat: BeatFileResult? = null): Entry {
         val audio = found.filter { isAudio(it.file) }
         val left = skipped + found.size - audio.size
         if (audio.isEmpty()) throw ApiError.Refused(NO_AUDIO)
@@ -198,7 +203,7 @@ class DeviceLibrary(private val root: File) {
                 val file = item.open().use { writer.copy(name.substringAfterLast('.'), it) }
                 stem(file, name, group)
             }
-            Built(stems, null, left)
+            Built(stems, null, left, beat)
         }
     }
 
@@ -213,7 +218,7 @@ class DeviceLibrary(private val root: File) {
         budget.seed(copiedBytes)
         return build(title, limits) { stemsFolder, _ ->
             val result = ZipImport.extract(zip, stemsFolder, limits, budget)
-            Built(result.stems, result.chart, result.skipped)
+            Built(result.stems, result.chart, result.skipped, result.beat)
         }
     }
 
@@ -230,7 +235,7 @@ class DeviceLibrary(private val root: File) {
         }
     }
 
-    private class Built(val stems: List<Entry.Stem>, val chart: String?, val skipped: Int = 0)
+    private class Built(val stems: List<Entry.Stem>, val chart: String?, val skipped: Int = 0, val beat: BeatFileResult? = null)
 
     /**
      * Builds the song in `.staging/<uuid>`, writes `song.json` last and reads it back, then moves the folder to its id with
@@ -248,7 +253,11 @@ class DeviceLibrary(private val root: File) {
             built.chart?.let { writeAtomic(File(staged, "chart.pro"), it) }
             // the song's key is the imported chart's `{key: X}` (the same rule as a chart replace)
             val chartKey = built.chart?.let { ChartFileText.key(it) }?.let { dev.jssoriao.worshiphub.music.Key.of(it) }?.name
-            val entry = Entry(id, DisplayName.clean(title), added = System.currentTimeMillis(), key = chartKey, stems = built.stems, schemaVersion = SCHEMA)
+            val beat = built.beat
+            val entry = Entry(
+                id, DisplayName.clean(title), added = System.currentTimeMillis(), key = chartKey, stems = built.stems, schemaVersion = SCHEMA,
+                bpm = beat?.bpm, meter = beat?.meter, beats = beat?.grid?.beats, downbeats = beat?.grid?.downbeats,
+            )
             // written through a temp file and read back before it counts
             writeAtomic(File(staged, "song.json"), encode(entry)) { back ->
                 runCatching { json.decodeFromString(Entry.serializer(), back) }.getOrNull() == entry
@@ -572,16 +581,16 @@ class DeviceLibrary(private val root: File) {
         val beats = e.beats ?: return null
         return Beats(e.bpm ?: return null, e.meter ?: return null, BeatGrid.Grid(beats, e.downbeats.orEmpty()))
     }
-    /** Keeps the beats, and the tempo and meter, in `song.json`. */
+    /** Keeps the beats (from a beat file), and the tempo and meter, in `song.json`: written to a temporary file, read back, one rename. */
     @Synchronized
     fun saveBeats(id: String, bpm: Double, meter: Int, grid: BeatGrid.Grid) {
         val entry = entry(id) ?: throw ApiError.Refused(GONE)
         try {
-            BeatGrid.toMusicJson(bpm, meter, grid)
+            BeatGrid.checkBounds(bpm, meter)
+            grid.check()
         } catch (e: IllegalArgumentException) {
             throw ApiError.Refused(e.message ?: "These beats can't be used.")
         }
-        if (grid.beats.isEmpty()) throw ApiError.Refused("These beats can't be used.")
         write(entry.copy(bpm = bpm, meter = meter, beats = grid.beats, downbeats = grid.downbeats))
     }
     /** Removes the beats (the click goes quiet for this song). */
@@ -649,8 +658,8 @@ class DeviceLibrary(private val root: File) {
         }
 
         /** What a scan of a folder found, and how many entries were left out (links, hidden, not audio). */
-        class Scan(val found: List<Found>, val skipped: Int) {
-            val summary get() = ImportSummary(found.size, found.map { it.group }.filter { it.isNotEmpty() }.toSet().size, found.sumOf { maxOf(it.size, 0L) }, skipped)
+        class Scan(val found: List<Found>, val skipped: Int, val beat: BeatChoice = BeatChoice(null, null, emptyList())) {
+            val summary get() = ImportSummary(found.size, found.map { it.group }.filter { it.isNotEmpty() }.toSet().size, found.sumOf { maxOf(it.size, 0L) }, skipped, beat = beat.result, warnings = beat.warnings)
         }
         fun foundIn(source: File): List<Found> = scanFolder(source).found
         /**
@@ -659,6 +668,7 @@ class DeviceLibrary(private val root: File) {
          */
         fun scanFolder(source: File): Scan {
             val out = mutableListOf<Found>()
+            val candidates = mutableListOf<BeatCandidate>()
             var skipped = 0
             var seen = 0
             fun plain(f: File) = Files.isRegularFile(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
@@ -670,17 +680,27 @@ class DeviceLibrary(private val root: File) {
                 if (folder(item)) {
                     for (f in item.listFiles().orEmpty().sortedBy { it.name }) {
                         if (++seen > ImportRules.MAX_ZIP_ENTRIES) throw ApiError.Refused("This folder has too many files.")
+                        if (!f.name.startsWith(".") && plain(f) && BeatFile.isCandidate(f.name) && BeatFileChoice.isPlace(listOf(item.name))) {
+                            candidates.add(BeatCandidate(listOf(item.name, f.name), f.length()) { readSmall(f) })
+                            continue
+                        }
                         if (f.name.startsWith(".") || !plain(f) || !isAudio(f.name)) { skipped++; continue }
                         out.add(Found("${item.name}/${f.name}", item.name, f.length()) { openNoFollow(f) })
                     }
                 } else if (plain(item) && isAudio(item.name)) {
                     out.add(Found(item.name, "", item.length()) { openNoFollow(item) })
+                } else if (plain(item) && BeatFile.isCandidate(item.name)) {
+                    candidates.add(BeatCandidate(listOf(item.name), item.length()) { readSmall(item) })
                 } else {
                     skipped++
                 }
             }
-            return Scan(out, skipped)
+            return Scan(out, skipped, BeatFileChoice.choose(candidates))
         }
+        /** A small plain file read into memory (never a link), or null when it is not there or over the beat-file cap. */
+        private fun readSmall(f: File): ByteArray? = runCatching {
+            Files.newInputStream(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(BeatFile.MAX_BYTES + 1) }.takeIf { it.size <= BeatFile.MAX_BYTES }
+        }.getOrNull()
         private val random = SecureRandom()
         internal fun randomId(): String {
             val alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"

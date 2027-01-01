@@ -1,5 +1,10 @@
 package dev.jssoriao.worshiphub.kit
 
+import dev.jssoriao.worshiphub.music.BeatCandidate
+import dev.jssoriao.worshiphub.music.BeatChoice
+import dev.jssoriao.worshiphub.music.BeatFile
+import dev.jssoriao.worshiphub.music.BeatFileChoice
+import dev.jssoriao.worshiphub.music.BeatFileResult
 import dev.jssoriao.worshiphub.music.ChartFile
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -52,7 +57,7 @@ internal class StemWriter(private val stemsFolder: File, private val limits: Imp
 }
 
 /** What a zip held: its stems (generated file, display name, group, combined) in the order found, a top-level chart, and how many files were left out. */
-internal class ZipResult(val stems: List<DeviceLibrary.Entry.Stem>, val chart: String?, val skipped: Int = 0)
+internal class ZipResult(val stems: List<DeviceLibrary.Entry.Stem>, val chart: String?, val skipped: Int = 0, val beat: BeatFileResult? = null)
 
 /**
  * Reads a zip file the way the iOS app does (see docs/native-apps.md, "Zip rules"). Nothing in it is trusted: only the
@@ -232,12 +237,13 @@ internal object ZipImport {
 
     private class Wanted(val info: Info, val dirs: List<String>, val name: String, val ext: String)
 
-    private class Plan(val audio: List<Wanted>, val charts: List<Wanted>, val skipped: Int)
+    private class Plan(val audio: List<Wanted>, val charts: List<Wanted>, val json: List<Wanted>, val skipped: Int)
     /** Sorts the entries into audio, charts and what is left out (counted); the first of two names that differ only by case stays. */
     private fun classify(infos: List<Info>, budget: ImportBudget?): Plan {
         val seen = HashSet<String>()
         val audio = ArrayList<Wanted>()
         val charts = ArrayList<Wanted>()
+        val json = ArrayList<Wanted>()
         var skipped = 0
         for (info in infos) {
             budget?.declare(info.usize)
@@ -259,7 +265,8 @@ internal object ZipImport {
             val ext = file.substringAfterLast('.', "").lowercase()
             val isAudio = ext in DeviceLibrary.AUDIO_EXTENSIONS
             val isChart = ext in CHART_EXTENSIONS
-            if (!isAudio && !isChart) {
+            val isJson = BeatFile.isCandidate(file)
+            if (!isAudio && !isChart && !isJson) {
                 skipped++
                 continue
             }
@@ -274,9 +281,9 @@ internal object ZipImport {
                 continue
             }
             val names = clean.filterNotNull()
-            (if (isAudio) audio else charts).add(Wanted(info, names.dropLast(1), names.last(), ext))
+            (if (isAudio) audio else if (isJson) json else charts).add(Wanted(info, names.dropLast(1), names.last(), ext))
         }
-        return Plan(audio, charts, skipped)
+        return Plan(audio, charts, json, skipped)
     }
     /** What a zip holds, from its central directory alone (nothing is inflated): stems, groups, bytes, files left out. */
     fun scan(zip: File, limits: ImportRules.Limits): ImportSummary {
@@ -286,7 +293,12 @@ internal object ZipImport {
                 val top = plan.audio.firstOrNull()?.dirs?.firstOrNull()
                 val strip = top != null && (plan.audio + plan.charts).all { it.dirs.firstOrNull() == top }
                 val groups = plan.audio.mapNotNull { (if (strip) it.dirs.drop(1) else it.dirs).firstOrNull() }.toSet().size
-                return ImportSummary(plan.audio.size, groups, plan.audio.sumOf { it.info.usize }, plan.skipped)
+                val choice = chooseBeat(raf, plan.json, if (strip) 1 else 0, limits)
+                val chart = plan.charts.any { (if (strip) it.dirs.drop(1) else it.dirs).isEmpty() }
+                return ImportSummary(
+                    plan.audio.size, groups, plan.audio.sumOf { it.info.usize }, plan.skipped + choice.second,
+                    chart = chart, beat = choice.first.result, warnings = choice.first.warnings,
+                )
             }
         } catch (e: ApiError) {
             throw e
@@ -316,6 +328,8 @@ internal object ZipImport {
             val file = writer.write(w.ext) { out -> inflate(raf, w.info, out, limits, budget) }
             DeviceLibrary.stem(file, w.name, group)
         }
+        val beatChoice = chooseBeat(raf, plan.json, if (strip) 1 else 0, limits)
+        skipped += beatChoice.second
         val chartEntry = charts.firstOrNull { dirsOf(it).isEmpty() }
         skipped += charts.size - (if (chartEntry != null) 1 else 0)
         var chart: String? = null
@@ -329,7 +343,23 @@ internal object ZipImport {
                 if (chart == null) skipped++
             }
         }
-        return ZipResult(stems, chart, skipped)
+        return ZipResult(stems, chart, skipped, beatChoice.first.result)
+    }
+    /**
+     * The zip's beat file: a .json at the top level or in its top-level `stems` folder (after a single wrapper folder), told apart by content. Returns the
+     * choice and how many .json files were left out (in other folders, or over the beat-file size cap).
+     */
+    private fun chooseBeat(raf: RandomAccessFile, json: List<Wanted>, strip: Int, limits: ImportRules.Limits): Pair<BeatChoice, Int> {
+        val places = json.filter { BeatFileChoice.isPlace(it.dirs.drop(strip)) }
+        val candidates = places.filter { it.info.usize <= BeatFile.MAX_BYTES }.map { w ->
+            BeatCandidate(w.dirs.drop(strip) + w.name, w.info.usize) {
+                // the bytes go to memory only, counted by their own budget (not the import's)
+                val out = ByteArrayOutputStream()
+                val own = ImportBudget(Long.MAX_VALUE, 0, File("."), { Long.MAX_VALUE })
+                runCatching { inflate(raf, w.info, out, limits, own) }.map { out.toByteArray() }.getOrNull()
+            }
+        }
+        return BeatFileChoice.choose(candidates) to (json.size - candidates.size)
     }
 
     /** A character a name may not hold: control and format characters (bidi marks, zero-width). */

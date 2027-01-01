@@ -154,6 +154,62 @@ class ZipImportTest {
         val plain = import(zip("Bass.mp3" to audio("a.mp3"), "chart.pro" to "[G]Hi".toByteArray()))
         assertNull(library.entry(plain.id)?.key)
     }
+    private val beatText = "{\"schemaVersion\":1,\"summary\":{\"displayBpm\":120,\"meter\":{\"numerator\":4}},\"beats\":[[0.5,1],[1.0,0],[1.5,0],[2.0,0],[2.5,1]]}"
+
+    @Test
+    fun aBeatFileAtTheTopLevelOrInStemsIsTakenAndGivesTheSongItsBeats() {
+        val top = import(zip("Song/Bass.mp3" to audio("a.mp3"), "Song/beats.json" to beatText.toByteArray(), "Song/notes.txt" to "x".toByteArray()))
+        val entry = library.entry(top.id)!!
+        assertEquals(listOf(500L, 1000, 1500, 2000, 2500), entry.beats)
+        assertEquals(listOf(0, 4), entry.downbeats)
+        assertEquals(120.0, entry.bpm!!, 0.0)
+        assertEquals(4, entry.meter)
+        // in a top-level stems folder, under any name (it is told apart by what it holds), and with the audio beside it
+        val inStems = import(zip("stems/Bass.mp3" to audio("a.mp3"), "stems/Whatever.JSON" to beatText.toByteArray()))
+        assertEquals(5, library.entry(inStems.id)!!.beats!!.size)
+        assertTrue(library.audio(inStems.id)!!.beats.isNotEmpty())
+        // never treated as audio: the only stem is the mp3
+        assertEquals(1, library.entry(inStems.id)!!.stems.size)
+    }
+
+    @Test
+    fun aJsonInAnotherFolderOrThatIsNotABeatFileIsNotUsed() {
+        val deep = import(zip("Bass.mp3" to audio("a.mp3"), "extra/beats.json" to beatText.toByteArray()))
+        assertNull(library.entry(deep.id)!!.beats)
+        assertEquals(1, deep.skipped)
+        val other = import(zip("Bass.mp3" to audio("a.mp3"), "chords.json" to "{\"chords\":[]}".toByteArray()))
+        assertNull(library.entry(other.id)!!.beats)
+        // a refused beat file never stops the import: the song is added without beats
+        val broken = import(zip("Bass.mp3" to audio("a.mp3"), "beat.json" to "{\"beats\":[[1,0],[0.5,0]]}".toByteArray()))
+        assertNull(library.entry(broken.id)!!.beats)
+        assertNull(library.entry(broken.id)!!.bpm)
+    }
+
+    @Test
+    fun theScanSaysABeatFileWasFoundAndWhyARefusedOneWasNot() {
+        val found = File(dir, "a.zip").apply { writeBytes(zip("Song/Bass.mp3" to audio("a.mp3"), "Song/beat_grid.json" to beatText.toByteArray(), "Song/chart.pro" to "[G]Hi".toByteArray())) }
+        val summary = library.scanZip(found)
+        assertEquals("120 bpm · 4/4 · 5 beats", summary.beat?.summary)
+        assertTrue(summary.chart)
+        assertEquals(1, summary.stems)
+        val refused = File(dir, "b.zip").apply { writeBytes(zip("Bass.mp3" to audio("a.mp3"), "beat.json" to "{\"beats\":[[1,0],[0.5,0]]}".toByteArray())) }
+        val second = library.scanZip(refused)
+        assertNull(second.beat)
+        assertEquals(1, second.warnings.size)
+        assertTrue(second.warnings[0].startsWith("beat.json: "))
+        assertTrue(second.warnings[0].endsWith("The song was added without it."))
+        assertFalse(second.chart)
+    }
+
+    @Test
+    fun aBeatFileOverTheCapIsLeftOutAndCounted() {
+        val big = ("{\"beats\":[" + "[0.5,0],".repeat(400_000) + "[1,0]]}").toByteArray()
+        assertTrue(big.size > dev.jssoriao.worshiphub.music.BeatFile.MAX_BYTES)
+        val e = import(zip("Bass.mp3" to audio("a.mp3"), "beats.json" to big))
+        assertNull(library.entry(e.id)!!.beats)
+        assertEquals(1, e.skipped)
+    }
+
     @Test
     fun macJunkHiddenFilesAndNonAudioAreSkipped() {
         val e = import(

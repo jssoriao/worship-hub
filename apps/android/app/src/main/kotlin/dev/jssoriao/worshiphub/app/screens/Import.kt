@@ -50,6 +50,11 @@ import dev.jssoriao.worshiphub.kit.ImportRules
 import dev.jssoriao.worshiphub.kit.ImportSummary
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.shownMessage
+import dev.jssoriao.worshiphub.music.BeatCandidate
+import dev.jssoriao.worshiphub.music.BeatChoice
+import dev.jssoriao.worshiphub.music.BeatFile
+import dev.jssoriao.worshiphub.music.BeatFileChoice
+import dev.jssoriao.worshiphub.music.BeatFileResult
 import dev.jssoriao.worshiphub.music.ChartFile
 import dev.jssoriao.worshiphub.music.ChartFileText
 import dev.jssoriao.worshiphub.kit.DeviceId
@@ -75,6 +80,8 @@ class StemImport {
     var title by mutableStateOf("")
     /** what the scan found, shown before anything is copied: "12 stems in 3 groups, 842 MB" */
     internal var summary by mutableStateOf<ImportSummary?>(null)
+    /** the beat file found beside the picked folder's stems (a zip's is in [summary]) */
+    internal var beat by mutableStateOf<BeatFileResult?>(null)
     /** the "chart without stems" dialog is showing */
     var newChart by mutableStateOf(false)
 }
@@ -85,9 +92,9 @@ fun StemImporter(model: AppModel, state: StemImport) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    fun found(read: suspend () -> Triple<List<DeviceLibrary.Found>, String, Int>) {
+    fun found(read: suspend () -> PickedFiles) {
         scope.launch {
-            val (found, title, skipped) = try {
+            val (found, title, skipped, beatChoice) = try {
                 withContext(Dispatchers.IO) { read() }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -100,7 +107,11 @@ fun StemImporter(model: AppModel, state: StemImport) {
             }
             model.problem = null
             state.title = DisplayName.clean(title, "")
-            state.summary = ImportSummary(found.size, found.map { it.group }.filter { it.isNotEmpty() }.toSet().size, found.sumOf { maxOf(it.size, 0L) }, skipped)
+            state.summary = ImportSummary(
+                found.size, found.map { it.group }.filter { it.isNotEmpty() }.toSet().size, found.sumOf { maxOf(it.size, 0L) }, skipped,
+                beat = beatChoice.result, warnings = beatChoice.warnings,
+            )
+            state.beat = beatChoice.result
             state.picked = found
         }
     }
@@ -179,26 +190,33 @@ fun StemImporter(model: AppModel, state: StemImport) {
             state.picked = null
             state.zip = null
             state.summary = null
+            state.beat = null
         }
         AlertDialog(
             onDismissRequest = { leave() },
             title = { Text("Name the Song") },
             text = {
                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                    state.summary?.let { Text(summaryText(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    state.summary?.let { summary ->
+                        Text(summaryText(summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // a beat file that was recognised but refused: the song is still added
+                        summary.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                     OutlinedTextField(value = state.title, onValueChange = { state.title = it }, label = { Text("Title") }, singleLine = true)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     val title = state.title
+                    val beat = state.beat
                     state.picked = null
                     state.zip = null
                     state.summary = null
+                    state.beat = null
                     // the model's scope: this dialog is gone as soon as the button is pressed
                     model.run {
                         // a zip's file is deleted by the import, whatever happens
-                        if (zipFile != null) model.importZip(zipFile, title) else if (picked != null) model.importSong(picked, title)
+                        if (zipFile != null) model.importZip(zipFile, title) else if (picked != null) model.importSong(picked, title, beat)
                     }
                 }) { Text("Import") }
             },
@@ -208,10 +226,17 @@ fun StemImporter(model: AppModel, state: StemImport) {
 }
 
 /** A picked folder: its audio, and one level of subfolders as groups (a combined stem is named like its folder). Hidden and other files are counted, not read. */
-private fun foundInTree(context: Context, uri: Uri): Triple<List<DeviceLibrary.Found>, String, Int> {
-    val root = DocumentFile.fromTreeUri(context, uri) ?: return Triple(emptyList(), "", 0)
+private fun foundInTree(context: Context, uri: Uri): PickedFiles {
+    val root = DocumentFile.fromTreeUri(context, uri) ?: return PickedFiles(emptyList(), "", 0)
     val resolver = context.contentResolver
     val out = mutableListOf<DeviceLibrary.Found>()
+    // .json files at the top level or in a `stems` folder: the beat file is one of them (told apart by content)
+    val candidates = mutableListOf<BeatCandidate>()
+    fun candidate(path: List<String>, f: DocumentFile) {
+        candidates.add(BeatCandidate(path, f.length()) {
+            runCatching { resolver.open(f.uri).use { it.readNBytes(BeatFile.MAX_BYTES + 1) }.takeIf { it.size <= BeatFile.MAX_BYTES } }.getOrNull()
+        })
+    }
     var skipped = 0
     var seen = 0
     // one more than allowed is enough to refuse; a huge folder is not walked to its end
@@ -227,31 +252,37 @@ private fun foundInTree(context: Context, uri: Uri): Triple<List<DeviceLibrary.F
                 if (out.size >= enough) break
                 if (++seen > ImportRules.MAX_ZIP_ENTRIES) tooMany()
                 val fileName = f.name ?: continue
-                if (!fileName.startsWith(".") && f.isFile && DeviceLibrary.isAudio(fileName)) out.add(DeviceLibrary.Found("$name/$fileName", name, f.length()) { resolver.open(f.uri) }) else skipped++
+                if (!fileName.startsWith(".") && f.isFile && BeatFile.isCandidate(fileName) && BeatFileChoice.isPlace(listOf(name))) {
+                    candidate(listOf(name, fileName), f)
+                } else if (!fileName.startsWith(".") && f.isFile && DeviceLibrary.isAudio(fileName)) out.add(DeviceLibrary.Found("$name/$fileName", name, f.length()) { resolver.open(f.uri) }) else skipped++
             }
         } else if (item.isFile && DeviceLibrary.isAudio(name)) {
             out.add(DeviceLibrary.Found(name, "", item.length()) { resolver.open(item.uri) })
+        } else if (item.isFile && BeatFile.isCandidate(name)) {
+            candidate(listOf(name), item)
         } else {
             skipped++
         }
     }
-    return Triple(out, root.name ?: "", skipped)
+    return PickedFiles(out, root.name ?: "", skipped, BeatFileChoice.choose(candidates))
 }
 /** Picked audio files: single stems. One file names the song. */
-private fun foundInFiles(context: Context, uris: List<Uri>): Triple<List<DeviceLibrary.Found>, String, Int> {
+private fun foundInFiles(context: Context, uris: List<Uri>): PickedFiles {
     val resolver = context.contentResolver
     val named = uris.mapNotNull { uri -> DocumentFile.fromSingleUri(context, uri)?.let { Triple(it.name ?: return@let null, uri, it.length()) } }
     val out = named.filter { DeviceLibrary.isAudio(it.first) }.distinctBy { it.first }.sortedBy { it.first.lowercase() }
         .map { (name, uri, size) -> DeviceLibrary.Found(name, "", size) { resolver.open(uri) } }
     val title = if (out.size == 1) out[0].file.substringBeforeLast('.') else ""
-    return Triple(out, title, uris.size - out.size)
+    return PickedFiles(out, title, uris.size - out.size)
 }
-/** "12 stems in 3 groups, 842 MB" */
+/** What a pick gave: the audio, a suggested title, how many files were left out, and the beat file found beside the stems. */
+internal data class PickedFiles(val found: List<DeviceLibrary.Found>, val title: String, val skipped: Int, val beat: BeatChoice = BeatChoice(null, null, emptyList()))
+/** "12 stems in 3 groups, 842 MB · chart · beat" */
 internal fun summaryText(s: ImportSummary): String {
     val stems = "${s.stems} ${if (s.stems == 1) "stem" else "stems"}"
     val groups = if (s.groups > 0) " in ${s.groups} ${if (s.groups == 1) "group" else "groups"}" else ""
     val size = if (s.bytes > 0) ", ${sizeText(s.bytes)}" else ""
-    return stems + groups + size
+    return stems + groups + size + (if (s.chart) " · chart" else "") + (if (s.beat != null) " · beat" else "")
 }
 private fun Array<DocumentFile>.visible() = filter { it.name?.startsWith(".") == false }.sortedBy { it.name?.lowercase() }
 

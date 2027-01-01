@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,6 +92,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import kotlinx.coroutines.launch
+import dev.jssoriao.worshiphub.kit.shownMessage
 
 /**
  * The songs of the library on screen: this device's (when nobody is signed in, or chosen) or the active church's, with
@@ -421,10 +423,19 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
     var showingFacts by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
-    var beating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var removingBeat by remember { mutableStateOf(false) }
+    var beatRevision by remember { mutableIntStateOf(0) }
+    var beatCount by remember { mutableStateOf<Int?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     // device songs only: church charts are edited elsewhere, and a device song never reaches the network
     val importChart = if (song.isOnDevice) rememberChartImport(model, song) { note = it } else null
+    // the beats of a device song come from a beat file only; the count is read when the About sheet opens
+    val hasBeatFileRow = song.isOnDevice && song.hasStems
+    LaunchedEffect(song.id, song.bpm, song.meter, showingFacts, beatRevision) {
+        if (hasBeatFileRow && showingFacts) beatCount = withContext(Dispatchers.IO) { model.device.beats(song.id)?.grid?.beats?.size }
+    }
+    val beatFile = if (hasBeatFileRow) rememberBeatFile(model, song, replaces = beatCount != null, note = { note = it }, saved = { beatRevision++ }) else null
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     val chart = remember(song.id) { ChartState(model, song, serviceShift, tablet) }
     Scaffold(
@@ -466,15 +477,28 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                 song.key?.let { Fact("Key", it) }
                 song.bpm?.let { Fact("Tempo", "${formatBpm(it)} bpm") }
                 song.meter?.let { Fact("Time Signature", dev.jssoriao.worshiphub.music.BeatGrid.meterLabel(it)) }
-                if (song.isOnDevice && song.hasStems) {
+                if (hasBeatFileRow) {
+                    ListItem(
+                        supportingContent = { Text(beatsSummary(song, beatCount)) },
+                        colors = sheetRowColors(),
+                    ) { Text("Beat") }
                     ListItem(
                         onClick = {
                             showingFacts = false
-                            beating = true
+                            beatFile?.pick?.invoke()
                         },
                         leadingContent = { Icon(Icons.Outlined.Timer, null) },
-                        trailingContent = { Text(beatsSummary(song), color = MaterialTheme.colorScheme.primary) },
-                    ) { Text("Beats") }
+                    ) { Text(if (beatCount != null) "Replace Beat File..." else "Add Beat File...") }
+                    if (beatCount != null) {
+                        ListItem(
+                            onClick = {
+                                showingFacts = false
+                                removingBeat = true
+                            },
+                            leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            colors = sheetRowColors(),
+                        ) { Text("Remove Beat", color = MaterialTheme.colorScheme.error) }
+                    }
                 }
                 Fact("Stems", if (song.hasStems) "Yes" else "None yet")
                 if (model.mayEdit(song)) {
@@ -520,7 +544,28 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
             }
         }
     }
-    if (beating) BeatsSheet(model, song) { beating = false }
+    if (removingBeat) {
+        AlertDialog(
+            onDismissRequest = { removingBeat = false },
+            title = { Text("Remove the beat of \"${song.title}\"?") },
+            text = { Text("The click goes quiet for this song. You can add a beat file again.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingBeat = false
+                    scope.launch {
+                        try {
+                            model.clearBeats(song)
+                            beatRevision++
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            note = e.shownMessage
+                        }
+                    }
+                }) { Text("Remove Beat", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removingBeat = false }) { Text("Cancel") } },
+        )
+    }
     if (editing) EditDetails(model, song, note = { note = it }) { editing = false }
     if (removing) ConfirmRemove(model, song) { removed ->
         removing = false
