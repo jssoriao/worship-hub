@@ -172,11 +172,11 @@ struct DeviceSongActions: ViewModifier {
     if song.isOnDevice {
       content
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-          Button("Rename", systemImage: "pencil") { renaming = song }.tint(Theme.brand)
+          Button("Edit", systemImage: "pencil") { renaming = song }.tint(Theme.brand)
           Button("Delete", systemImage: "trash", role: .destructive) { deleting = song }
         }
         .contextMenu {
-          Button("Rename…", systemImage: "pencil") { renaming = song }
+          Button("Edit…", systemImage: "pencil") { renaming = song }
           Button("Delete…", systemImage: "trash", role: .destructive) { deleting = song }
         }
     } else {
