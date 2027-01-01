@@ -177,6 +177,10 @@ struct SongDetailView: View {
           Button { showingFacts = true } label: { Label("About", systemImage: "info.circle") }
         }
       }
+      #if DEBUG
+        // testing in the simulator: WORSHIPHUB_ABOUT=1 opens the About sheet
+        .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_ABOUT"] == "1" { showingFacts = true } }
+      #endif
       // a device song deleted from its About sheet: the sheet and the page go with it
       .onChange(of: model.songs.contains { $0.id == opened.id }) { _, present in
         if !present, opened.isOnDevice {

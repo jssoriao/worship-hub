@@ -69,10 +69,10 @@ struct MainTabs: View {
     #if DEBUG
       // testing in the simulator: WORSHIPHUB_SIGNIN=1 opens the sign-in sheet
       .task { if ProcessInfo.processInfo.environment["WORSHIPHUB_SIGNIN"] == "1" { model.showingSignIn = true } }
-      // testing in the simulator: WORSHIPHUB_PRACTICE=<song id> (or "first") opens that song in the player
+      // testing in the simulator: WORSHIPHUB_PRACTICE=<song id or title> (or "first") opens that song in the player
       .task(id: model.songs.count) {
         guard let id = ProcessInfo.processInfo.environment["WORSHIPHUB_PRACTICE"],
-          let song = model.songs.first(where: { $0.id == id || (id == "first" && $0.hasStems) })
+          let song = model.songs.first(where: { $0.id == id || $0.title == id || (id == "first" && $0.hasStems) })
         else { return }
         if model.player.song?.id != song.id { model.player.open(song) }
         // WORSHIPHUB_PAGE=chart opens the song's page (its chart) instead of the player

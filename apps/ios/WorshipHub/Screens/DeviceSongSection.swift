@@ -196,33 +196,40 @@ struct DeviceDataFileButtons: View {
   private var file: String { kind == .beats ? "Beat File" : "Chords File" }
   var body: some View {
     Group {
+      // the presentations hang on this one button, so each is attached once
       Button("\(has ? "Replace" : "Add") \(file)…", systemImage: "doc.badge.plus") { picking = true }
-      if has { Button("Remove \(noun)", systemImage: "trash", role: .destructive) { removing = true }.foregroundStyle(Theme.destructive) }
-    }
-    .fileImporter(isPresented: $picking, allowedContentTypes: [.json], allowsMultipleSelection: kind == .chords) { result in
-      guard case .success(let urls) = result, !urls.isEmpty else { return }
-      Task {
-        switch await model.previewDeviceFile(urls, kind: kind, song: song) {
-        case .success(let found): preview = found
-        case .failure(let error): problem = error.localizedDescription
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.json], allowsMultipleSelection: kind == .chords) { result in
+          switch result {
+          case .failure: problem = DeviceFileError.unreadable.localizedDescription
+          case .success(let urls):
+            guard !urls.isEmpty else { return }
+            Task {
+              switch await model.previewDeviceFile(urls, kind: kind, song: song) {
+              case .success(let found): preview = found
+              case .failure(let error): problem = error.localizedDescription
+              }
+            }
+          }
         }
+        .confirmationDialog("\(has ? "Replace" : "Add") this \(file.lowercased())?", isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } }), titleVisibility: .visible, presenting: preview) { found in
+          Button(has ? "Replace" : "Add") { Task { problem = await model.saveDeviceFile(found) } }
+          Button("Cancel", role: .cancel) {}
+        } message: { found in
+          Text([found.summary, found.note].compactMap { $0 }.joined(separator: "\n"))
+        }
+        .alert(file, isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+          Button("OK") { problem = nil }
+        } message: {
+          Text(problem ?? "")
+        }
+      if has {
+        Button("Remove \(noun)", systemImage: "trash", role: .destructive) { removing = true }.foregroundStyle(Theme.destructive)
+          .confirmationDialog("Remove the \(noun.lowercased()) of \"\(song.title)\"?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Remove \(noun)", role: .destructive) {
+              Task { problem = kind == .beats ? await model.saveBeats(song, nil) : await model.saveChords(song, nil) }
+            }
+          }
       }
-    }
-    .confirmationDialog("\(has ? "Replace" : "Add") this \(file.lowercased())?", isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } }), titleVisibility: .visible, presenting: preview) { found in
-      Button(has ? "Replace" : "Save") { Task { problem = await model.saveDeviceFile(found) } }
-      Button("Cancel", role: .cancel) {}
-    } message: { found in
-      Text([found.summary, found.note].compactMap { $0 }.joined(separator: "\n"))
-    }
-    .confirmationDialog("Remove the \(noun.lowercased()) of \"\(song.title)\"?", isPresented: $removing, titleVisibility: .visible) {
-      Button("Remove \(noun)", role: .destructive) {
-        Task { problem = kind == .beats ? await model.saveBeats(song, nil) : await model.saveChords(song, nil) }
-      }
-    }
-    .alert(file, isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
-      Button("OK") { problem = nil }
-    } message: {
-      Text(problem ?? "")
     }
   }
 }

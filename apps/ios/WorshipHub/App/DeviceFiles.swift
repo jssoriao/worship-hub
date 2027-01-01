@@ -15,17 +15,56 @@ struct DeviceFilePreview: Identifiable {
   fileprivate var beats: BeatFileResult?
   fileprivate var chords: ChordsFileResult?
 }
+/// Why a picked file could not be read at all (not why its content was refused).
+enum DeviceFileError: Error, LocalizedError {
+  case unreadable, inICloud
+  var errorDescription: String? {
+    switch self {
+    case .unreadable: "Couldn't open that file. Try another file."
+    case .inICloud: "That file is still in iCloud. Open Files and download it first."
+    }
+  }
+}
+
 extension AppModel {
+  /// Copies a picked file into a unique app temporary file while the provider's access is open (regular files only, at most
+  /// `BeatFile.maxBytes + 1` bytes, checked on the metadata and while streaming), closes the access, reads only the copy and removes it.
+  /// Bigger files give one byte over the cap, so the reader refuses them as too big.
+  static func readPicked(_ url: URL) throws -> Data {
+    let scoped = url.startAccessingSecurityScopedResource()
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("picked-\(UUID().uuidString).tmp")
+    defer { try? FileManager.default.removeItem(at: temp) }
+    do {
+      defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+      let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .ubiquitousItemDownloadingStatusKey]
+      let values = try? url.resourceValues(forKeys: keys)
+      if let status = values?.ubiquitousItemDownloadingStatus, status != .current { throw DeviceFileError.inICloud }
+      guard values?.isRegularFile ?? true else { throw DeviceFileError.unreadable }
+      let input = try FileHandle(forReadingFrom: url)
+      defer { try? input.close() }
+      guard FileManager.default.createFile(atPath: temp.path, contents: nil, attributes: [.protectionKey: FileProtectionType.complete]) else { throw DeviceFileError.unreadable }
+      let output = try FileHandle(forWritingTo: temp)
+      defer { try? output.close() }
+      var left = BeatFile.maxBytes + 1
+      while left > 0, let chunk = try input.read(upToCount: min(left, 64 * 1024)), !chunk.isEmpty {
+        try output.write(contentsOf: chunk)
+        left -= chunk.count
+      }
+    } catch let error as DeviceFileError {
+      throw error
+    } catch {
+      throw DeviceFileError.unreadable
+    }
+    guard let data = try? Data(contentsOf: temp) else { throw DeviceFileError.unreadable }
+    return data
+  }
+
   /// Reads the picked file(s) through the one reader and says what they hold; nothing is saved. A chords file may come with its
   /// key file (told apart by content), which only decides sharps or flats.
   func previewDeviceFile(_ urls: [URL], kind: DeviceFileKind, song: Song) async -> Result<DeviceFilePreview, Error> {
     var blobs: [Data] = []
     for url in urls.prefix(4) {
-      let scoped = url.startAccessingSecurityScopedResource()
-      defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-      guard let handle = try? FileHandle(forReadingFrom: url) else { return .failure(ImportError.damaged) }
-      defer { try? handle.close() }
-      blobs.append((try? handle.read(upToCount: BeatFile.maxBytes + 1)) ?? Data())
+      do { blobs.append(try Self.readPicked(url)) } catch { return .failure(error) }
     }
     let duration = await device.duration(song.id)
     do {

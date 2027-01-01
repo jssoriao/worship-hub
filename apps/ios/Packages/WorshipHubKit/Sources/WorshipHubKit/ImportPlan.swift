@@ -43,9 +43,9 @@ public final class ImportPlan: @unchecked Sendable {
     var text = "\(stems.count) stem\(stems.count == 1 ? "" : "s")"
     if groups > 0 { text += " in \(groups) group\(groups == 1 ? "" : "s")" }
     text += ", \(ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))"
-    if chart != nil { text += ", with a chart" }
-    if beatPreview != nil { text += ", with beats" }
-    if chordsPreview != nil { text += ", with chords" }
+    if chart != nil { text += " · chart" }
+    if beatPreview != nil { text += " · beat" }
+    if chordsPreview != nil { text += " · chords" }
     return text
   }
   enum Backing {
@@ -92,7 +92,7 @@ public final class ImportPlan: @unchecked Sendable {
     }
   }
   /// Up to 12 .json files at the top level or in `stems` are read (at most `BeatFile.maxBytes` each) and told apart by content: the first
-  /// that reads as a beat grid, the first that reads as a chords file and a key file. One that is recognised but refused (a broken row)
+  /// that reads as a beat grid, the first that reads as a chords file and a key file. One that is recognised but refused (a row with a mistake)
   /// is not used, and a warning says why.
   fileprivate func chooseFiles(_ candidates: [(path: [String], size: Int64, entry: Int)]) {
     let ordered = candidates.filter { $0.size <= Int64(BeatFile.maxBytes) }.sorted { a, b in
@@ -112,7 +112,7 @@ public final class ImportPlan: @unchecked Sendable {
           continue
         } catch BeatFileError.notABeatFile {
         } catch {
-          warnings.append(error.localizedDescription)
+          warnings.append("\(item.name): \(error.localizedDescription)")
           continue
         }
       }
@@ -128,7 +128,7 @@ public final class ImportPlan: @unchecked Sendable {
       do {
         chordsPreview = try ChordsFile.read(chordsData, keyFile: keyData)
       } catch {
-        warnings.append(error.localizedDescription)
+        warnings.append("\(chordsFile?.name ?? "chords.json"): \(error.localizedDescription)")
         chordsFile = nil
       }
     }

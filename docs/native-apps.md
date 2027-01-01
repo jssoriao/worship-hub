@@ -278,10 +278,13 @@ beat editor (no typed BPM, tap tempo or tap along): a typed BPM would start the 
   apart by content), else the song's typed key, else sharps.
 - **Where accepted**: a beat or chords file at the top level of an imported zip or folder, or in its top-level `stems` folder, is used
   automatically (first a beat grid, first chords file, first key file among the .json files there, usual names first; at most 12 are
-  looked at). A file that is recognised but refused is not used and the scan warns with the reason. The import summary says so ("2
-  stems, 4 MB, with beats, with chords") and Storage shows "12 stems · chart · beat · chords". On a device song's page: "Add Beat File…" /
+  looked at). A file that is recognised but refused is not used and the scan warns with the file name and the reason. The import
+  summary and Storage say so the same way ("12 stems · chart · beat · chords"). On a device song's page: "Add Beat File…" /
   "Replace Beat File…" / "Remove Beat" and "Add Chords File…" / "Replace Chords File…" / "Remove Chords". A picked file is read through the same
-  reader and shown ("130 bpm · 4/4 · 696 beats", "42 chords · key G") to save or cancel; a chords pick may include the key file.
+  reader and shown ("130 bpm · 4/4 · 696 beats", "42 chords · key G") to add (or replace) or cancel; a chords pick may include the key file.
+  The pick is first copied to an app temporary file (regular files only, size-capped while copying, the provider's access closed) and only the
+  copy is read. A file that can't be opened says "Couldn't open that file. Try another file."; one still in iCloud says to download it first.
+  Every refusal message ends "Try another file." and says "has a mistake in it, so none of it was used" for a bad row.
 - **Stored**: beats in `song.json` (`bpm`, `meter`, `beats` ms, `downbeats`), written through the same checked temporary-file-and-rename
   as every `song.json` change. Chords in `analysis.json` next to `song.json`, the shape church songs have (`v` 1, `key`, `bpm`,
   `beats` as `[ms, beat in bar]`, `chords` as `[start ms, end ms, basic, simple, complex, bass]`, empty `sections` and `lines`), written

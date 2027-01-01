@@ -13,13 +13,13 @@ public enum BeatFileError: Error, LocalizedError, Equatable {
   case tooBig, notABeatFile, noBeats, badMeter, badTempo, tooMany, badRow
   public var errorDescription: String? {
     switch self {
-    case .tooBig: "That file is too big to be a beat file."
-    case .notABeatFile: "That isn't a beat file this app can read."
-    case .noBeats: "That beat file has no usable beats."
-    case .badMeter: "That beat file has a time signature this app can't use."
-    case .badTempo: "That beat file has a tempo this app can't use."
-    case .tooMany: "That beat file has too many beats."
-    case .badRow: "That beat file has a broken row, so none of it was used."
+    case .tooBig: "That file is too big to be a beat file. Try another file."
+    case .notABeatFile: "That isn't a beat file this app can read. Try another file."
+    case .noBeats: "That beat file has no usable beats. Try another file."
+    case .badMeter: "That beat file has a time signature this app can't use. Try another file."
+    case .badTempo: "That beat file has a tempo this app can't use. Try another file."
+    case .tooMany: "That beat file has too many beats. Try another file."
+    case .badRow: "That beat file has a mistake in it, so none of it was used. Try another file."
     }
   }
 }

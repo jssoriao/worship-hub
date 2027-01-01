@@ -25,12 +25,12 @@ public enum ChordsFileError: Error, LocalizedError, Equatable {
   case tooBig, notAChordsFile, noChords, badRow, badQualities, tooMany
   public var errorDescription: String? {
     switch self {
-    case .tooBig: "That file is too big to be a chords file."
-    case .notAChordsFile: "That isn't a chords file this app can read."
-    case .noChords: "That chords file has no usable chords."
-    case .badRow: "That chords file has a broken row, so none of it was used."
-    case .badQualities: "That chords file's list of chord types can't be read."
-    case .tooMany: "That chords file has too many chords."
+    case .tooBig: "That file is too big to be a chords file. Try another file."
+    case .notAChordsFile: "That isn't a chords file this app can read. Try another file."
+    case .noChords: "That chords file has no usable chords. Try another file."
+    case .badRow: "That chords file has a mistake in it, so none of it was used. Try another file."
+    case .badQualities: "That chords file's list of chord types can't be read. Try another file."
+    case .tooMany: "That chords file has too many chords. Try another file."
     }
   }
 }
