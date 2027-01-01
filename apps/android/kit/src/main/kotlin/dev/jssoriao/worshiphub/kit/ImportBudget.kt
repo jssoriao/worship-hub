@@ -59,7 +59,7 @@ class ImportBudget(
         if (space <= 0 || space - bytes < margin) throw ApiError.Refused(NO_SPACE)
     }
 
-    private fun tooBig() = ApiError.Refused("This is too big (${maxTotal / (1024 * 1024 * 1024)} GB at most).")
+    private fun tooBig() = ApiError.Refused("This is too big (${maxTotal / 1_000_000_000} GB at most).")
 
     companion object {
         const val NO_SPACE = "There isn't enough space on this device."

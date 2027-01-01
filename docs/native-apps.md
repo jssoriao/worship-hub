@@ -290,8 +290,8 @@ Most people only want a chart with lyrics and chords; the click and bars are ext
 - **BPM and time signature**: typed, or the BPM tapped while listening ("Tap tempo"). The first beat is tapped (or the
   song's start is used), and a steady grid is made from it.
 - **Tap along** (optional): tap every beat through the song, for songs whose tempo changes; the taps become the grid.
-- Stored like the manifest's `music` (beats, downbeats, bpm, meter) in `beats.json` next to `song.json` (bpm and meter
-  are also in `song.json`), so the click and the player work as they do for church songs. Tap Along needs at least 8
+- Stored like the manifest's `music` (beats, downbeats, bpm, meter): on iOS in `beats.json` next to `song.json` (bpm and meter
+  are also in `song.json`); on Android (schema v2) all of it is inside `song.json`, and `beats.json` is read only to migrate v1, so the click and the player work as they do for church songs. Tap Along needs at least 8
   taps and carries the last tempo to the end of the song; typing a value after taps discards the taps. The click is
   heard while editing and the saved grid comes back on Cancel. The Click button shows only for a song that has beats.
 

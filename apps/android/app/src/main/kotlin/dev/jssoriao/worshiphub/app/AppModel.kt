@@ -388,9 +388,10 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     // This device's songs
 
     /** Shows the device's songs (and closes a church's open song). */
-    suspend fun openDevice() {
-        // On This Device applies at once (it advances the token itself): a church switch running or waiting writes nothing
-        scopes.advance(null)
+    suspend fun openDevice(claim: ChurchScope? = null) {
+        // On This Device applies at once (it advances the token itself): a church switch running or waiting writes nothing.
+        // A choice that already holds a claim (a shared zip) lands it instead of taking another one.
+        val landed = if (claim != null) scopes.land(claim, null) ?: return else scopes.advance(null)
         canEditCharts = false
         loadingSongs = false
         if (player.song?.isOnDevice == false) {
@@ -402,7 +403,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             // a person's own choice is remembered across launches
             libraryPrefs.onDevice = true
         }
-        reloadDevice()
+        reloadDevice(landed)
         debugImport()
     }
 
@@ -416,9 +417,11 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         reloadDevice()
     }
 
-    private suspend fun reloadDevice() {
+    /** Reads the device's songs; the answer is written only if no library choice was made since `asked` (by default: since now). */
+    private suspend fun reloadDevice(asked: ChurchScope = scopes.capture()) {
         sweeping.join()
         val (list, broken) = withContext(Dispatchers.IO) { device.list().map { it.song } to device.broken() }
+        if (!scopes.isCurrent(asked)) return
         songs = list
         brokenSongs = broken
         reopenSongs()
@@ -444,11 +447,12 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         problem = null
         skippedFiles = 0
         importing = true
+        val asked = scopes.capture()
         try {
             sweeping.join()
             val entry = withContext(Dispatchers.IO) { run() }
             skippedFiles = entry.skipped
-            reloadDevice()
+            reloadDevice(asked)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             problem = e.shownMessage
@@ -485,7 +489,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         val ready: suspend () -> Unit = {
             val ran = try {
                 queue.run(LibraryToken(claim.generation), scopes::token) {
-                    openDevice()
+                    openDevice(claim)
                     importState.title = title
                     importState.zip = copy
                 }
@@ -638,6 +642,8 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         var found: Account? = null
         var fresh: List<Church> = emptyList()
         var unreachable = false
+        // a library chosen while this waits for the server wins: its answers are not written
+        val asked = scopes.capture()
         try {
             reconcileWanted()
             found = api.account()
@@ -646,19 +652,30 @@ class AppModel(val api: WorshipHub, private val context: Context) {
             found = null
         } catch (e: ApiError.NoActiveChurch) {
             // the session is alive but has no church yet
-            fresh = runCatching { api.churches() }.getOrElse { emptyList() }
-            found = account?.copy(activeChurchId = null)
-            if (found == null) unreachable = true
+            // only a list that was really read counts: a failed fetch is "no word from the server", never an empty list
+            try {
+                fresh = api.churches()
+                found = account?.copy(activeChurchId = null)
+                if (found == null) unreachable = true
+            } catch (_: ApiError.SignedOut) {
+                found = null
+            } catch (e2: Exception) {
+                if (e2 is CancellationException) throw e2
+                unreachable = true
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             // anything but a definite end of the session is "no word from the server"
             unreachable = true
         }
-        if (unreachable) return startUnreachable()
-        if (found == null) {
+        // a definite end of the session is not a library choice: it always goes through
+        if (found == null && !unreachable) {
             if (hadSession) endSession(serverEnded = true) else showSignedOut()
             return
         }
+        if (!scopes.isCurrent(asked)) return
+        if (unreachable) return startUnreachable()
+        found ?: return
         offline = false
         val before = churches
         saveLease(found)

@@ -63,12 +63,15 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
     var services by remember { mutableStateOf<List<ServiceSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // a saved list that is empty is still a saved copy (shown as "No Services Yet" with the offline note)
+    var hasSavedCopy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         loading = true
-        if (services.isEmpty()) model.savedValue(SUMMARIES, "services")?.let { services = it }
+        if (!hasSavedCopy) model.savedValue(SUMMARIES, "services")?.let { services = it; hasSavedCopy = true }
         try {
             services = model.fresh(SUMMARIES, "services") { model.api.services() }
+            hasSavedCopy = true
             problem = null
             model.reachedServer()
         } catch (_: AppModel.Superseded) {
@@ -78,7 +81,7 @@ fun ServicesScreen(model: AppModel, open: (String) -> Unit) {
             if (e is ApiError.SignedOut) model.sessionEnded()
             if (e.isUnreachable) model.couldNotReachServer()
             // offline with a saved list: show it, quietly
-            problem = if (e.isUnreachable && services.isNotEmpty()) null else e.shownMessage
+            problem = if (e.isUnreachable && hasSavedCopy) null else e.shownMessage
         }
         loading = false
     }

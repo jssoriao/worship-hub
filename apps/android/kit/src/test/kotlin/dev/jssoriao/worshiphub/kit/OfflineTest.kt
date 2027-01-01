@@ -163,4 +163,23 @@ class OfflineTest {
         files.touch("song_1", 0)
         assertEquals(emptyList<String>(), files.tidy(keep = setOf("song_1"), now = 30 * 86_400_000L))
     }
+    /** A download still running when its song (or everything) is removed never leaves a file behind. */
+    private fun removedDuringDownload(remove: (StemFiles) -> Unit) {
+        val files = StemFiles(hub, File(dir, "stems"))
+        val audio = SongAudio.read(manifest.toByteArray(), "song_1", server.url("/").toString().trimEnd('/'), "standard")
+        val bass = audio.stems.last()
+        server.enqueue(MockResponse().setBody("x".repeat(4000)).throttleBody(100, 200, java.util.concurrent.TimeUnit.MILLISECONDS))
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val worker = Thread { try { kotlinx.coroutines.runBlocking { files.file(bass, audio) } } catch (e: Throwable) { failure.set(e) } }
+        worker.start()
+        Thread.sleep(400)
+        remove(files)
+        worker.join(10_000)
+        assertTrue(failure.get() is kotlinx.coroutines.CancellationException || failure.get() is java.io.IOException || failure.get() is ApiError)
+        assertEquals(emptyList<String>(), File(dir, "stems").walkTopDown().filter { it.isFile && it.name != "used.json" }.map { it.name }.toList())
+    }
+    @Test
+    fun aDownloadOvertakenByRemovingTheSongLeavesNoFile() = removedDuringDownload { it.remove("song_1") }
+    @Test
+    fun aDownloadOvertakenByRemoveAllLeavesNoFile() = removedDuringDownload { it.removeAll() }
 }

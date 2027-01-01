@@ -98,7 +98,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
         used = StorageRules.used(model.player.files.total(), files.values.flatMap { list -> list.map { it.bytes } })
         // a device song never has church files; by title, the same title in two churches by church
         rows = StorageRules.order(
-            (stems.keys + files.keys).filter { !DeviceId.looksLikeDevice(it) }.map { id ->
+            (stems.keys + files.keys + churchNames.keys).distinct().filter { !DeviceId.looksLikeDevice(it) }.map { id ->
                 StoredSong(id, titles[id] ?: "Removed song", stems[id], files[id].orEmpty(), churchNames[id].orEmpty())
             },
             { it.title }, { it.churchNames },
@@ -143,7 +143,7 @@ fun StorageScreen(model: AppModel, back: () -> Unit) {
             }
             if (showChurch) {
             item { HorizontalDivider() }
-            item { SectionTitle("Church Downloads", Icons.Outlined.Download, null) }
+            item { SectionTitle("Church Downloads", Icons.Outlined.Download, used) }
             item {
                 ListItem(trailingContent = { Text("${sizeText(used)} of ${sizeText(StemFiles.LIMIT)}", style = MaterialTheme.typography.bodyLarge) }) { Text("Church downloads") }
             }

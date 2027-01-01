@@ -286,4 +286,10 @@ class ImportGuardsTest {
         assertEquals("[C]x", library.chart(e.id))
         assertTrue(library.audio(e.id) != null)
     }
+    @Test
+    fun theDecimalImportLimitIsNamedInDecimalGigabytes() {
+        val budget = ImportBudget(8_000_000_000L, 0, dir, free = { Long.MAX_VALUE })
+        val e = try { budget.declare(8_000_000_001L); null } catch (e: ApiError.Refused) { e }
+        assertEquals("This is too big (8 GB at most).", e?.message)
+    }
 }
