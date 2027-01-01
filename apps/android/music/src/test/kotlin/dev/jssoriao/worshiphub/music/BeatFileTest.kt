@@ -101,12 +101,25 @@ class BeatFileTest {
     @Test
     fun aBadMeterOrTempoRefusesTheFile() {
         val ok = rows(6)
-        for (meter in listOf("0", "17", "-4", "4.5", "\"4\"", "true", "1e9")) refused(BeatFileError.BadMeter, file(ok, meter = meter))
-        for (bpm in listOf("29", "301", "0", "-120", "\"120\"", "true", "1e999")) refused(BeatFileError.BadTempo, file(ok, bpm = bpm))
+        for (meter in listOf("0", "17", "-4", "4.5", "\"4\"", "true", "1e9", "null")) refused(BeatFileError.BadMeter, file(ok, meter = meter))
+        for (bpm in listOf("29", "301", "0", "-120", "\"120\"", "true", "1e999", "null")) refused(BeatFileError.BadTempo, file(ok, bpm = bpm))
         BeatFile.read(file(ok, meter = "1"))
         BeatFile.read(file(ok, meter = "16"))
         BeatFile.read(file(ok, bpm = "30"))
         BeatFile.read(file(ok, bpm = "300"))
+    }
+
+    @Test
+    fun aPresentButWrongShapedSummaryOrMeterRefuses() {
+        val ok = rows(6)
+        for (summary in listOf("null", "[]", "5", "\"x\"")) {
+            refused(BeatFileError.BadMeter, "{\"schemaVersion\":1,\"summary\":$summary,\"beats\":[$ok]}".encodeToByteArray())
+        }
+        for (meter in listOf("null", "[]", "4", "\"4/4\"")) {
+            refused(BeatFileError.BadMeter, "{\"schemaVersion\":1,\"summary\":{\"meter\":$meter},\"beats\":[$ok]}".encodeToByteArray())
+        }
+        // a meter object without a numerator is the default
+        assertEquals(4, BeatFile.read("{\"schemaVersion\":1,\"summary\":{\"meter\":{}},\"beats\":[$ok]}".encodeToByteArray()).meter)
     }
 
     @Test

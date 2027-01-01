@@ -1226,6 +1226,9 @@ class AppModel(val api: WorshipHub, private val context: Context) {
                 if (scopes.isCurrent(scope)) endSession(serverEnded = true)
                 throw ApiError.SignedOut
             }
+            // signed out, removed from the church or another library chosen while the request ran: the server has the chart, but
+            // nothing is written to this phone under a library that is gone
+            if (!scopes.isCurrent(scope)) return
             saved.save(SavedStore.fileKey(song.id, "chart.pro"), text.toByteArray(), null)
         }
         bump(song.id)

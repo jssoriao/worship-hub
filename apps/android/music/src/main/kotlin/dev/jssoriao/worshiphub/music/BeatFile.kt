@@ -123,9 +123,10 @@ object BeatGridJson : BeatFileFormat {
             flags = ArrayList(flags.subList(0, keep))
         }
         if (times.size < 2) throw BeatFileException(BeatFileError.NoBeats)
-        val summary = root["summary"] as? JsonObject
+        // a field that is present must be valid (null included); only an absent one takes its default
+        val summary: JsonObject? = root["summary"]?.let { it as? JsonObject ?: throw BeatFileException(BeatFileError.BadMeter) }
         var meter = 4
-        val meterObject = summary?.get("meter") as? JsonObject
+        val meterObject: JsonObject? = summary?.get("meter")?.let { it as? JsonObject ?: throw BeatFileException(BeatFileError.BadMeter) }
         val rawMeter = meterObject?.get("numerator")
         if (rawMeter != null) {
             val n = number(rawMeter)
@@ -133,7 +134,7 @@ object BeatGridJson : BeatFileFormat {
             meter = n.roundToInt()
         }
         val rawBpm = summary?.get("displayBpm")
-        val tempo: Double = if (rawBpm != null && rawBpm !is JsonNull) {
+        val tempo: Double = if (rawBpm != null) {
             number(rawBpm)?.takeIf { it in BeatGrid.MIN_BPM..BeatGrid.MAX_BPM } ?: throw BeatFileException(BeatFileError.BadTempo)
         } else {
             val gaps = times.zipWithNext { a, b -> (b - a).toDouble() }.sorted()
