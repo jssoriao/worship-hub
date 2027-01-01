@@ -12,8 +12,11 @@ struct TabChrome: ViewModifier {
     content
       .navigationTitle(title)
       .toolbar {
-        // the bar's middle: always the open library (the page's name is only the large title; scrolled up, it is not repeated here)
-        ToolbarItem(placement: .principal) { BarTitle(page: title) }
+        // the bar's left: always the open library (the page's name is only the large title; scrolled up, it is not repeated here)
+        ToolbarItem(placement: .topBarLeading) { BarTitle(page: title) }
+          .sharedBackgroundVisibility(.hidden)
+        // nothing in the middle (no small page name once the large title scrolls up)
+        ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
         ToolbarItem(placement: .topBarTrailing) { AccountMenu(showingStorage: $showingStorage, choosingChurch: $choosingChurch) }
       }
       // on the page, not in the toolbar button (a destination there may be ignored)
@@ -58,20 +61,20 @@ struct AccountMenu: View {
 
 
 
-/// The middle of a tab's bar: the open library's full name, always (the page's name when no library is known).
+/// The left of a tab's bar: the open library's full name, always (the page's name when no library is known).
 private struct BarTitle: View {
   @Environment(AppModel.self) private var model
   let page: String
   var body: some View {
     let library = model.showingDevice ? "On This Device" : model.activeChurch?.name ?? ""
     Text(library.isEmpty ? page : library)
-      .font(.headline)
+      .font(.subheadline.weight(.semibold))
       .foregroundStyle(Theme.foreground)
-      // a fixed width in the middle of the bar, so a long name stays centred (two lines) instead of being pushed aside
+      // left-aligned in a fixed width, two lines for a long name
       .lineLimit(2)
-      .multilineTextAlignment(.center)
-      .minimumScaleFactor(0.85)
-      .frame(width: 200)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(width: 220, alignment: .leading)
       .accessibilityAddTraits(.isHeader)
   }
 }
