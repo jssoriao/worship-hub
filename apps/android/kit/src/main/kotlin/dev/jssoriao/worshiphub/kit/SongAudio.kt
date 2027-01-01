@@ -2,6 +2,8 @@ package dev.jssoriao.worshiphub.kit
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -258,6 +260,7 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
         val target = place(stem, audio)
         val generation = generationOf(audio.songId)
         // the same stem is here already under another song (a song two churches share): one file on the phone, linked, nothing downloaded
+        ensureActive()
         if (stem.version != null && ifStill(audio.songId, generation) { linkTwin(target) }) return@withContext target
         target.parentFile.mkdirs()
         val temp = File(target.parentFile, target.name + ".part")
@@ -279,6 +282,11 @@ class StemFiles(private val api: WorshipHub, private val root: File) {
                     if (generationOf(audio.songId) != generation) throw CancellationException("The song's downloads were removed")
                     throw ApiError.Offline
                 }
+            }
+            // a download its caller gave up on (a library switch cancelled the job while the blocking read went on) never lands
+            if (!isActive) {
+                temp.delete()
+                throw CancellationException("The download was cancelled")
             }
             // the last step is atomic with removal: a removal before it deletes the part file, after it deletes the finished file
             try {

@@ -1,5 +1,6 @@
 package dev.jssoriao.worshiphub.kit
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -162,6 +163,21 @@ class OfflineTest {
         File(dir, "stems/song_1/standard/x").writeBytes(ByteArray(10))
         files.touch("song_1", 0)
         assertEquals(emptyList<String>(), files.tidy(keep = setOf("song_1"), now = 30 * 86_400_000L))
+    }
+    @Test
+    fun aDownloadCancelledByALibrarySwitchNeverLandsItsFile() {
+        val files = StemFiles(hub, File(dir, "stems"))
+        val audio = SongAudio.read(manifest.toByteArray(), "song_1", server.url("/").toString().trimEnd('/'), "standard")
+        val bass = audio.stems.last()
+        server.enqueue(MockResponse().setBody("x".repeat(2000)).throttleBody(100, 100, java.util.concurrent.TimeUnit.MILLISECONDS))
+        kotlinx.coroutines.runBlocking {
+            val job = launch(kotlinx.coroutines.Dispatchers.Default) { files.file(bass, audio) }
+            Thread.sleep(300)
+            // the blocking read cannot be interrupted: the job is only marked cancelled, the bytes keep arriving
+            job.cancel()
+            job.join()
+        }
+        assertEquals(emptyList<String>(), File(dir, "stems").walkTopDown().filter { it.isFile && it.name != "used.json" }.map { it.name }.toList())
     }
     /** A download still running when its song (or everything) is removed never leaves a file behind. */
     private fun removedDuringDownload(remove: (StemFiles) -> Unit) {
