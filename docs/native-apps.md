@@ -444,7 +444,7 @@ Built on iOS first (Dec 2026); the Android app follows these rules. Divergences 
   chart-only ("Stems missing" in Storage) and is not reopened in the player at launch.
 - **Delete**: asks once, names the song and its size, permanent ("It will be deleted from this device and can't be recovered. Frees 142 MB.").
   The folder is renamed into `.trash` first; only then the player closes, the song's key/tempo settings go and the trash is emptied.
-  Delete never full-swipes (swipe order: Rename, Delete); Storage rows and a folder that can't be opened also have a visible ⋯ menu with Delete. A folder that can't be opened is deleted through the same confirmation
+  Delete never full-swipes (swipe order: Edit, Delete; the long-press menu also has Edit…, which edits title, artist and key); Storage rows and a folder that can't be opened also have a visible ⋯ menu with Delete. A folder that can't be opened is deleted through the same confirmation
   ("Delete this song?", with its size). Deleting from the song page's About sheet closes the sheet and the page. Sign-out keeps device songs and their settings and global chart settings.
 - **Storage screen**: first section On This Device (title, size, "12 stems · chart · beat · chords" / "Chart only" / "Stems missing" / "Can't open
   this song", or one "Nothing saved" row); church downloads are separate sections ("Church Downloads", with "Church downloads"
