@@ -349,7 +349,17 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
     }
 
-    suspend fun requestSignOut() = requestEditorExit { signOut() }
+    /** Sign Out asks once; the dialog is on the root. */
+    var confirmingSignOut by mutableStateOf(false)
+        private set
+    suspend fun requestSignOut() = requestEditorExit { confirmingSignOut = true }
+    fun cancelSignOut() {
+        confirmingSignOut = false
+    }
+    suspend fun confirmSignOut() {
+        confirmingSignOut = false
+        signOut()
+    }
 
     // This device's songs
 

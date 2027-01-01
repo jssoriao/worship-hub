@@ -42,6 +42,15 @@ fun Root(model: AppModel, firstTab: String?) {
             confirmButton = { TextButton(onClick = model::dismissNotice) { Text("OK") } },
         )
     }
+    if (model.confirmingSignOut) {
+        AlertDialog(
+            onDismissRequest = model::cancelSignOut,
+            title = { Text("Sign Out?") },
+            text = { Text(SignOutText.message(model.offline)) },
+            confirmButton = { TextButton(onClick = { model.run { model.confirmSignOut() } }) { Text("Sign Out") } },
+            dismissButton = { TextButton(onClick = model::cancelSignOut) { Text("Cancel") } },
+        )
+    }
     when (model.phase) {
         AppModel.Phase.Starting -> Surface(Modifier.fillMaxSize()) {
             Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fillColor()) }
@@ -64,7 +73,7 @@ fun ChurchPicker(model: AppModel) {
         topBar = {
             TopAppBar(
                 title = { Text("Libraries") },
-                actions = { TextButton(onClick = { model.run { model.signOut() } }) { Text("Sign Out") } },
+                actions = { TextButton(onClick = { model.run { model.requestSignOut() } }) { Text("Sign Out") } },
             )
         },
     ) { padding ->
@@ -95,5 +104,13 @@ fun ChurchPicker(model: AppModel) {
             if (model.churches.isEmpty()) item { Text("No churches yet. Ask a church admin to add you.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             model.problem?.let { item { Problem(it, Modifier.padding(16.dp)) } }
         }
+    }
+}
+
+/** What Sign Out says before it acts. Offline, signing in again needs the internet. */
+object SignOutText {
+    fun message(offline: Boolean): String {
+        val base = "Saved church songs are removed from this phone. Songs on This Device stay."
+        return if (offline) "$base You're offline: signing in again needs the internet." else base
     }
 }
