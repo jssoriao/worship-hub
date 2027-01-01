@@ -403,6 +403,9 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
     var removingBeat by remember { mutableStateOf(false) }
     var addingChart by remember { mutableStateOf(false) }
     var removingChart by remember { mutableStateOf(false) }
+    var removingChords by remember { mutableStateOf(false) }
+    var chordsRevision by remember { mutableIntStateOf(0) }
+    var chordsText by remember { mutableStateOf<String?>(null) }
     var beatRevision by remember { mutableIntStateOf(0) }
     var beatCount by remember { mutableStateOf<Int?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -410,10 +413,14 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
     val importChart = if (song.isOnDevice) rememberChartImport(model, song) { note = it } else null
     // the beats of a device song come from a beat file only; the count is read when the About sheet opens
     val hasBeatFileRow = song.isOnDevice && song.hasStems
-    LaunchedEffect(song.id, song.bpm, song.meter, showingFacts, beatRevision) {
-        if (hasBeatFileRow && showingFacts) beatCount = withContext(Dispatchers.IO) { model.device.beats(song.id)?.grid?.beats?.size }
+    LaunchedEffect(song.id, song.bpm, song.meter, showingFacts, beatRevision, chordsRevision) {
+        if (hasBeatFileRow && showingFacts) {
+            beatCount = withContext(Dispatchers.IO) { model.device.beats(song.id)?.grid?.beats?.size }
+            chordsText = withContext(Dispatchers.IO) { model.device.chordsSummary(song.id) }
+        }
     }
     val beatFile = if (hasBeatFileRow) rememberBeatFile(model, song, replaces = beatCount != null, note = { note = it }, saved = { beatRevision++ }) else null
+    val chordsFile = if (hasBeatFileRow) rememberChordsFile(model, song, replaces = chordsText != null, note = { note = it }, saved = { chordsRevision++ }) else null
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     val chart = remember(song.id) { ChartState(model, song, serviceShift, tablet) }
     Scaffold(
@@ -463,7 +470,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                             beatFile?.pick?.invoke()
                         },
                         leadingContent = { Icon(Icons.Outlined.Timer, null) },
-                    ) { Text(if (beatCount != null) "Replace Beat File..." else "Add Beat File...") }
+                    ) { Text(if (beatCount != null) "Replace Beat File…" else "Add Beat File…") }
                     if (beatCount != null) {
                         ListItem(
                             onClick = {
@@ -473,6 +480,29 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                             leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                             colors = sheetRowColors(),
                         ) { Text("Remove Beat", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+                if (hasBeatFileRow) {
+                    ListItem(
+                        supportingContent = { Text(chordsText ?: "None") },
+                        colors = sheetRowColors(),
+                    ) { Text("Chords") }
+                    ListItem(
+                        onClick = {
+                            showingFacts = false
+                            chordsFile?.pick?.invoke()
+                        },
+                        leadingContent = { Icon(Icons.Outlined.MusicNote, null) },
+                    ) { Text(if (chordsText != null) "Replace Chords File…" else "Add Chords File…") }
+                    if (chordsText != null) {
+                        ListItem(
+                            onClick = {
+                                showingFacts = false
+                                removingChords = true
+                            },
+                            leadingContent = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            colors = sheetRowColors(),
+                        ) { Text("Remove Chords", color = MaterialTheme.colorScheme.error) }
                     }
                 }
                 Fact("Stems", if (song.hasStems) "Yes" else "None yet")
@@ -543,6 +573,28 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                 }) { Text("Remove Beat", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { removingBeat = false }) { Text("Cancel") } },
+        )
+    }
+    if (removingChords) {
+        AlertDialog(
+            onDismissRequest = { removingChords = false },
+            title = { Text("Remove the chords of \"${song.title}\"?") },
+            text = { Text("The page shows the chart, or nothing. You can add a chords file again.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingChords = false
+                    scope.launch {
+                        try {
+                            model.removeChords(song)
+                            chordsRevision++
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            note = e.shownMessage
+                        }
+                    }
+                }) { Text("Remove Chords", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removingChords = false }) { Text("Cancel") } },
         )
     }
     if (addingChart) {
