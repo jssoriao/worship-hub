@@ -104,7 +104,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
     var search by rememberSaveable { mutableStateOf("") }
     val importer = model.importState
     var removing by remember { mutableStateOf<Song?>(null) }
-    var renaming by remember { mutableStateOf<Song?>(null) }
+    var editingSong by remember { mutableStateOf<Song?>(null) }
     var removingBroken by remember { mutableStateOf<DeviceLibrary.Broken?>(null) }
     val device = model.showingDevice
     val scope = rememberCoroutineScope()
@@ -174,7 +174,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
                 }
                 items(shown, key = { it.id }) { song ->
                     if (song.isOnDevice) {
-                        SwipeActionsRow(rename = { renaming = song }, delete = { removing = song }) {
+                        SwipeActionsRow(edit = { editingSong = song }, delete = { removing = song }) {
                             SongRow(song, playing = model.player.song?.id == song.id, onClick = { open(song) })
                         }
                     } else {
@@ -195,7 +195,7 @@ fun SongsScreen(model: AppModel, open: (Song) -> Unit, openStorage: () -> Unit) 
         }
     }
     removing?.let { song -> ConfirmRemove(model, song) { removing = null } }
-    renaming?.let { song -> RenameDialog(model, song) { renaming = null } }
+    editingSong?.let { song -> EditDetails(model, song, note = { model.problem = it }) { editingSong = null } }
     removingBroken?.let { broken -> ConfirmRemoveBroken(model, broken) { removingBroken = null } }
 }
 
@@ -236,11 +236,11 @@ fun ConfirmRemoveBroken(model: AppModel, broken: DeviceLibrary.Broken, done: () 
 }
 
 /**
- * A row swiped from the end shows two actions, Rename then Delete. The swipe stops at the actions: it never deletes by itself
+ * A row swiped from the end shows two actions, Edit then Delete. The swipe stops at the actions: it never deletes by itself
  * (a full swipe goes no further), and Delete asks first.
  */
 @Composable
-private fun SwipeActionsRow(rename: () -> Unit, delete: () -> Unit, content: @Composable () -> Unit) {
+private fun SwipeActionsRow(edit: () -> Unit, delete: () -> Unit, content: @Composable () -> Unit) {
     val actionWidth = 76.dp
     val maxPx = with(androidx.compose.ui.platform.LocalDensity.current) { (actionWidth * 2).toPx() }
     val offset = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -249,12 +249,12 @@ private fun SwipeActionsRow(rename: () -> Unit, delete: () -> Unit, content: @Co
         Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
             Box(
                 Modifier.width(actionWidth).fillMaxHeight().background(MaterialTheme.colorScheme.secondaryContainer)
-                    .clickable { scope.launch { offset.animateTo(0f) }; rename() },
+                    .clickable { scope.launch { offset.animateTo(0f) }; edit() },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Text("Rename", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text("Edit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
             Box(
@@ -281,30 +281,6 @@ private fun SwipeActionsRow(rename: () -> Unit, delete: () -> Unit, content: @Co
                 ),
         ) { content() }
     }
-}
-/** "Rename": the song's title, as typed. */
-@Composable
-private fun RenameDialog(model: AppModel, song: Song, done: () -> Unit) {
-    var title by remember { mutableStateOf(song.title) }
-    AlertDialog(
-        onDismissRequest = done,
-        title = { Text("Rename") },
-        text = { OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text("Title") }) },
-        confirmButton = {
-            TextButton(onClick = {
-                model.run {
-                    try {
-                        model.updateDeviceFacts(song, title, song.artist, song.key)
-                    } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        model.problem = e.message
-                    }
-                }
-                done()
-            }, enabled = title.isNotBlank()) { Text("Rename") }
-        },
-        dismissButton = { TextButton(onClick = done) { Text("Cancel") } },
-    )
 }
 /**
  * Signed in: the email, the libraries (this device, then the person's churches, one at a time, never mixed), Storage,
@@ -517,7 +493,7 @@ fun SongPage(model: AppModel, song: Song, serviceShift: Int?, back: () -> Unit, 
                             editing = true
                         },
                         leadingContent = { Icon(Icons.Outlined.Edit, null) },
-                    ) { Text("Edit Details") }
+                    ) { Text("Edit Song Info") }
                     ListItem(
                         onClick = {
                             showingFacts = false
