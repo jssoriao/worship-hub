@@ -100,7 +100,8 @@ fun MainTabs(model: AppModel, firstTab: String?) {
                 composable("edit/{id}") { entry -> EditorRoute(model, entry.arguments?.getString("id"), songsNav) }
             }
             Tab.Services -> NavHost(servicesNav, startDestination = "services", modifier = inner) {
-                composable("services") { ServicesScreen(model, open = { servicesNav.navigate("service/$it") }) }
+                composable("services") { ServicesScreen(model, open = { servicesNav.navigate("service/$it") }, openStorage = { servicesNav.navigate("storage") }) }
+                composable("storage") { StorageScreen(model, back = { servicesNav.popBackStack() }) }
                 composable("service/{id}") { entry ->
                     ServiceScreen(model, entry.arguments?.getString("id") ?: "", back = { servicesNav.popBackStack() }) { song, shift ->
                         servicesNav.navigate("song/${song.id}?shift=${shift ?: ""}")

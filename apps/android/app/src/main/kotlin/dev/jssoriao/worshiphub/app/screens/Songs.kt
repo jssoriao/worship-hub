@@ -67,6 +67,8 @@ import dev.jssoriao.worshiphub.BuildConfig
 import dev.jssoriao.worshiphub.app.AppModel
 import dev.jssoriao.worshiphub.app.formatBpm
 import dev.jssoriao.worshiphub.app.ui.WorshipHubTheme
+import dev.jssoriao.worshiphub.kit.Church
+import dev.jssoriao.worshiphub.kit.ChurchMenu
 import dev.jssoriao.worshiphub.kit.DeviceLibrary
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.isOnDevice
@@ -288,10 +290,12 @@ private fun SwipeActionsRow(edit: () -> Unit, delete: () -> Unit, content: @Comp
  * Sign Out. Signed out: Sign In to a Church, Storage.
  */
 @Composable
-private fun AccountMenu(model: AppModel, openStorage: () -> Unit) {
+internal fun AccountMenu(model: AppModel, openStorage: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var appearance by remember { mutableStateOf(false) }
+    var allChurches by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    if (allChurches) AllChurchesSheet(model) { allChurches = false }
     if (appearance) AppearanceSheet { appearance = false }
     // the menu stays open with a spinner on the church being switched to, and closes when that switch is over
     var waiting by remember { mutableStateOf(false) }
@@ -319,25 +323,17 @@ private fun AccountMenu(model: AppModel, openStorage: () -> Unit) {
                         if (!model.showingDevice) model.run { model.requestOpenDevice() }
                     },
                 )
-                for (church in model.churches) {
-                    val current = !model.showingDevice && church.id == model.activeChurch?.id
+                val openId = if (model.showingDevice) null else model.activeChurch?.id
+                for (church in ChurchMenu.shown(model.churches, openId, model.recentChurches)) {
+                    ChurchItem(model, church, current = church.id == openId, close = { open = false })
+                }
+                if (ChurchMenu.isShort(model.churches)) {
                     DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(church.name)
-                                if (model.offline && !current && !model.hasSavedSongs(church.id)) {
-                                    Text("Nothing saved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        },
+                        text = { Text("All Churches") },
                         leadingIcon = { Icon(Icons.Outlined.Church, null) },
-                        trailingIcon = {
-                            if (model.switchingTo == church.name) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else if (current) Icon(Icons.Filled.Check, contentDescription = "Shown now", tint = WorshipHubTheme.colors.highlight)
-                        },
                         onClick = {
-                            if (current) open = false
-                            else model.run { model.requestChoose(church) }
+                            open = false
+                            allChurches = true
                         },
                     )
                 }
@@ -378,18 +374,74 @@ private fun AccountMenu(model: AppModel, openStorage: () -> Unit) {
     }
 }
 
-/** One song in the list: its title, then artist and key; a mark while it is the open song. Long titles wrap. */
+/** One church in the account menu: a check on the open one, a spinner while switching to it, "Nothing saved" offline. */
+@Composable
+private fun ChurchItem(model: AppModel, church: Church, current: Boolean, close: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(church.name)
+                if (model.offline && !current && !model.hasSavedSongs(church.id)) {
+                    Text("Nothing saved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        leadingIcon = { Icon(Icons.Outlined.Church, null) },
+        trailingIcon = {
+            if (model.switchingTo == church.name) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else if (current) Icon(Icons.Filled.Check, contentDescription = "Shown now", tint = WorshipHubTheme.colors.highlight)
+        },
+        onClick = {
+            if (current) close()
+            else model.run { model.requestChoose(church) }
+        },
+    )
+}
+/** Every church, with a search, for a person who is in many. A choice closes the sheet, then runs. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AllChurchesSheet(model: AppModel, close: () -> Unit) {
+    var words by rememberSaveable { mutableStateOf("") }
+    val openId = if (model.showingDevice) null else model.activeChurch?.id
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = close, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Text("All Churches", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = words,
+            onValueChange = { words = it },
+            singleLine = true,
+            placeholder = { Text("Search churches") },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            items(ChurchMenu.search(model.churches, words), key = { it.id }) { church ->
+                val current = church.id == openId
+                ListItem(
+                    onClick = {
+                        close()
+                        if (!current) model.run { model.requestChoose(church) }
+                    },
+                    leadingContent = { Icon(Icons.Outlined.Church, null) },
+                    trailingContent = { if (current) Icon(Icons.Filled.Check, contentDescription = "Shown now", tint = WorshipHubTheme.colors.highlight) },
+                ) { Text(church.name) }
+            }
+        }
+    }
+}
+/** One song in the list: its title, then the artist, with the key on the right; a mark while it is the open song. Long titles wrap. */
 @Composable
 fun SongRow(song: Song, playing: Boolean, onClick: () -> Unit) {
-    val facts = listOfNotNull(song.artist, song.key).joinToString(" · ")
-    ListItem(onClick = onClick, supportingContent = if (facts.isEmpty()) null else ({ Text(facts) })) {
+    val facts = song.artist.orEmpty()
+    ListItem(
+        onClick = onClick,
+        supportingContent = if (facts.isEmpty()) null else ({ Text(facts) }),
+        trailingContent = song.key?.takeIf { it.isNotBlank() }?.let { key -> { Text(key, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (playing) Icon(Icons.Filled.GraphicEq, contentDescription = "Open in the player", Modifier.size(18.dp), tint = WorshipHubTheme.colors.highlight)
             Text(song.title)
         }
     }
 }
-
 /**
  * A song: its chart (with the key bar at the bottom), its title (all of it, on two lines when long), Play into the dock,
  * Follow and View, and its facts. `serviceShift`: semitones a service plays it from the recording.
