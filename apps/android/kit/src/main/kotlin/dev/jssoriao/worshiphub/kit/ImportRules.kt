@@ -12,7 +12,9 @@ data class ImportSummary(
     val chart: Boolean = false,
     /** the beat file found beside the stems and what it gave (trimmed by its own `audio.durationSeconds` when it has one) */
     val beat: dev.jssoriao.worshiphub.music.BeatFileResult? = null,
-    /** a beat file that was recognised but refused, as "name: reason. The song was added without it." */
+    /** the chords file found beside the stems and what it gave (spelled by the key file if there is one) */
+    val chords: dev.jssoriao.worshiphub.music.ChordsFileResult? = null,
+    /** a beat or chords file that was recognised but refused, as "name: reason. The song was added without it." */
     val warnings: List<String> = emptyList(),
 )
 

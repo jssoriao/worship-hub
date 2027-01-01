@@ -224,3 +224,45 @@ object DeviceAnalysis {
         if (grid != null) grid.beats.forEachIndexed { i, ms -> add(buildJsonArray { add(JsonPrimitive(ms)); add(JsonPrimitive(counts.getOrElse(i) { 1 })) }) }
     }
 }
+
+/** What the scan kept of a chords file: its bytes and the key file's, read again after the stems are copied (with the song's key and length). */
+class ChordsSource(val chords: ByteArray, val key: ByteArray?)
+
+/** The chords file found among the candidates: its name, what it reads as now, the bytes to read again, and a warning when one was refused. */
+class ChordsChoice(val name: String?, val result: ChordsFileResult?, val source: ChordsSource?, val warnings: List<String>) {
+    companion object {
+        val NONE = ChordsChoice(null, null, null, emptyList())
+    }
+}
+
+/** Picks the chords file (and its key file) among the .json candidates of a folder or zip, told apart by content. */
+object ChordsFileChoice {
+    private fun rank(path: List<String>, names: List<String>): Int {
+        val name = path.lastOrNull().orEmpty().lowercase()
+        val preferred = names.indexOf(name).let { if (it < 0) names.size else it }
+        return (if (path.size == 1) 0 else 10) + preferred
+    }
+
+    /**
+     * The first candidate that reads as a chords file; a key file beside it (`key_analysis.json` first) spells it. At most
+     * [BeatFileChoice.MAX_LOOKED_AT] files are looked at. One that is recognised but refused is not used, and a warning says why
+     * (the song is still added).
+     */
+    fun choose(candidates: List<BeatCandidate>, songKey: String? = null, durationSeconds: Double? = null, useFileDuration: Boolean = false): ChordsChoice {
+        val looked = candidates.filter { it.size <= BeatFile.MAX_BYTES }.take(BeatFileChoice.MAX_LOOKED_AT * 4)
+        val chordNames = looked.sortedWith(compareBy<BeatCandidate> { rank(it.path, ChordsFile.PREFERRED_NAMES) }.thenBy { it.path.joinToString("/") }).take(BeatFileChoice.MAX_LOOKED_AT)
+        val keyNames = looked.sortedWith(compareBy<BeatCandidate> { rank(it.path, ChordsFile.KEY_NAMES) }.thenBy { it.path.joinToString("/") }).take(BeatFileChoice.MAX_LOOKED_AT)
+        val key = keyNames.firstNotNullOfOrNull { c -> c.read()?.takeIf { ChordsFile.keyInfo(it) != null } }
+        val warnings = ArrayList<String>()
+        for (candidate in chordNames) {
+            val bytes = candidate.read() ?: continue
+            if (!ChordsFile.recognises(bytes)) continue
+            try {
+                return ChordsChoice(candidate.path.last(), ChordsFile.read(bytes, key, songKey, durationSeconds, useFileDuration), ChordsSource(bytes, key), warnings)
+            } catch (e: ChordsFileException) {
+                warnings.add("${candidate.path.last()}: ${e.error.message.replace(" Try another file.", "")} The song was added without it.")
+            }
+        }
+        return ChordsChoice(null, null, null, warnings)
+    }
+}
