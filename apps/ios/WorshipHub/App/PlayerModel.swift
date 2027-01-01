@@ -122,8 +122,6 @@ final class PlayerModel {
       updateNowPlaying()
     }
   }
-  /// Where the song is now, read at once (for tapping along).
-  var livePosition: Double { player.position }
   func seekTo(_ seconds: Double) {
     player.seek(to: seconds)
     sync()
@@ -195,7 +193,6 @@ final class PlayerModel {
   }
 
   func close() {
-    clickBeforePreview = nil
     loadTask?.cancel()
     partsTask?.cancel()
     player.stop()
@@ -427,24 +424,6 @@ final class PlayerModel {
     updateNowPlaying()
   }
 
-  /// Plays the click over the song with beats that are not saved yet (the beat sheet's Preview).
-  func previewBeats(_ set: BeatSet) {
-    guard phase == .ready else { return }
-    if clickBeforePreview == nil { clickBeforePreview = player.clickOn }
-    player.setBeats(set.clickBeats.map { ClickBeat(time: $0.time, downbeat: $0.downbeat) })
-    player.setClick(on: true)
-    sync()
-  }
-  /// The saved beats and the click as they were before the preview.
-  func endPreview() {
-    guard let was = clickBeforePreview else { return }
-    clickBeforePreview = nil
-    guard let audio, phase == .ready else { return }
-    player.setBeats(audio.beats.map { ClickBeat(time: $0.time, downbeat: $0.downbeat) })
-    player.setClick(on: was && !audio.beats.isEmpty)
-    sync()
-  }
-  private var clickBeforePreview: Bool?
   func toggleClick() {
     player.setClick(on: !player.clickOn)
     sync()

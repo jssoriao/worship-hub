@@ -374,6 +374,8 @@ final class AppModel {
       if phase == .starting { try? await Task.sleep(for: .seconds(1)) }
       await openDevice()
       await scanImport([url], zip: url.pathExtension.lowercased() == "zip")
+      // WORSHIPHUB_IMPORT_HOLD: stop at the summary sheet (to look at it)
+      if ProcessInfo.processInfo.environment["WORSHIPHUB_IMPORT_HOLD"] != nil { return }
       runImport(title: title)
     }
   #endif
@@ -413,7 +415,7 @@ final class AppModel {
     await scanImport([decision.source], zip: true, cleanup: decision.cleanup)
   }
   // MARK: Changing device songs
-  private func deviceChanged(_ id: String) async {
+  func deviceChanged(_ id: String) async {
     chartRevision[id, default: 0] += 1
     await reloadDevice()
   }
@@ -495,6 +497,7 @@ final class AppModel {
         if entry.stemsMissing { parts.append("Stems missing") } else if entry.stems.isEmpty { parts.append("Chart only") } else { parts.append("\(entry.stems.count) stem\(entry.stems.count == 1 ? "" : "s")") }
         if entry.hasChart && !entry.stems.isEmpty { parts.append("chart") }
         if entry.music != nil { parts.append("beat") }
+        if entry.hasAnalysis { parts.append("chords") }
         rows.append(DeviceRow(id: entry.id, title: entry.title, detail: parts.joined(separator: " · "), bytes: await device.size(entry.id), song: entry.song, broken: nil))
       case .broken(let id, let bytes):
         rows.append(DeviceRow(id: id.value, title: "Can't open this song", detail: "Delete it to free the space", bytes: bytes, song: nil, broken: id))

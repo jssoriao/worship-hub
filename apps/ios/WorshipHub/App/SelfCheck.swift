@@ -36,19 +36,12 @@
         await waitPlayer()
         check("\(kind) stems open in the player", player.phase == .ready && player.stems.count == 2, "\(player.phase) \(player.stems.count) stems, \(String(format: "%.1f", player.duration)) s")
         check("\(kind) without beats: no click", !player.hasBeats)
-        // preview first: it needs the song ready, not an audio output
-        if let grid = BeatGrid.make(bpm: 120, meter: 4, first: 0, duration: player.duration) {
-          player.previewBeats(grid)
-          check("\(kind) preview turns the click on", player.clickOn && player.hasBeats == false)
-          player.endPreview()
-          check("\(kind) preview ends with the click off and no beats", !player.clickOn && !player.hasBeats)
-        }
         player.play()
         try? await Task.sleep(for: .seconds(1))
         if case .failed(let why) = player.phase {
           skip("\(kind) plays", "no audio output here: \(why)")
         } else {
-          check("\(kind) plays", player.isPlaying && player.livePosition > 0.3, String(format: "%.2f s", player.livePosition))
+          check("\(kind) plays", player.isPlaying && player.position > 0.3, String(format: "%.2f s", player.position))
           player.pause()
         }
       }
@@ -66,37 +59,48 @@
       check("plain text refused as a PDF", await importDeviceChart(song, Data("%PDF-1.4\u{0}".utf8)).isFailure)
       let chartOnly = await createChartOnly(title: "Check Chart Only", data: Data("{key: D}\n[D]La la".utf8))
       check("chart-only song", chartOnly == nil && songs.contains { $0.title == "Check Chart Only" && !$0.hasStems })
-      // beats: typed BPM and time signature
+      // beats and chords from files (made-up data), through the same calls the song page uses
       player.open(songs.first { $0.id == song.id }!)
       await waitPlayer()
       let duration = await deviceDuration(song) ?? 0
-      let typed = BeatGrid.make(bpm: 120, meter: 4, first: 0.5, duration: duration)
-      check("typed beat grid", typed != nil, "\(typed?.beats.count ?? 0) beats over \(String(format: "%.1f", duration)) s")
-      if let typed { check("typed beats saved", await saveBeats(song, typed) == nil) }
-      await waitPlayer()
-      check("click offered with beats", player.hasBeats)
-      // tap along: positions heard while playing from the start, every 0.5 s (needs an audio output)
-      player.playFromStart()
-      if case .failed(let why) = player.phase {
-        skip("tap along while playing", "no audio output here: \(why)")
-        let taps = (0..<8).map { 0.5 + Double($0) * 0.5 }
-        let along = TapAlong.beats(taps: taps, meter: 4, duration: duration)
-        check("tap-along taps make a grid", along?.bpm == 120)
-        if let along { check("tap-along beats saved", await saveBeats(song, along) == nil) }
+      let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("selfcheck-\(UUID().uuidString)", isDirectory: true)
+      try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: scratch) }
+      func write(_ name: String, _ json: String) -> URL {
+        let url = scratch.appendingPathComponent(name)
+        try? Data(json.utf8).write(to: url)
+        return url
+      }
+      let beatRows = (0..<12).map { "[\(0.5 + Double($0) * 0.5), \($0 % 4 == 2 ? 1 : 0), 0.9]" }.joined(separator: ",")
+      let gridURL = write("beat_grid.json", "{\"schemaVersion\":1,\"audio\":{\"durationSeconds\":\(duration)},\"summary\":{\"displayBpm\":120,\"meter\":{\"numerator\":4}},\"beats\":[\(beatRows)]}")
+      let brokenURL = write("broken.json", "{\"summary\":{\"displayBpm\":120},\"beats\":[[0.5,1],[0.4,0]]}")
+      var refused = false
+      if case .failure = await previewDeviceFile([brokenURL], kind: .beats, song: song) { refused = true }
+      check("a broken beat file is refused whole", refused)
+      check("no beats yet: no click", !player.hasBeats)
+      if case .success(let found) = await previewDeviceFile([gridURL], kind: .beats, song: song) {
+        check("beat file preview", found.summary.hasPrefix("120 bpm · 4/4 · "), found.summary)
+        check("beat file saved", await saveDeviceFile(found) == nil)
       } else {
-        var taps: [Double] = []
-        for _ in 0..<8 {
-          try? await Task.sleep(for: .milliseconds(500))
-          taps.append(player.livePosition)
-        }
-        player.pause()
-        let along = TapAlong.beats(taps: taps, meter: 4, duration: duration)
-        check("tap along makes a grid", along != nil, along.map { String(format: "%.1f bpm", $0.bpm) } ?? "")
-        if let along { check("tap-along beats saved", await saveBeats(song, along) == nil) }
+        check("beat file preview", false)
       }
       await waitPlayer()
-      check("click offered after tap along", player.hasBeats)
-      check("clear beats", await saveBeats(song, nil) == nil)
+      check("click offered with beats", player.hasBeats)
+      let chordRows = "[0,2,7,0],[2,4,6,1],[4,6,-1,0],[6,8,0,2]"
+      let chordsURL = write("chords.json", "{\"qualities\":[\"maj\",\"min\",\"7\"],\"chords\":[\(chordRows)]}")
+      let keyURL = write("key_analysis.json", "{\"summary\":{\"key\":{\"name\":\"G major\",\"pitchClass\":7,\"mode\":\"major\"}}}")
+      if case .success(let found) = await previewDeviceFile([chordsURL, keyURL], kind: .chords, song: song) {
+        check("chords file preview", found.summary == "3 chords · key G major", found.summary)
+        check("chords saved", await saveDeviceFile(found) == nil)
+      } else {
+        check("chords file preview", false)
+      }
+      let readBack = await deviceChordsSummary(song)
+      check("chords read back", readBack == "3 chords · key G major")
+      let removed = await saveChords(song, nil)
+      let after = await deviceChordsSummary(song)
+      check("remove chords", removed == nil && after == nil)
+      check("remove beats", await saveBeats(song, nil) == nil)
       await waitPlayer()
       check("click hidden again", !player.hasBeats)
       // storage

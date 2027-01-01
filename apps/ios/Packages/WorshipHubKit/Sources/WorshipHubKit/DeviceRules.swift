@@ -66,10 +66,14 @@ public struct ImportReport: Sendable, Equatable {
   public var skipped = 0
   public var warnings: [String] = []
   public var chartTaken = false
-  public init(skipped: Int = 0, warnings: [String] = [], chartTaken: Bool = false) {
+  public var beatsTaken = false
+  public var chordsTaken = false
+  public init(skipped: Int = 0, warnings: [String] = [], chartTaken: Bool = false, beatsTaken: Bool = false, chordsTaken: Bool = false) {
     self.skipped = skipped
     self.warnings = warnings
     self.chartTaken = chartTaken
+    self.beatsTaken = beatsTaken
+    self.chordsTaken = chordsTaken
   }
   public var line: String? { skipped > 0 ? "\(skipped) file\(skipped == 1 ? "" : "s") weren't imported" : nil }
 }

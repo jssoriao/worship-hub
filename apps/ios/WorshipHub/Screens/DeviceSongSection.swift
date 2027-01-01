@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WorshipHubKit
 import WorshipHubMusic
 /// The chart of a song page: a church song or a ChordPro chart of the device shows in `ChartView`; a device song with plain
@@ -8,6 +9,8 @@ struct DeviceAwareChartView: View {
   let song: Song
   var serviceShift: Int?
   @State private var text: String??
+  /// the song has chords from a chords file (drawn when it has no chart of its own, as for a church song)
+  @State private var hasChords = false
   @State private var adding = false
   var body: some View {
     if !song.isOnDevice {
@@ -16,6 +19,8 @@ struct DeviceAwareChartView: View {
       Group {
         switch text {
         case .none: ProgressView()
+        case .some(.none) where hasChords:
+          ChartView(song: song, serviceShift: serviceShift)
         case .some(.none):
           ContentUnavailableView {
             Label("No Chart Yet", systemImage: "music.note.list")
@@ -26,7 +31,10 @@ struct DeviceAwareChartView: View {
           if ChartText.isPlain(text) { PlainChartView(text: text) } else { ChartView(song: song, serviceShift: serviceShift) }
         }
       }
-      .task(id: model.chartRevision[song.id, default: 0]) { text = .some(await model.deviceChart(song)) }
+      .task(id: model.chartRevision[song.id, default: 0]) {
+        hasChords = await model.deviceChordsSummary(song) != nil
+        text = .some(await model.deviceChart(song))
+      }
     }
   }
 }
@@ -173,22 +181,78 @@ struct DeviceSongActions: ViewModifier {
     }
   }
 }
-/// The song page's "About" sheet part for a song of this device: where it lives, its beat, its chart, edit and delete.
+/// One of the two data files of a device song's page: a beat file or a chords file. "Add…" or "Replace…" picks a .json from Files, reads it
+/// through the one reader and shows what it holds before anything is saved; "Remove" asks once.
+struct DeviceDataFileButtons: View {
+  @Environment(AppModel.self) private var model
+  let song: Song
+  let kind: DeviceFileKind
+  let has: Bool
+  @State private var picking = false
+  @State private var preview: DeviceFilePreview?
+  @State private var removing = false
+  @State private var problem: String?
+  private var noun: String { kind == .beats ? "Beat" : "Chords" }
+  private var file: String { kind == .beats ? "Beat File" : "Chords File" }
+  var body: some View {
+    Group {
+      // the presentations hang on this one button, so each is attached once
+      Button("\(has ? "Replace" : "Add") \(file)…", systemImage: "doc.badge.plus") { picking = true }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.json], allowsMultipleSelection: kind == .chords) { result in
+          switch result {
+          case .failure(let error): if (error as? CocoaError)?.code != .userCancelled { problem = DeviceFileError.unreadable.localizedDescription }
+          case .success(let urls):
+            guard !urls.isEmpty else { return }
+            Task {
+              switch await model.previewDeviceFile(urls, kind: kind, song: song) {
+              case .success(let found): preview = found
+              case .failure(let error): problem = error.localizedDescription
+              }
+            }
+          }
+        }
+        .confirmationDialog("\(has ? "Replace" : "Add") this \(file.lowercased())?", isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } }), titleVisibility: .visible, presenting: preview) { found in
+          Button(has ? "Replace" : "Add") { Task { problem = await model.saveDeviceFile(found) } }
+          Button("Cancel", role: .cancel) {}
+        } message: { found in
+          Text([found.summary, found.note].compactMap { $0 }.joined(separator: "\n"))
+        }
+        .alert("Couldn’t Use File", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+          Button("OK") { problem = nil }
+        } message: {
+          Text(problem ?? "")
+        }
+      if has {
+        Button("Remove \(noun)", systemImage: "trash", role: .destructive) { removing = true }.foregroundStyle(Theme.destructive)
+          .confirmationDialog("Remove the \(noun.lowercased()) of \"\(song.title)\"?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Remove \(noun)", role: .destructive) {
+              Task { problem = kind == .beats ? await model.saveBeats(song, nil) : await model.saveChords(song, nil) }
+            }
+          }
+      }
+    }
+  }
+}
+/// The song page's "About" sheet part for a song of this device: where it lives, its beat and chords files, its chart, edit and delete.
 struct DeviceSongSection: View {
   @Environment(AppModel.self) private var model
   let song: Song
   @State private var entry: DeviceLibrary.Entry?
+  @State private var chords: String?
   @State private var editing = false
-  @State private var beats = false
   @State private var deleting: Song?
   var body: some View {
     Group {
+      if song.hasStems {
+        Section {
+          LabeledContent("Beat", value: entry?.music.map { "\(Beats.describe(bpm: $0.bpm, meter: $0.meter)) · \($0.beats.count) beats" } ?? "None")
+          DeviceDataFileButtons(song: song, kind: .beats, has: entry?.music != nil)
+          LabeledContent("Chords", value: chords ?? "None")
+          DeviceDataFileButtons(song: song, kind: .chords, has: chords != nil)
+        }.themedRow()
+      }
       Section {
-        if song.hasStems {
-          Button { beats = true } label: {
-            LabeledContent("Beat", value: entry?.music.map { Beats.describe(bpm: $0.bpm, meter: $0.meter) } ?? "Not set")
-          }
-        } else if entry?.stemsMissing == true {
+        if !song.hasStems, entry?.stemsMissing == true {
           Text("Stems aren't on this device.").foregroundStyle(Theme.mutedForeground)
         }
         DeviceChartMenuButtons(song: song, hasChart: entry?.hasChart ?? false)
@@ -200,9 +264,11 @@ struct DeviceSongSection: View {
         Button("Delete Song", systemImage: "trash", role: .destructive) { deleting = song }.foregroundStyle(Theme.destructive)
       }.themedRow()
     }
-    .task(id: model.chartRevision[song.id, default: 0]) { entry = await model.deviceEntry(song) }
+    .task(id: model.chartRevision[song.id, default: 0]) {
+      entry = await model.deviceEntry(song)
+      chords = await model.deviceChordsSummary(song)
+    }
     .sheet(isPresented: $editing) { EditDeviceSongSheet(song: song).themedSheet() }
-    .sheet(isPresented: $beats) { BeatsSheet(song: song).themedSheet() }
     .deleteSongDialog($deleting)
   }
 }
