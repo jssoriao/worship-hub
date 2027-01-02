@@ -25,7 +25,12 @@ struct ChartView: View {
   /// the size while two fingers pinch; kept when they let go
   @GestureState private var pinch = 1.0
   @State private var follow = SongPrefs.follow
-  @State private var pages = SongPrefs.pages
+  @State private var pagesPref = SongPrefs.pages
+  /// Play Set: the chart is one song of a set played live (always pages, the service's key, past either end is the next song)
+  var playSet: PlaySetTurn? = nil
+  private var pages: Bool { playSet != nil || pagesPref }
+  /// how far a swipe pulled past the first or last page (negative: before the first), to turn to the next song when it ends
+  @State private var overscroll: CGFloat = 0
   /// what is being played: the section, and the sung line (analysis sheets)
   @State private var nowBlock: Int?
   @State private var nowLine: UnitID?
@@ -281,8 +286,18 @@ struct ChartView: View {
       } action: { _, now in
         settled = now
       }
-      .onScrollPhaseChange { _, phase in
+      .onScrollGeometryChange(for: CGFloat.self) { g in
+        let end = max(0, g.contentSize.width - g.containerSize.width)
+        return g.contentOffset.x < 0 ? g.contentOffset.x : max(0, g.contentOffset.x - end)
+      } action: { _, now in
+        overscroll = now
+      }
+      .onScrollPhaseChange { old, phase in
         if phase == .idle, page != settled { page = settled }
+        // Play Set: a swipe that pulled well past the last (or first) page turns to the next (or previous) song
+        if old == .interacting, let playSet {
+          if overscroll > 70 { playSet.turn(1) } else if overscroll < -70 { playSet.turn(-1) }
+        }
       }
       .onAppear { pageWidth = geo.size.width }
       .onChange(of: geo.size.width) { _, now in pageWidth = now }
@@ -321,7 +336,7 @@ struct ChartView: View {
   @ViewBuilder private var bottomBar: some View {
     if source != nil && (pages || showsKeyBar) {
       HStack(spacing: 12) {
-        if pages && pageCount > 1 { pageBar }
+        if pages && (pageCount > 1 || playSet != nil) { pageBar }
         if showsKeyBar { keyBar }
       }
       .padding(.bottom, 8)
@@ -332,11 +347,11 @@ struct ChartView: View {
   private var pageBar: some View {
     HStack(spacing: 0) {
       Button { turn(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-        .disabled(page <= 0)
+        .disabled(page <= 0 && playSet == nil)
         .accessibilityLabel("Previous page")
       Text("\(min(page, pageCount - 1) + 1) / \(pageCount)").font(.subheadline.monospacedDigit()).frame(minWidth: 44)
       Button { turn(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-        .disabled(page >= pageCount - 1)
+        .disabled(page >= pageCount - 1 && playSet == nil)
         .accessibilityLabel("Next page")
     }
     .buttonStyle(.plain)
@@ -345,6 +360,8 @@ struct ChartView: View {
   }
 
   private func turn(_ by: Int) {
+    // Play Set: past the last page is the next song, before the first the previous one
+    if let playSet, page + by > pageCount - 1 || page + by < 0 { playSet.turn(by); return }
     let next = min(pageCount - 1, max(0, page + by))
     withAnimation { scroller.scrollTo(x: CGFloat(next) * pageWidth) }
   }
@@ -366,9 +383,11 @@ struct ChartView: View {
         Text("Numbers").tag(true)
       }
       .disabled(!display.canNumber)
-      Picker("Layout", selection: Binding(get: { pages }, set: { pages = $0; SongPrefs.pages = $0; page = 0 })) {
+      if playSet == nil {
+      Picker("Layout", selection: Binding(get: { pagesPref }, set: { pagesPref = $0; SongPrefs.pages = $0; page = 0 })) {
         Label("Scroll", systemImage: "arrow.up.and.down.text.horizontal").tag(false)
         Label("Pages", systemImage: "book.pages").tag(true)
+      }
       }
       Section("Text Size (or pinch the chart)") {
         Button("Larger", systemImage: "textformat.size.larger") { resize(1.2) }.disabled(scale >= Self.scaleRange.upperBound)
@@ -413,6 +432,8 @@ struct ChartView: View {
   }
 
   private var savedKey: Int {
+    // a set is played in the service's keys, whatever the person last chose for the song
+    if playSet != nil { return serviceShift ?? 0 }
     let saved = SongPrefs.key(song.id)
     return saved != 0 ? saved : (serviceShift ?? 0)
   }
@@ -522,4 +543,9 @@ private struct Tracker: View {
       line = now.line
     }
   }
+}
+
+/// What a chart in a Play Set does at either end: goes to the next (+1) or previous (-1) song of the set.
+struct PlaySetTurn {
+  let turn: (Int) -> Void
 }
