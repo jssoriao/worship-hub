@@ -26,8 +26,16 @@ struct ChartView: View {
   @GestureState private var pinch = 1.0
   @State private var follow = SongPrefs.follow
   @State private var pagesPref = SongPrefs.pages
+  @State private var columns = SongPrefs.columns
+  /// columns on a page for this width: the person's choice, or two on a wide screen
+  private func perPage(_ width: CGFloat) -> Int {
+    let chosen = columns == 0 ? (width > 900 ? 2 : 1) : columns
+    // a column never narrower than about a phone's half width, whatever was chosen
+    return max(1, min(chosen, Int(width / 220)))
+  }
   /// Play Set: the chart is one song of a set played live (always pages, the service's key, past either end is the next song)
   var playSet: PlaySetTurn? = nil
+  @Environment(\.horizontalSizeClass) private var sizeClass
   private var pages: Bool { playSet != nil || pagesPref }
   /// how far a swipe pulled past the first or last page (negative: before the first), to turn to the next song when it ends
   @State private var overscroll: CGFloat = 0
@@ -254,7 +262,7 @@ struct ChartView: View {
   private func paged(_ blocks: [SheetBlock]) -> some View {
     GeometryReader { geo in
       ScrollView(.horizontal) {
-        PagedColumns(pageWidth: geo.size.width, height: geo.size.height, perPage: geo.size.width > 900 ? 2 : 1, padding: 16, spacing: 0) {
+        PagedColumns(pageWidth: geo.size.width, height: geo.size.height, perPage: perPage(geo.size.width), padding: 16, spacing: 0) {
           ForEach(blocks) { block in
             let count = max(1, block.rows.count)
             ForEach(0..<count, id: \.self) { r in
@@ -388,6 +396,14 @@ struct ChartView: View {
         Label("Scroll", systemImage: "arrow.up.and.down.text.horizontal").tag(false)
         Label("Pages", systemImage: "book.pages").tag(true)
       }
+      }
+      // columns only mean something in pages, and only where there is room for more than one
+      if pages && sizeClass == .regular {
+        Picker("Columns", selection: Binding(get: { columns }, set: { columns = $0; SongPrefs.columns = $0; page = 0 })) {
+          Text("Automatic").tag(0)
+          ForEach(1...4, id: \.self) { Text("\($0) \($0 == 1 ? "Column" : "Columns")").tag($0) }
+        }
+        .pickerStyle(.menu)
       }
       Section("Text Size (or pinch the chart)") {
         Button("Larger", systemImage: "textformat.size.larger") { resize(1.2) }.disabled(scale >= Self.scaleRange.upperBound)
