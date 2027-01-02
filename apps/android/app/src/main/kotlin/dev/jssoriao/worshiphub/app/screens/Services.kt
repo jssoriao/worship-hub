@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.AssistChip
@@ -21,7 +23,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -34,6 +39,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +55,7 @@ import dev.jssoriao.worshiphub.kit.ApiError
 import dev.jssoriao.worshiphub.kit.isUnreachable
 import dev.jssoriao.worshiphub.kit.Service
 import kotlinx.serialization.builtins.ListSerializer
+import dev.jssoriao.worshiphub.kit.ServiceEditRules
 import dev.jssoriao.worshiphub.kit.ServiceItem
 import dev.jssoriao.worshiphub.kit.ServiceSummary
 import dev.jssoriao.worshiphub.kit.Song
@@ -72,6 +79,7 @@ private fun ServicesContent(model: AppModel, open: (String) -> Unit, openStorage
     var problem by remember { mutableStateOf<String?>(null) }
     // a saved list that is empty is still a saved copy (shown as "No Services Yet" with the offline note)
     var hasSavedCopy by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         loading = true
@@ -100,7 +108,12 @@ private fun ServicesContent(model: AppModel, open: (String) -> Unit, openStorage
     Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
         TopAppBar(
             title = { Text(if (model.showingDevice) "On This Device" else model.activeChurch?.name ?: "Services", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-            actions = { AccountMenu(model, openStorage = openStorage) },
+            actions = {
+                if (model.canPlanServices) {
+                    IconButton(onClick = { adding = true }, enabled = !model.offline) { Icon(Icons.Filled.Add, contentDescription = "Add Service") }
+                }
+                AccountMenu(model, openStorage = openStorage)
+            },
         )
     }) { padding ->
         PullToRefreshBox(
@@ -110,6 +123,7 @@ private fun ServicesContent(model: AppModel, open: (String) -> Unit, openStorage
         ) {
             LazyColumn(Modifier.fillMaxSize()) {
                 item(key = "offline") { OfflineNote(model) }
+                item(key = "plan-note") { PlanNote(model) }
                 group("Coming Up", upcoming, open)
                 group("Earlier", past, open)
             }
@@ -120,6 +134,13 @@ private fun ServicesContent(model: AppModel, open: (String) -> Unit, openStorage
                     else -> Empty("No Services Yet", icon = Icons.Outlined.CalendarMonth)
                 }
             }
+        }
+    }
+    if (adding && model.canPlanServices) {
+        ServiceDetailsSheet(model, null, dismiss = { adding = false }) { made ->
+            // the write kept the new list: show it, and open the new service to add its lines
+            model.savedValue(SUMMARIES, "services")?.let { services = it; hasSavedCopy = true }
+            open(made.id)
         }
     }
 }
@@ -152,6 +173,10 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
     var service by remember { mutableStateOf<Service?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    // the service on screen came from the server just now (not a saved copy): only then can its lines be edited
+    var fresh by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         loading = true
@@ -163,6 +188,7 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
             if (found != null) {
                 model.keep(church, Service.serializer(), name, found)
                 service = found
+                fresh = true
                 problem = null
             } else if (model.scopes.isCurrent(church)) {
                 service = null
@@ -186,6 +212,21 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
             TopAppBar(
                 title = { Text(service?.let { ServiceText.name(it.title, it.date) } ?: "Service", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = {
+                    if (model.canPlanServices && service != null) {
+                        Box {
+                            TextButton(onClick = { menu = true }, enabled = !model.offline, modifier = Modifier.heightIn(min = 48.dp)) { Text("Edit") }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; editing = "details" })
+                                DropdownMenuItem(
+                                    text = { Text("Order and Who Serves") },
+                                    enabled = fresh && service?.let { ServiceEditRules.lines(it) } != null,
+                                    onClick = { menu = false; editing = "lines" },
+                                )
+                            }
+                        }
+                    }
+                },
             )
         },
     ) { padding ->
@@ -201,6 +242,7 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
                 return@PullToRefreshBox
             }
             LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "plan-note") { PlanNote(model) }
                 item { ListItem(supportingContent = s.notes?.takeIf { it.isNotEmpty() }?.let { { Text(it) } }) { Text(ServiceText.whenText(s.date, s.time)) } }
                 item { SectionTitle("Order") }
                 items(s.order, key = { it.id }) { item -> OrderLine(model, item, openSong) }
@@ -212,6 +254,15 @@ fun ServiceScreen(model: AppModel, serviceId: String, back: () -> Unit, openSong
                         ) { Text(item.title) }
                     }
                 }
+            }
+        }
+    }
+    val current = service
+    if (current != null && model.canPlanServices) {
+        when (editing) {
+            "details" -> ServiceDetailsSheet(model, current, dismiss = { editing = null }) { service = it }
+            "lines" -> if (fresh && ServiceEditRules.lines(current) != null) {
+                ServiceLinesSheet(model, current, dismiss = { editing = null }) { service = it }
             }
         }
     }

@@ -1128,6 +1128,7 @@ final class AppModel {
     } catch {}
     // the services list opens offline too
     _ = try? await fresh(SavedKey.services, scope: scope) { try await api.services() }
+    await refreshPlanPermission(scope)
     guard holds(scope) else { return }
     await tidy()
     prepareNextService()
@@ -1168,6 +1169,58 @@ final class AppModel {
     }
   }
 
+  // MARK: Planning services (editors and up)
+  /// Whether the person may plan services, by person and church (what the server last said; unknown is no). Only shows or hides the
+  /// controls: the server decides on every write.
+  private var planPermission: [String: Bool] = [:]
+  private func planKey(_ church: String) -> String { "\(account?.id ?? "none")/\(church)" }
+  var canPlanServices: Bool { planPermission[planKey(account?.activeChurchId ?? "none")] ?? false }
+  /// Reads the saved answer, then asks the server (online); the answer is saved for the church the question was about.
+  func refreshPlanPermission(_ scope: ChurchScope) async {
+    guard scope.church != "none" else { return }
+    let key = planKey(scope.church)
+    if planPermission[key] == nil, let kept = await saved.value(Bool.self, scope.key(SavedKey.planServices)), holds(scope) { planPermission[key] = kept }
+    guard let answer = try? await api.canPlanServices(), holds(scope) else { return }
+    planPermission[key] = answer
+    await saved.save(answer, for: scope.key(SavedKey.planServices))
+  }
+  /// Runs a change to a service and keeps the answer (the service, the list, the next service) under the church the change was made
+  /// for, only while that church is still shown. A "no" from the server takes the edit controls away.
+  func writeService(_ work: @escaping @Sendable (WorshipHub) async throws -> Service?) async throws -> ServiceWriteResult {
+    let scope = churchScope
+    let token = libraryToken
+    do {
+      // in the church switches' queue: a switch asked for before it runs first (then this is skipped, nothing is sent), one asked
+      // for during it waits until it is done, so the server's active church can't change under the write
+      let box = WriteOutcome()
+      await switches.run(captured: token, current: { self.libraryToken }) {
+        do {
+          box.value = .success(try await ServiceWrite.run(self.api, saved: self.saved, scope: scope, holds: { await self.holds(scope) }, work))
+        } catch {
+          box.value = .failure(error)
+        }
+      }
+      guard let outcome = box.value else { throw PlanError.churchChanged }
+      let result = try outcome.get()
+      if result.current {
+        noteReachable()
+        if result.nextKnown {
+          nextService = result.next
+          prepareNextService()
+        }
+      }
+      return result
+    } catch PlanError.notAllowed {
+      if holds(scope) {
+        planPermission[planKey(scope.church)] = false
+        await saved.save(false, for: scope.key(SavedKey.planServices))
+      }
+      throw PlanError.notAllowed
+    } catch {
+      if holds(scope) { noteFailure(error) }
+      throw error
+    }
+  }
   // MARK: One song, checked again
 
   /// Charts redraw when this goes up for their song.
@@ -1219,4 +1272,9 @@ extension AppModel {
     #endif
     return keychain
   }
+}
+
+/// The answer of a service write made inside the switch queue.
+@MainActor private final class WriteOutcome {
+  var value: Result<ServiceWriteResult, Error>?
 }

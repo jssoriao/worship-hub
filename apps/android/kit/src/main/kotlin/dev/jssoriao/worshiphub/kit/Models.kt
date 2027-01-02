@@ -55,6 +55,8 @@ data class ServiceItem(
     val links: List<Link>,
     /** who serves (an assignment), by name */
     val people: List<String>,
+    /** the member id of each person in [people] (null: a name typed in); empty in a copy saved by an older app */
+    val peopleIds: List<String?> = emptyList(),
 ) {
     @Serializable
     enum class Kind { Song, Item, Header, Assignment }
@@ -85,6 +87,10 @@ sealed class ApiError(message: String) : Exception(message) {
      * that cannot be read. Treated like offline: the saved copy shows, the session stays.
      */
     data object Unreachable : ApiError("You're offline.")
+    /** The server said the person may not plan services in this church (a 403 on a write): the edit controls go. */
+    data object NotAllowedToPlan : ApiError("You can't plan services here.")
+    /** The library changed (a church switch) between the tap and the write: nothing was sent. */
+    data object ChurchChanged : ApiError("The church changed before this was saved. Nothing was saved.")
     /** The person is no longer in the church (the server refused to make it the session's church). */
     data object NotInChurch : ApiError("You're not in that church.")
     /** The server could not be put on the church the person chose (no network): nothing church-related is asked meanwhile. */

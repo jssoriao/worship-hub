@@ -10,7 +10,10 @@ final class FakeServer: ClientTransport {
   typealias Answer = (status: Int, json: String, headers: [String: String])
   private let respond: @Sendable (HTTPRequest) -> Answer
   private let seen = Mutex<[HTTPRequest]>([])
+  private let sentBodies = Mutex<[String]>([])
   var requests: [HTTPRequest] { seen.withLock { $0 } }
+  /// the request bodies, as text, in the order they were sent (an empty text for no body)
+  var bodies: [String] { sentBodies.withLock { $0 } }
 
   init(_ respond: @escaping @Sendable (HTTPRequest) -> Answer) {
     self.respond = respond
@@ -18,6 +21,9 @@ final class FakeServer: ClientTransport {
 
   func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
     seen.withLock { $0.append(request) }
+    var sent = ""
+    if let body { sent = try await String(collecting: body, upTo: 1 << 20) }
+    sentBodies.withLock { $0.append(sent) }
     let answer = respond(request)
     var fields = HTTPFields()
     fields[.contentType] = "application/json"
@@ -32,7 +38,8 @@ final class FakeServer: ClientTransport {
     parts.scheme = nil; parts.host = nil
     var fields = HTTPFields()
     for (name, value) in request.allHTTPHeaderFields ?? [:] { fields[HTTPField.Name(name)!] = value }
-    let http = HTTPRequest(method: .get, scheme: url.scheme, authority: url.host, path: parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""), headerFields: fields)
+    sentBodies.withLock { $0.append(request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? "") }
+    let http = HTTPRequest(method: HTTPRequest.Method(request.httpMethod ?? "GET") ?? .get, scheme: url.scheme, authority: url.host, path: parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""), headerFields: fields)
     seen.withLock { $0.append(http) }
     let answer = respond(http)
     var headers = ["Content-Type": "application/json"]

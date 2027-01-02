@@ -8,14 +8,19 @@ struct ServicesView: View {
   @State private var services: [ServiceSummary] = []
   @State private var loading = true
   @State private var problem: String?
+  @State private var path: [String] = []
+  @State private var adding = false
 
   private var today: String { WorshipHub.today() }
   private var upcoming: [ServiceSummary] { services.filter { $0.date >= today }.sorted { ($0.date, $0.time ?? "") < ($1.date, $1.time ?? "") } }
   private var past: [ServiceSummary] { services.filter { $0.date < today } }
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       List {
+        if model.canPlanServices && model.offline && !model.showingDevice {
+          OfflineEditNote().listRowBackground(Color.clear)
+        }
         if !upcoming.isEmpty {
           Section { ForEach(upcoming) { row($0).themedRow() } } header: { ListHeader(title: "Coming Up") }
         }
@@ -44,6 +49,16 @@ struct ServicesView: View {
       }
       .refreshable { await load() }
       .modifier(TabChrome(title: "Services"))
+      .toolbar {
+        if model.canPlanServices && !model.showingDevice {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Add Service", systemImage: "plus") { adding = true }.disabled(model.offline).frame(minWidth: 44, minHeight: 44)
+          }
+        }
+      }
+      .sheet(isPresented: $adding) {
+        ServiceDetailsSheet(service: nil) { made in path.append(made.id) }.themedSheet()
+      }
       .navigationDestination(for: String.self) { ServiceView(serviceId: $0) }
       .task { await load() }
     }
@@ -72,6 +87,7 @@ struct ServicesView: View {
       services = found
       problem = nil
       model.noteReachable()
+      await model.refreshPlanPermission(scope)
     } catch {
       guard model.holds(scope) else { return }
       if OfflineSwitch.wasRemoved(error) {
@@ -93,9 +109,15 @@ struct ServiceView: View {
   let serviceId: String
   @State private var service: Service?
   @State private var problem: String?
+  /// the service on screen came from the server just now (not a saved copy): only then can it be edited
+  @State private var fresh = false
+  @State private var editingDetails = false
+  @State private var editingLines = false
+  private var canEdit: Bool { model.canPlanServices && !model.showingDevice }
 
   var body: some View {
     List {
+      if canEdit && model.offline { OfflineEditNote().listRowBackground(Color.clear) }
       if let service {
         if let notes = service.notes, !notes.isEmpty { Section { Text(notes).themedRow() } header: { ListHeader(title: "Notes") } }
         Section {
@@ -132,6 +154,25 @@ struct ServiceView: View {
     }
     .navigationTitle(service.map { ServiceText.name(title: $0.title, date: $0.date) } ?? "Service")
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if canEdit, let service {
+        ToolbarItem(placement: .topBarTrailing) {
+          Menu("Edit") {
+            Button("Details", systemImage: "calendar") { editingDetails = true }
+            Button("Order and Who Serves", systemImage: "list.bullet") { editingLines = true }
+              .disabled(!fresh || ServiceEditRules.lines(of: service) == nil)
+          }
+          .disabled(model.offline)
+          .frame(minWidth: 44, minHeight: 44)
+        }
+      }
+    }
+    .sheet(isPresented: $editingDetails) {
+      if let service { ServiceDetailsSheet(service: service) { self.service = $0 }.themedSheet() }
+    }
+    .sheet(isPresented: $editingLines) {
+      if let service { ServiceLinesSheet(service: service) { self.service = $0 }.themedSheet() }
+    }
     .refreshable { await load() }
     .task { await load() }
   }
@@ -178,6 +219,7 @@ struct ServiceView: View {
       guard model.holds(scope) else { return }
       if let found = answer {
         service = try await model.fresh(name, scope: scope) { found }
+        fresh = true
         problem = nil
       } else {
         service = nil

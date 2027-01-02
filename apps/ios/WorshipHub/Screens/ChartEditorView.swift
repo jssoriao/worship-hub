@@ -213,7 +213,7 @@ struct ChartEditorView: View {
 
 /// Tells the editor that a dirty sheet was swiped down (which `interactiveDismissDisabled` refuses), so it can ask "Save your changes?".
 /// It sits in front of the sheet's own delegate and passes everything else on.
-private struct DismissAttempt: UIViewControllerRepresentable {
+struct DismissAttempt: UIViewControllerRepresentable {
   let attempted: () -> Void
   func makeUIViewController(context: Context) -> Probe { Probe(attempted) }
   func updateUIViewController(_ controller: Probe, context: Context) {

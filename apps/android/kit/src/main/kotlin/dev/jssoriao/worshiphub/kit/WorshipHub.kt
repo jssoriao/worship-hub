@@ -10,7 +10,10 @@ import dev.jssoriao.worshiphub.api.infrastructure.Serializer
 import dev.jssoriao.worshiphub.api.models.RequestSignInCodeRequest
 import dev.jssoriao.worshiphub.api.models.SignInWithCodeRequest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.coroutines.CancellationException
@@ -281,6 +284,70 @@ class WorshipHub(
     suspend fun nextService(from: String = today()): Service? = call { servicesApi.getNextService(from) }.service?.let(::service)
 
     private object NotFound : Exception()
+    // Planning services (editors and up). Hand-built requests: `time: null` must be sendable (it removes the time).
+    /** The church's people by name, to pick who serves. Needs the right to plan ([ApiError.NotAllowedToPlan] otherwise). */
+    suspend fun servicePeople(): List<ServicePerson> {
+        val request = Request.Builder().url(apiUrl("api", "church", "services", "people")).get().build()
+        val answer = planAnswer(request)
+        val people = runCatching { (Json.parseToJsonElement(answer.body) as JsonObject)["people"] as JsonArray }.getOrNull() ?: throw ApiError.Unreachable
+        return people.mapNotNull {
+            val o = it as? JsonObject ?: return@mapNotNull null
+            val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            ServicePerson(id, (o["name"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+        }
+    }
+    /** Adds a service. The server refuses a second service at the same date and time (its words come back as [ApiError.Refused]). */
+    suspend fun createService(details: ServiceDetails): Service {
+        ServiceEditRules.problem(details)?.let { throw ApiError.Refused(it) }
+        val body = buildJsonObject {
+            put("date", details.date)
+            details.time?.let { put("time", it) }
+            ServiceEditRules.sent(details.title)?.let { put("title", it) }
+            ServiceEditRules.sent(details.notes)?.let { put("notes", it) }
+        }
+        val request = Request.Builder().url(apiUrl("api", "church", "services")).post(body.toString().toRequestBody(JSON_TYPE)).build()
+        return readService(planAnswer(request)) ?: throw ApiError.Unreachable
+    }
+    /** Changes the fields in `patch`; null when the service is gone. */
+    suspend fun updateService(id: String, patch: ServicePatch): Service? {
+        patch.date?.let { if (!ServiceEditRules.isRealDate(it)) throw ApiError.Refused("Pick a real date.") }
+        if (patch.timeChanged) patch.time?.let { if (!ServiceEditRules.isTime(it)) throw ApiError.Refused("Use a time like 09:30.") }
+        val body = buildJsonObject {
+            patch.date?.let { put("date", it) }
+            if (patch.timeChanged) put("time", patch.time?.let(::JsonPrimitive) ?: JsonNull)
+            patch.title?.let { put("title", it) }
+            patch.notes?.let { put("notes", it) }
+        }
+        val request = Request.Builder().url(apiUrl("api", "church", "services", id)).patch(body.toString().toRequestBody(JSON_TYPE)).build()
+        return readService(planAnswer(request))
+    }
+    /** Replaces the whole list of lines (the order and the assignments); null when the service is gone. */
+    suspend fun saveServiceItems(id: String, lines: List<ServiceLine>): Service? {
+        ServiceEditRules.problem(lines)?.let { throw ApiError.Refused(it) }
+        val body = buildJsonObject { put("items", ServiceEditRules.wire(lines)) }
+        val request = Request.Builder().url(apiUrl("api", "church", "services", id, "items")).put(body.toString().toRequestBody(JSON_TYPE)).build()
+        return readService(planAnswer(request))
+    }
+    /** A write's answer: 2xx, or the API's own 400/403/404/409 (404: the answer's body is empty of a service). */
+    private suspend fun planAnswer(request: Request): Answer {
+        val answer = send(request, passed = setOf(400, 403, 404, 409))
+        if (answer.code in 200..299) return answer
+        // a portal's page says nothing about the call
+        if (!answer.json) throw ApiError.Unreachable
+        return when (answer.code) {
+            403 -> throw ApiError.NotAllowedToPlan
+            404 -> answer
+            else -> throw ApiError.Refused(errorText(answer.body) ?: "Something went wrong. Try again.")
+        }
+    }
+    /** The service of a write's answer; null when the service is gone (404). */
+    private fun readService(answer: Answer): Service? {
+        if (answer.code == 404) return null
+        return runCatching {
+            val root = Json.parseToJsonElement(answer.body) as JsonObject
+            service(Serializer.kotlinxSerializationJson.decodeFromJsonElement(ApiService.serializer(), root["service"]!!))
+        }.getOrNull() ?: throw ApiError.Unreachable
+    }
 
     // Editing charts
 
@@ -288,10 +355,16 @@ class WorshipHub(
      * Whether the signed-in person may edit content (charts, lyrics) in the active church: the server answers for the
      * permission itself, no role names here. A refusal or an unknown church is "no"; a session that ended signs out.
      */
-    suspend fun canEditContent(): Boolean {
+    suspend fun canEditContent(): Boolean = hasPermission("""{"permissions":{"content":["edit"]}}""")
+    /**
+     * Whether the person may plan services (editors and up) in the active church: the server's own table answers for their role.
+     * A refusal or an unknown church is "no"; a session that ended signs out.
+     */
+    suspend fun canPlanServices(): Boolean = hasPermission("""{"permissions":{"service":["plan"]}}""")
+    private suspend fun hasPermission(permissions: String): Boolean {
         val request = Request.Builder()
             .url(apiUrl("api", "auth", "organization", "has-permission"))
-            .post("""{"permissions":{"content":["edit"]}}""".toRequestBody(JSON_TYPE))
+            .post(permissions.toRequestBody(JSON_TYPE))
             .build()
         val answer = send(request, passed = setOf(400, 403, 404))
         if (answer.code != 200) return false
@@ -443,6 +516,7 @@ class WorshipHub(
                     i.songId, i.title, i.key, i.songKey, i.archived, i.notes,
                     i.links.map { ServiceItem.Link(it.url, it.label) },
                     i.people.map { it.name },
+                    i.people.map { it.userId },
                 )
             },
         )

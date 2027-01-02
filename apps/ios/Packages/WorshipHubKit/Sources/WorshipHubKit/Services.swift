@@ -18,8 +18,11 @@ public struct ServiceSummary: Sendable, Hashable, Identifiable, Codable {
 public struct ServiceItem: Sendable, Hashable, Identifiable, Codable {
   public enum Kind: String, Sendable, Codable { case song, item, header, assignment }
   public struct Link: Sendable, Hashable, Codable {
-    public let url: URL
+    /// the address as the server has it (kept as text, so a line is saved back unchanged even when it isn't a valid URL)
+    public let url: String
     public let label: String
+    /// the address to open, when it is one
+    public var address: URL? { URL(string: url) }
   }
   public let id: String
   public let kind: Kind
@@ -34,6 +37,9 @@ public struct ServiceItem: Sendable, Hashable, Identifiable, Codable {
   public let links: [Link]
   /// who serves (an assignment), by name
   public let people: [String]
+  /// the people's user ids, in the same order (nil: a person who is not a member of the church). The whole list is nil in a copy saved
+  /// before the app knew ids, so an editor must not start from it.
+  public var peopleIds: [String?]? = nil
 }
 
 public struct Service: Sendable, Hashable, Identifiable, Codable {
@@ -98,15 +104,15 @@ extension WorshipHub {
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
   }
 
-  private static func service(_ s: Components.Schemas.Service) -> Service {
+  static func service(_ s: Components.Schemas.Service) -> Service {
     Service(
       id: s.id, date: s.date, time: s.time, title: s.title, notes: s.notes,
       items: s.items.map { i in
         ServiceItem(
           id: i.id, kind: ServiceItem.Kind(rawValue: i.kind.rawValue) ?? .item, songId: i.songId, title: i.title, key: i.key, songKey: i.songKey,
           archived: i.archived, notes: i.notes,
-          links: i.links.compactMap { link in URL(string: link.url).map { ServiceItem.Link(url: $0, label: link.label) } },
-          people: i.people.map(\.name)
+          links: i.links.map { ServiceItem.Link(url: $0.url, label: $0.label) },
+          people: i.people.map(\.name), peopleIds: i.people.map(\.userId)
         )
       }
     )
