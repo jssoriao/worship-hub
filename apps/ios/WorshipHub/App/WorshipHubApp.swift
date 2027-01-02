@@ -15,6 +15,8 @@ struct WorshipHubApp: App {
         .foregroundStyle(Theme.foreground)
         .tint(Theme.highlight)
         .preferredColorScheme(theme.colorScheme)
+        // also on the windows themselves (set once at launch, then on each choice), which reaches open sheets and covers
+        .onAppear { theme.applyToWindows() }
         .task { await model.start() }
         // a zip shared to the app always goes to the device library
         .onOpenURL { model.openIn($0) }

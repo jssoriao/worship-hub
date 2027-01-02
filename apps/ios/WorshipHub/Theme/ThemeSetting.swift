@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import UIKit
 import WorshipHubTheme
 
 /// Appearance: Dark (default), Light or System, kept on the device (not cleared at sign-out, like the web's).
@@ -21,6 +22,19 @@ final class ThemeSetting {
   func choose(_ new: ThemeMode) {
     mode = new
     defaults.set(new.rawValue, forKey: ThemeMode.storageKey)
+    applyToWindows()
+  }
+  /// Sets the style on every window of the app, so what is already open (a sheet, Play Set's full-screen cover) changes at once:
+  /// a presented screen keeps the scheme it was shown with when only the root view asks for a new one.
+  func applyToWindows() {
+    let style: UIUserInterfaceStyle = switch mode {
+    case .dark: .dark
+    case .light: .light
+    case .system: .unspecified
+    }
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+      for window in scene.windows { window.overrideUserInterfaceStyle = style }
+    }
   }
 
   /// nil follows the system.
