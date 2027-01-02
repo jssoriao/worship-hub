@@ -36,6 +36,8 @@ struct ChartView: View {
   }
   /// Play Set: the chart is one song of a set played live (always pages, the service's key, past either end is the next song)
   var playSet: PlaySetTurn? = nil
+  /// only the chart: no page buttons and no section rail (Play Set's full screen)
+  var bare = false
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(ThemeSetting.self) private var theme
   private var pages: Bool { playSet != nil || pagesPref }
@@ -118,7 +120,7 @@ struct ChartView: View {
         if pages {
           VStack(spacing: 0) {
             sheet
-            bottomBar
+            if !bare { bottomBar }
           }
         } else {
           sheet
@@ -170,9 +172,11 @@ struct ChartView: View {
             SongPrefs.scale = scale
           }
       )
+      if !bare {
       SectionRail(blocks: blocks) { choose($0) }
         .padding(.trailing, 4)
         .padding(.vertical, 12)
+      }
     }
     .background(
       Tracker(active: isOpen, blocks: blocks, block: $nowBlock, line: $nowLine)

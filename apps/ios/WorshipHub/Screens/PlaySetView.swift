@@ -1,12 +1,16 @@
 import SwiftUI
 import WorshipHubKit
 import WorshipHubMusic
+import WorshipHubTheme
 /// A service's songs, one chart at a time, full screen, for playing live: no stems, so pages turn by hand (swipe or the page buttons);
 /// past the last page is the next song. Each song in the key the service plays it in. The screen stays on while it is open.
 struct PlaySetView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var width
+  @Environment(ThemeSetting.self) private var theme
+  /// only the chart on screen: no bars, no strip, no status bar (a tap on the chart, or the button, toggles it)
+  @State private var full = false
   struct Entry: Identifiable {
     let id: String
     let song: Song
@@ -31,19 +35,41 @@ struct PlaySetView: View {
       VStack(spacing: 0) {
         Group {
           if let current {
-            ChartView(song: current.song, serviceShift: current.shift, showsKeyBar: false, playSet: PlaySetTurn { go(index + $0) })
+            ChartView(song: current.song, serviceShift: current.shift, showsKeyBar: false, playSet: PlaySetTurn { go(index + $0) }, bare: full)
               .id(current.id)
+              .simultaneousGesture(TapGesture().onEnded { withAnimation(.easeInOut(duration: 0.2)) { full.toggle() } })
           } else {
             ContentUnavailableView("No Songs in This Service", systemImage: "music.note.list")
           }
         }
-        if entries.count > 1 { strip }
+        if entries.count > 1 && !full { strip }
       }
       .background { AppBackground() }
-      .safeAreaInset(edge: .top) { OfflinePill() }
+      .safeAreaInset(edge: .top) { if !full { OfflinePill() } }
+      // full screen: a small button to come back (the tap on the chart does the same)
+      .overlay(alignment: .topTrailing) {
+        if full {
+          Button { withAnimation(.easeInOut(duration: 0.2)) { full = false } } label: {
+            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.footnote.weight(.semibold)).frame(width: 44, height: 44)
+          }
+          .buttonStyle(.plain)
+          .glassEffect(.regular, in: .circle)
+          .opacity(0.6)
+          .padding(8)
+          .accessibilityLabel("Show Controls")
+        }
+      }
+      .toolbar(full ? .hidden : .visible, for: .navigationBar)
+      .statusBarHidden(full)
+      .persistentSystemOverlays(full ? .hidden : .automatic)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button { withAnimation(.easeInOut(duration: 0.2)) { full = true } } label: {
+            Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+          }
+        }
         ToolbarItem(placement: .principal) {
           VStack(spacing: 0) {
             Text(current?.song.title ?? title).font(.headline).lineLimit(1)
@@ -53,7 +79,15 @@ struct PlaySetView: View {
         }
       }
     }
-    .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+    // an open cover keeps the scheme it was shown with: the Appearance chosen in the Aa menu applies here at once
+    .preferredColorScheme(theme.colorScheme)
+    .onAppear {
+      UIApplication.shared.isIdleTimerDisabled = true
+      #if DEBUG
+        // testing in the simulator: WORSHIPHUB_PLAYSET_FULL=1 starts in full screen
+        if ProcessInfo.processInfo.environment["WORSHIPHUB_PLAYSET_FULL"] == "1" { full = true }
+      #endif
+    }
     .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
   }
   private var caption: String {
