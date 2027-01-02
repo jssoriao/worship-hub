@@ -1,6 +1,7 @@
 import SwiftUI
 import WorshipHubKit
 import WorshipHubMusic
+import WorshipHubTheme
 
 /// A song's chart, in the key the song is played in (shared with Practice), as letters or Nashville numbers. Drawn from the
 /// song's analysis when an editor marked it ready for charts (the sung line and word light up), else from its ChordPro
@@ -36,6 +37,7 @@ struct ChartView: View {
   /// Play Set: the chart is one song of a set played live (always pages, the service's key, past either end is the next song)
   var playSet: PlaySetTurn? = nil
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(ThemeSetting.self) private var theme
   private var pages: Bool { playSet != nil || pagesPref }
   /// how far a swipe pulled past the first or last page (negative: before the first), to turn to the next song when it ends
   @State private var overscroll: CGFloat = 0
@@ -386,6 +388,13 @@ struct ChartView: View {
 
   private var settings: some View {
     Menu {
+      // the same Appearance as in Account, here too: on stage the light in the room changes while a chart is open
+      Picker(selection: Binding(get: { theme.mode }, set: { theme.choose($0) })) {
+        ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
+      } label: {
+        Label("Appearance", systemImage: "circle.lefthalf.filled")
+      }
+      .pickerStyle(.menu)
       Picker("Chords", selection: Binding(get: { numbers }, set: { numbers = $0; SongPrefs.numbers = $0 })) {
         Text("Letters").tag(false)
         Text("Numbers").tag(true)
