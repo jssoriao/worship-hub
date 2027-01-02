@@ -122,7 +122,8 @@ struct ChartView: View {
         if pages {
           VStack(spacing: 0) {
             sheet
-            if !bare { bottomBar }
+            // the last line of a page never touches the screen's edge: the bar's row, or in full screen a margin of its own
+            if bare { Color.clear.frame(height: 20) } else { bottomBar }
           }
         } else {
           sheet
