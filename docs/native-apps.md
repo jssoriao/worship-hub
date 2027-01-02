@@ -118,6 +118,10 @@ only read. The server decides on every write; what the app shows or hides is cos
   Who Serves) on a service, `screens/ServiceEdit.kt` (modal bottom sheets, dialogs at screen level, the draft kept over a
   rotation, "Save your changes?" from Cancel, Back or a swipe down, 48 dp targets, visible Move Up and Move Down). Edit is
   disabled offline with "You're offline." and the lines editor waits for a fresh online load of the service.
+  An editor already open stays open offline with Save greyed and the same note (Save your changes? offers Don't Save or Cancel).
+  A write runs in the church switches' queue: a switch asked for first runs first and the write is then not sent ("The church
+  changed before this was saved."); a switch asked for during it waits. Links on a service line are kept as the text the server
+  sent, so saving the order never drops one.
 
 ## Practice player
 

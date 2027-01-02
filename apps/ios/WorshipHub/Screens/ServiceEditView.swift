@@ -79,16 +79,20 @@ struct ServiceDetailsSheet: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { leave() }.disabled(saving).frame(minHeight: 44) }
         ToolbarItem(placement: .confirmationAction) {
-          Button(saving ? "Saving…" : "Save") { Task { await save() } }.disabled(!dirty || saving).frame(minHeight: 44)
+          Button(saving ? "Saving…" : "Save") { Task { await save() } }.disabled(!dirty || saving || model.offline).frame(minHeight: 44)
         }
       }
       .confirmationDialog("Save your changes?", isPresented: $asking, titleVisibility: .visible) {
-        Button("Save") { Task { await save() } }
+        Button("Save") { Task { await save() } }.disabled(model.offline)
         Button("Don't Save", role: .destructive) { if !saving { dismiss() } }
         Button("Cancel", role: .cancel) {}
       }
     }
     .interactiveDismissDisabled(dirty || saving)
+    // offline the edit stays open, Save greyed, until the network is back
+    .safeAreaInset(edge: .bottom) {
+      if model.offline { Text("You're offline.").font(.footnote).foregroundStyle(Theme.mutedForeground).padding(.vertical, 8) }
+    }
     .background(DismissAttempt { if !saving { leave() } })
     .task {
       guard !started else { return }
@@ -191,11 +195,11 @@ struct ServiceLinesSheet: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { leave() }.disabled(saving).frame(minHeight: 44) }
         ToolbarItem(placement: .confirmationAction) {
-          Button(saving ? "Saving…" : "Save") { Task { await save() } }.disabled(!dirty || saving).frame(minHeight: 44)
+          Button(saving ? "Saving…" : "Save") { Task { await save() } }.disabled(!dirty || saving || model.offline).frame(minHeight: 44)
         }
       }
       .confirmationDialog("Save your changes?", isPresented: $asking, titleVisibility: .visible) {
-        Button("Save") { Task { await save() } }
+        Button("Save") { Task { await save() } }.disabled(model.offline)
         Button("Don't Save", role: .destructive) { if !saving { dismiss() } }
         Button("Cancel", role: .cancel) {}
       }
@@ -220,6 +224,10 @@ struct ServiceLinesSheet: View {
       }
     }
     .interactiveDismissDisabled(dirty || saving)
+    // offline the edit stays open, Save greyed, until the network is back
+    .safeAreaInset(edge: .bottom) {
+      if model.offline { Text("You're offline.").font(.footnote).foregroundStyle(Theme.mutedForeground).padding(.vertical, 8) }
+    }
     .background(DismissAttempt { if !saving { leave() } })
     .task {
       guard !started else { return }

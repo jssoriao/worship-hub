@@ -8,7 +8,14 @@ import WorshipHubAPI
 /// The person has no right to plan services in this church (the server answered 403). The screens ask the permission again.
 public enum PlanError: Error, Equatable, LocalizedError {
   case notAllowed
-  public var errorDescription: String? { "You can't plan services here." }
+  /// the library changed (a church switch) between the tap and the write: nothing was sent
+  case churchChanged
+  public var errorDescription: String? {
+    switch self {
+    case .notAllowed: "You can't plan services here."
+    case .churchChanged: "The church changed before this was saved. Nothing was saved."
+    }
+  }
 }
 
 /// A member of the church, to pick who serves.
@@ -249,7 +256,7 @@ public enum ServiceEditRules {
         title: line.kind == .song && line.songId != nil ? nil : title,
         key: sentKey(line),
         notes: line.kind == .header || notes.isEmpty ? nil : notes,
-        links: line.kind == .song ? line.links.map { .init(url: $0.url.absoluteString, label: $0.label) } : [],
+        links: line.kind == .song ? line.links.map { .init(url: $0.url, label: $0.label) } : [],
         people: line.kind == .assignment
           ? line.people.map { $0.userId.map { id in .init(userId: id, name: nil) } ?? .init(userId: nil, name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines)) }
           : []

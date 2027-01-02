@@ -1188,8 +1188,20 @@ final class AppModel {
   /// for, only while that church is still shown. A "no" from the server takes the edit controls away.
   func writeService(_ work: @escaping @Sendable (WorshipHub) async throws -> Service?) async throws -> ServiceWriteResult {
     let scope = churchScope
+    let token = libraryToken
     do {
-      let result = try await ServiceWrite.run(api, saved: saved, scope: scope, holds: { await self.holds(scope) }, work)
+      // in the church switches' queue: a switch asked for before it runs first (then this is skipped, nothing is sent), one asked
+      // for during it waits until it is done, so the server's active church can't change under the write
+      let box = WriteOutcome()
+      await switches.run(captured: token, current: { self.libraryToken }) {
+        do {
+          box.value = .success(try await ServiceWrite.run(self.api, saved: self.saved, scope: scope, holds: { await self.holds(scope) }, work))
+        } catch {
+          box.value = .failure(error)
+        }
+      }
+      guard let outcome = box.value else { throw PlanError.churchChanged }
+      let result = try outcome.get()
       if result.current {
         noteReachable()
         if result.nextKnown {
@@ -1260,4 +1272,9 @@ extension AppModel {
     #endif
     return keychain
   }
+}
+
+/// The answer of a service write made inside the switch queue.
+@MainActor private final class WriteOutcome {
+  var value: Result<ServiceWriteResult, Error>?
 }

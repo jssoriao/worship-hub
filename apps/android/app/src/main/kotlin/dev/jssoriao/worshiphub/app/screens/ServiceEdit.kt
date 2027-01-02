@@ -162,10 +162,12 @@ fun ServiceDetailsSheet(model: AppModel, service: Service?, dismiss: () -> Unit,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                TextButton(onClick = { save() }, enabled = (service == null || dirty) && !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = { save() }, enabled = (service == null || dirty) && !saving && !model.offline, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (saving) "Saving…" else "Save")
                 }
             }
+            // offline the edit stays open, Save greyed, until the network is back
+            PlanNote(model)
             OutlinedButton(onClick = { pickingDate = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Date: ${ServiceText.whenText(date, null)}") }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { pickingTime = true }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(time?.let { "Time: $it" } ?: "Add Time") }
@@ -204,15 +206,16 @@ fun ServiceDetailsSheet(model: AppModel, service: Service?, dismiss: () -> Unit,
             dismissButton = { TextButton(onClick = { pickingTime = false }) { Text("Cancel") } },
         )
     }
-    if (asking) SaveQuestion(saving = saving, onSave = { asking = false; save() }, onDiscard = { asking = false; dismiss() }, onCancel = { asking = false })
+    if (asking) SaveQuestion(saving = saving, offline = model.offline, onSave = { asking = false; save() }, onDiscard = { asking = false; dismiss() }, onCancel = { asking = false })
 }
 /** "Save your changes?" Each button does its own thing in its own handler. */
 @Composable
-private fun SaveQuestion(saving: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
+private fun SaveQuestion(saving: Boolean, offline: Boolean, onSave: () -> Unit, onDiscard: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text("Save your changes?") },
-        confirmButton = { TextButton(onClick = onSave, enabled = !saving) { Text("Save") } },
+        text = if (offline) { { Text("You're offline.") } } else null,
+        confirmButton = { TextButton(onClick = onSave, enabled = !saving && !offline) { Text("Save") } },
         dismissButton = {
             Row {
                 TextButton(onClick = onDiscard, enabled = !saving) { Text("Don't Save") }
@@ -281,8 +284,9 @@ fun ServiceLinesSheet(model: AppModel, service: Service, dismiss: () -> Unit, sa
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { leave() }, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
                 Text("Edit Service", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                TextButton(onClick = { save() }, enabled = dirty && !saving, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (saving) "Saving…" else "Save") }
+                TextButton(onClick = { save() }, enabled = dirty && !saving && !model.offline, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (saving) "Saving…" else "Save") }
             }
+            PlanNote(model)
             problem?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error) }
             LazyColumn(Modifier.weight(1f)) {
                 item(key = "h-order") { SectionLabel("Order") }
@@ -350,7 +354,7 @@ fun ServiceLinesSheet(model: AppModel, service: Service, dismiss: () -> Unit, sa
             dismiss = { editing = null },
         )
     }
-    if (asking) SaveQuestion(saving = saving, onSave = { asking = false; save() }, onDiscard = { asking = false; dismiss() }, onCancel = { asking = false })
+    if (asking) SaveQuestion(saving = saving, offline = model.offline, onSave = { asking = false; save() }, onDiscard = { asking = false; dismiss() }, onCancel = { asking = false })
 }
 @Composable
 private fun SectionLabel(text: String) {

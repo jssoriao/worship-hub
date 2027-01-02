@@ -1205,7 +1205,11 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         val churchId = church.churchId
         if (churchId == null || showingDevice) throw ApiError.NoActiveChurch
         try {
-            val result = ServiceWrite.run(api, saved, scopes, church, work = work)
+            // in the church switches' queue: a switch asked for before it runs first (then this is skipped, nothing is sent), one asked
+            // for during it waits until it is done, so the server's active church can't change under the write
+            var written: ServiceWriteResult? = null
+            queue.run(LibraryToken(church.generation), scopes::token) { written = ServiceWrite.run(api, saved, scopes, church, work = work) }
+            val result = written ?: throw ApiError.ChurchChanged
             if (result.current) {
                 reachedServer()
                 if (result.nextKnown) {
