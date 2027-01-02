@@ -11,6 +11,9 @@ struct SignInView: View {
 
   private enum Field { case email, code }
   private static let codeLength = 6
+  /// the code's keyboard: the number pad on iPhone; the normal keyboard on iPad, where iPadOS 27.2 aborts the app when the number
+  /// keyboard comes up for this field (a keyboard layout exception in the system's keyboard window)
+  private static var codeKeyboard: UIKeyboardType { UIDevice.current.userInterfaceIdiom == .pad ? .default : .numberPad }
 
   var body: some View {
     ScrollView {
@@ -26,11 +29,14 @@ struct SignInView: View {
           field {
             TextField("6-digit code", text: $code, prompt: Text("6-digit code").foregroundStyle(Theme.mutedForeground))
               .textContentType(.oneTimeCode)
-              .keyboardType(.numberPad)
+              .keyboardType(Self.codeKeyboard)
               .multilineTextAlignment(.center)
               .font(.title2.monospacedDigit())
               .focused($focused, equals: .code)
               .onChange(of: code) { _, typed in code = String(typed.filter(\.isNumber).prefix(Self.codeLength)) }
+              // the keyboard's Go signs in (on iPad the normal keyboard has one)
+              .submitLabel(.go)
+              .onSubmit { if code.count == Self.codeLength { Task { await signIn() } } }
           }
           Button { Task { await signIn() } } label: { label("Sign In") }
             .buttonStyle(.primary)
