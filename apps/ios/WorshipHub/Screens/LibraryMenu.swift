@@ -74,6 +74,8 @@ struct AccountSheet: View {
     }
     .presentationDetents([.medium, .large])
     .presentationBackground { SheetBackground() }
+    // an open sheet keeps the scheme it was shown with: the Appearance chosen here applies to it at once, as to the app behind it
+    .preferredColorScheme(theme.colorScheme)
   }
   /// Closes the sheet, then runs `action` once it has gone (a question it asks then shows).
   private func then(_ action: @escaping () -> Void) {
