@@ -27,17 +27,20 @@ struct PlaySetView: View {
   private var current: Entry? { entries.indices.contains(index) ? entries[index] : nil }
   var body: some View {
     NavigationStack {
-      Group {
-        if let current {
-          ChartView(song: current.song, serviceShift: current.shift, showsKeyBar: false, playSet: PlaySetTurn { go(index + $0) })
-            .id(current.id)
-        } else {
-          ContentUnavailableView("No Songs in This Service", systemImage: "music.note.list")
+      // the song strip is a row of its own under the chart, so a page ends above it
+      VStack(spacing: 0) {
+        Group {
+          if let current {
+            ChartView(song: current.song, serviceShift: current.shift, showsKeyBar: false, playSet: PlaySetTurn { go(index + $0) })
+              .id(current.id)
+          } else {
+            ContentUnavailableView("No Songs in This Service", systemImage: "music.note.list")
+          }
         }
+        if entries.count > 1 { strip }
       }
       .background { AppBackground() }
       .safeAreaInset(edge: .top) { OfflinePill() }
-      .safeAreaInset(edge: .bottom) { if entries.count > 1 { strip } }
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }

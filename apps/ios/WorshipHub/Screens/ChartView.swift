@@ -113,7 +113,16 @@ struct ChartView: View {
   var body: some View {
     Group {
       if source != nil {
-        sheet
+        // in pages the bar is a row of its own under the chart: a page ends above it (a scroll view reaches under an inset, and
+        // the last lines of a page were hidden under the bar)
+        if pages {
+          VStack(spacing: 0) {
+            sheet
+            bottomBar
+          }
+        } else {
+          sheet
+        }
       } else if loading {
         ProgressView().tint(Theme.highlight)
       } else if let problem {
@@ -136,7 +145,7 @@ struct ChartView: View {
         ToolbarItem(placement: .topBarTrailing) { settings }
       }
     }
-    .safeAreaInset(edge: .bottom) { bottomBar }
+    .safeAreaInset(edge: .bottom) { if !pages || source == nil { bottomBar } }
     .modifier(NoteOverlay(note: $note))
     .task(id: "\(song.id) \(app.chartRevision[song.id] ?? 0)") { await load() }
     .onChange(of: sheetKey, initial: true) { _, _ in
