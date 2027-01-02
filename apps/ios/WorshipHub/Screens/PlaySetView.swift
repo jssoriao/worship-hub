@@ -11,6 +11,8 @@ struct PlaySetView: View {
   @Environment(ThemeSetting.self) private var theme
   /// only the chart on screen: no bars, no strip, no status bar (a tap on the chart, or the button, toggles it)
   @State private var full = false
+  /// the chart's page on screen and its number of pages
+  @State private var pageOf = (1, 1)
   struct Entry: Identifiable {
     let id: String
     let song: Song
@@ -35,7 +37,7 @@ struct PlaySetView: View {
       VStack(spacing: 0) {
         Group {
           if let current {
-            ChartView(song: current.song, serviceShift: current.shift, showsKeyBar: false, playSet: PlaySetTurn { go(index + $0) }, bare: full)
+            ChartView(song: current.song, serviceShift: current.shift, showsKeyBar: false, playSet: PlaySetTurn { go(index + $0) }, bare: full, onPage: { pageOf = ($0, $1) })
               .id(current.id)
               .simultaneousGesture(TapGesture().onEnded { withAnimation(.easeInOut(duration: 0.2)) { full.toggle() } })
           } else {
@@ -46,17 +48,27 @@ struct PlaySetView: View {
       }
       .background { AppBackground() }
       .safeAreaInset(edge: .top) { if !full { OfflinePill() } }
-      // full screen: a small button to come back (the tap on the chart does the same)
-      .overlay(alignment: .topTrailing) {
-        if full {
-          Button { withAnimation(.easeInOut(duration: 0.2)) { full = false } } label: {
-            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.footnote.weight(.semibold)).frame(width: 44, height: 44)
+      // full screen: one slim line on top (the song, where it is in the set and on which page, its key) and a button to come back
+      // (the tap on the chart does the same)
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if full, let current {
+          HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+              Text(current.song.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+              Text(fullCaption).font(.caption).foregroundStyle(Theme.mutedForeground).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button { withAnimation(.easeInOut(duration: 0.2)) { full = false } } label: {
+              Image(systemName: "arrow.down.right.and.arrow.up.left").font(.footnote.weight(.semibold)).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular, in: .circle)
+            .accessibilityLabel("Show Controls")
           }
-          .buttonStyle(.plain)
-          .glassEffect(.regular, in: .circle)
-          .opacity(0.6)
-          .padding(8)
-          .accessibilityLabel("Show Controls")
+          .padding(.leading, 16)
+          .padding(.trailing, 8)
+          .padding(.top, 4)
+          .accessibilityElement(children: .contain)
         }
       }
       .toolbar(full ? .hidden : .visible, for: .navigationBar)
@@ -89,6 +101,12 @@ struct PlaySetView: View {
       #endif
     }
     .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+  }
+  /// "Song 1 of 3 · Page 1 of 2 · Key F#"
+  private var fullCaption: String {
+    guard let current else { return "" }
+    return ["Song \(index + 1) of \(entries.count)", "Page \(pageOf.0) of \(pageOf.1)", current.key.map { "Key \($0)" }]
+      .compactMap { $0 }.joined(separator: " · ")
   }
   private var caption: String {
     guard let current else { return title }

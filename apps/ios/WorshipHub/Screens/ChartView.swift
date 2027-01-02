@@ -38,6 +38,8 @@ struct ChartView: View {
   var playSet: PlaySetTurn? = nil
   /// only the chart: no page buttons and no section rail (Play Set's full screen)
   var bare = false
+  /// told the page on screen and the number of pages (1-based), whenever either changes
+  var onPage: ((Int, Int) -> Void)? = nil
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(ThemeSetting.self) private var theme
   private var pages: Bool { playSet != nil || pagesPref }
@@ -155,6 +157,7 @@ struct ChartView: View {
       blocks = buildBlocks()
     }
     .onAppear { key = savedKey }
+    .onChange(of: "\(page) \(pageCount)", initial: true) { _, _ in onPage?(min(page, pageCount - 1) + 1, pageCount) }
   }
 
   // MARK: The sheet
