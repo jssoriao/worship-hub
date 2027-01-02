@@ -31,6 +31,8 @@ import dev.jssoriao.worshiphub.kit.ScopeTracker
 import dev.jssoriao.worshiphub.kit.Service
 import dev.jssoriao.worshiphub.kit.ServiceItem
 import dev.jssoriao.worshiphub.kit.ServiceSummary
+import dev.jssoriao.worshiphub.kit.ServiceWrite
+import dev.jssoriao.worshiphub.kit.ServiceWriteResult
 import dev.jssoriao.worshiphub.kit.Song
 import dev.jssoriao.worshiphub.kit.StemFiles
 import dev.jssoriao.worshiphub.kit.StorageRules
@@ -41,6 +43,8 @@ import dev.jssoriao.worshiphub.music.ChordsFileResult
 import dev.jssoriao.worshiphub.music.ChordsSource
 import dev.jssoriao.worshiphub.kit.shownMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -52,6 +56,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.util.UUID
 
@@ -132,6 +137,10 @@ class AppModel(val api: WorshipHub, private val context: Context) {
     var canEditCharts by mutableStateOf(false)
         private set
 
+    /** Whether the person may plan services, by church (what the server last said; unknown is no). Only shows or hides the controls: the server decides on every write. */
+    private var planAllowed by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    /** The edit controls for services show: a church is on screen and the server said this person may plan services in it. */
+    val canPlanServices: Boolean get() = !showingDevice && planAllowed[account?.activeChurchId] == true
     /** The device's songs are on screen: nobody is signed in, or the person chose them. */
     val showingDevice: Boolean get() = phase == Phase.SignedOut || onDevice
     val isSignedIn: Boolean get() = account != null
@@ -901,6 +910,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         preparing?.cancel()
         scopes.advance(null)
         canEditCharts = false
+        planAllowed = emptyMap()
         player.forgetEverything()
         saved.removeAll()
         account = null
@@ -1141,6 +1151,7 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         }
         reopenSongs()
         refreshPermission(scope)
+        refreshPlanPermission(scope)
         loadNextService(scope)
     }
 
@@ -1160,6 +1171,63 @@ class AppModel(val api: WorshipHub, private val context: Context) {
         if (scopes.isCurrent(scope)) canEditCharts = allowed
     }
 
+    /**
+     * Reads the saved answer about planning services, then asks the server (online); the answer is saved for the church the question
+     * was about, and counts only while that church is still on screen.
+     */
+    suspend fun refreshPlanPermission(scope: ChurchScope) {
+        val church = scope.churchId ?: return
+        if (planAllowed[church] == null) {
+            saved.value(Boolean.serializer(), savedKey(SavedKey.PLAN_SERVICES, church))?.let {
+                if (scopes.isCurrent(scope)) planAllowed = planAllowed + (church to it)
+            }
+        }
+        val answer = try {
+            api.canPlanServices()
+        } catch (_: ApiError.SignedOut) {
+            if (scopes.isCurrent(scope)) endSession(serverEnded = true)
+            return
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return
+        }
+        if (!scopes.isCurrent(scope)) return
+        planAllowed = planAllowed + (church to answer)
+        saved.save(Boolean.serializer(), savedKey(SavedKey.PLAN_SERVICES, church), answer)
+    }
+    /**
+     * Starts a change to a service on the app's own scope, so it finishes (and its answer is saved) even when the editor that asked
+     * has gone. The answer (the service, the list, the next service) is kept under the church the change was made for, only while
+     * that church is still on screen. A "no" from the server takes the edit controls away.
+     */
+    fun writeService(work: suspend (WorshipHub) -> Service?): Deferred<ServiceWriteResult> = scope.async {
+        val church = scopes.capture()
+        val churchId = church.churchId
+        if (churchId == null || showingDevice) throw ApiError.NoActiveChurch
+        try {
+            val result = ServiceWrite.run(api, saved, scopes, church, work = work)
+            if (result.current) {
+                reachedServer()
+                if (result.nextKnown) {
+                    nextService = result.next
+                    prepareNextService(church)
+                }
+            }
+            result
+        } catch (e: ApiError.NotAllowedToPlan) {
+            if (scopes.isCurrent(church)) {
+                planAllowed = planAllowed + (churchId to false)
+                saved.save(Boolean.serializer(), savedKey(SavedKey.PLAN_SERVICES, churchId), false)
+            }
+            throw e
+        } catch (e: ApiError.SignedOut) {
+            if (scopes.isCurrent(church)) endSession(serverEnded = true)
+            throw e
+        } catch (e: Exception) {
+            if (e !is CancellationException && e.isUnreachable && scopes.isCurrent(church)) couldNotReachServer()
+            throw e
+        }
+    }
     // The next service, ready on the device
 
     private suspend fun loadNextService(scope: ChurchScope) {

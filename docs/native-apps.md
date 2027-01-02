@@ -76,7 +76,7 @@ services (editors and up), see "Planning services".
 - Words are short; no explaining paragraphs on screens. Touch targets at least 44 pt (iOS) / 48 dp (Android). Nothing
   needs a long press or a gesture without a visible button as well.
 
-## Planning services (editors and up; iOS, Android follows)
+## Planning services (editors and up)
 Editors, admins and owners add a service, change its details, change its order and change who serves, in both apps. Members
 only read. The server decides on every write; what the app shows or hides is cosmetic.
 - **Who may**: the app asks the server, `POST /api/auth/organization/has-permission` with `{"permissions":{"service":["plan"]}}`
@@ -110,6 +110,14 @@ only read. The server decides on every write; what the app shows or hides is cos
 - **The web API**: `createService`, `updateService`, `saveServiceItems`, `listServicePeople`, `hasPermission`. The generated
   body cannot say `"time": null`, so removing a time is sent by hand (PATCH with `time: null`, same gate and token). No
   delete or copy call exists in either app.
+- **Android** follows the same rules with the same words. Kit: `ServiceEdit.kt` (`ServiceEditRules`, the twin of iOS
+  `ServiceEditRules`, and `ServiceWrite`), `WorshipHub.canPlanServices/createService/updateService/saveServiceItems/servicePeople`
+  (hand-built requests, so `time: null` is sendable). App: `AppModel.canPlanServices` (saved per church, unknown is no) and
+  `writeService`, which runs on the app's own scope so a write finishes and is saved even when its sheet is gone, and saves
+  only while the captured church is still the current one. Screens: Add in the Services top bar, Edit (Details, Order and
+  Who Serves) on a service, `screens/ServiceEdit.kt` (modal bottom sheets, dialogs at screen level, the draft kept over a
+  rotation, "Save your changes?" from Cancel, Back or a swipe down, 48 dp targets, visible Move Up and Move Down). Edit is
+  disabled offline with "You're offline." and the lines editor waits for a fresh online load of the service.
 
 ## Practice player
 

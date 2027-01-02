@@ -13,6 +13,8 @@ object SavedKey {
     const val ACCOUNT = "account"
     const val CHURCHES = "churches"
     const val LEASE = "lease"
+    /** whether the person may plan services in the church (the server's last answer) */
+    const val PLAN_SERVICES = "permission.service.plan"
     fun service(id: String) = "service/$id"
     fun songs(church: String) = "$church/$SONGS"
     fun prefix(church: String) = "$church/"
