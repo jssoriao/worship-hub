@@ -8,6 +8,9 @@ struct ServicesView: View {
   @State private var services: [ServiceSummary] = []
   @State private var loading = true
   @State private var problem: String?
+  #if DEBUG
+    @State private var debugSet: Service?
+  #endif
   @State private var path: [String] = []
   @State private var adding = false
 
@@ -49,6 +52,17 @@ struct ServicesView: View {
       }
       .refreshable { await load() }
       .modifier(TabChrome(title: "Services"))
+      #if DEBUG
+        // testing in the simulator: WORSHIPHUB_PLAYSET_SERVICE=<service id> opens that service's set
+        .task {
+          guard let id = ProcessInfo.processInfo.environment["WORSHIPHUB_PLAYSET_SERVICE"] else { return }
+          try? await Task.sleep(for: .seconds(2))
+          debugSet = try? await model.api.service(id) ?? nil
+        }
+        .fullScreenCover(isPresented: Binding(get: { debugSet != nil }, set: { if !$0 { debugSet = nil } })) {
+          if let debugSet { PlaySetView(service: debugSet, songs: model.songs) }
+        }
+      #endif
       .toolbar {
         if model.canPlanServices && !model.showingDevice {
           ToolbarItem(placement: .topBarTrailing) {
@@ -113,12 +127,27 @@ struct ServiceView: View {
   @State private var fresh = false
   @State private var editingDetails = false
   @State private var editingLines = false
+  @State private var playing = false
   private var canEdit: Bool { model.canPlanServices && !model.showingDevice }
+  /// the service has a song this church can open (a Play Set needs at least one)
+  private var playable: Bool {
+    service?.order.contains { item in item.kind == .song && !item.archived && model.songs.contains { $0.id == item.songId } } ?? false
+  }
 
   var body: some View {
     List {
       if canEdit && model.offline { OfflineEditNote().listRowBackground(Color.clear) }
       if let service {
+        if playable {
+          Section {
+            Button { playing = true } label: {
+              Label("Play Set", systemImage: "play.rectangle.fill").frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.primary)
+          }
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        }
         if let notes = service.notes, !notes.isEmpty { Section { Text(notes).themedRow() } header: { ListHeader(title: "Notes") } }
         Section {
           ForEach(service.order) { item in line(item).themedRow() }
@@ -173,10 +202,18 @@ struct ServiceView: View {
     .sheet(isPresented: $editingLines) {
       if let service { ServiceLinesSheet(service: service) { self.service = $0 }.themedSheet() }
     }
+    .fullScreenCover(isPresented: $playing) {
+      if let service { PlaySetView(service: service, songs: model.songs) }
+    }
     .refreshable { await load() }
     .task { await load() }
+    #if DEBUG
+      // testing in the simulator: WORSHIPHUB_PLAYSET=1 opens the set once the service is on screen
+      .onChange(of: playable) { _, can in
+        if can, ProcessInfo.processInfo.environment["WORSHIPHUB_PLAYSET"] == "1" { playing = true }
+      }
+    #endif
   }
-
   @ViewBuilder private func line(_ item: ServiceItem) -> some View {
     switch item.kind {
     case .header:

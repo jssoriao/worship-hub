@@ -1,6 +1,7 @@
 import SwiftUI
 import WorshipHubKit
 import WorshipHubMusic
+import WorshipHubTheme
 
 /// A song's chart, in the key the song is played in (shared with Practice), as letters or Nashville numbers. Drawn from the
 /// song's analysis when an editor marked it ready for charts (the sung line and word light up), else from its ChordPro
@@ -25,7 +26,25 @@ struct ChartView: View {
   /// the size while two fingers pinch; kept when they let go
   @GestureState private var pinch = 1.0
   @State private var follow = SongPrefs.follow
-  @State private var pages = SongPrefs.pages
+  @State private var pagesPref = SongPrefs.pages
+  @State private var columns = SongPrefs.columns
+  /// columns on a page for this width: the person's choice, or two on a wide screen
+  private func perPage(_ width: CGFloat) -> Int {
+    let chosen = columns == 0 ? (width > 900 ? 2 : 1) : columns
+    // a column never narrower than about a phone's half width, whatever was chosen
+    return max(1, min(chosen, Int(width / 220)))
+  }
+  /// Play Set: the chart is one song of a set played live (always pages, the service's key, past either end is the next song)
+  var playSet: PlaySetTurn? = nil
+  /// only the chart: no page buttons and no section rail (Play Set's full screen)
+  var bare = false
+  /// told the page on screen and the number of pages (1-based), whenever either changes
+  var onPage: ((Int, Int) -> Void)? = nil
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  @Environment(ThemeSetting.self) private var theme
+  private var pages: Bool { playSet != nil || pagesPref }
+  /// how far a swipe pulled past the first or last page (negative: before the first), to turn to the next song when it ends
+  @State private var overscroll: CGFloat = 0
   /// what is being played: the section, and the sung line (analysis sheets)
   @State private var nowBlock: Int?
   @State private var nowLine: UnitID?
@@ -98,7 +117,17 @@ struct ChartView: View {
   var body: some View {
     Group {
       if source != nil {
-        sheet
+        // in pages the bar is a row of its own under the chart: a page ends above it (a scroll view reaches under an inset, and
+        // the last lines of a page were hidden under the bar)
+        if pages {
+          VStack(spacing: 0) {
+            sheet
+            // the last line of a page never touches the screen's edge: the bar's row, or in full screen a margin of its own
+            if bare { Color.clear.frame(height: 20) } else { bottomBar }
+          }
+        } else {
+          sheet
+        }
       } else if loading {
         ProgressView().tint(Theme.highlight)
       } else if let problem {
@@ -121,7 +150,7 @@ struct ChartView: View {
         ToolbarItem(placement: .topBarTrailing) { settings }
       }
     }
-    .safeAreaInset(edge: .bottom) { bottomBar }
+    .safeAreaInset(edge: .bottom) { if !pages || source == nil { bottomBar } }
     .modifier(NoteOverlay(note: $note))
     .task(id: "\(song.id) \(app.chartRevision[song.id] ?? 0)") { await load() }
     .onChange(of: sheetKey, initial: true) { _, _ in
@@ -129,6 +158,7 @@ struct ChartView: View {
       blocks = buildBlocks()
     }
     .onAppear { key = savedKey }
+    .onChange(of: "\(page) \(pageCount)", initial: true) { _, _ in onPage?(min(page, pageCount - 1) + 1, pageCount) }
   }
 
   // MARK: The sheet
@@ -146,9 +176,11 @@ struct ChartView: View {
             SongPrefs.scale = scale
           }
       )
+      if !bare {
       SectionRail(blocks: blocks) { choose($0) }
         .padding(.trailing, 4)
         .padding(.vertical, 12)
+      }
     }
     .background(
       Tracker(active: isOpen, blocks: blocks, block: $nowBlock, line: $nowLine)
@@ -249,7 +281,7 @@ struct ChartView: View {
   private func paged(_ blocks: [SheetBlock]) -> some View {
     GeometryReader { geo in
       ScrollView(.horizontal) {
-        PagedColumns(pageWidth: geo.size.width, height: geo.size.height, perPage: geo.size.width > 900 ? 2 : 1, padding: 16, spacing: 0) {
+        PagedColumns(pageWidth: geo.size.width, height: geo.size.height, perPage: perPage(geo.size.width), padding: 16, spacing: 0) {
           ForEach(blocks) { block in
             let count = max(1, block.rows.count)
             ForEach(0..<count, id: \.self) { r in
@@ -271,8 +303,12 @@ struct ChartView: View {
           }
         }
         .coordinateSpace(.named("sheet"))
+        // the scroll view below ignores the safe area (a horizontal scroll view otherwise pushes its content down by the top bar's
+        // height and cuts the bottom of every column off): the columns start where the safe area starts
+        .padding(.top, geo.safeAreaInsets.top)
       }
       .scrollTargetBehavior(.paging)
+      .ignoresSafeArea(.container, edges: .vertical)
       .scrollIndicators(.hidden)
       .scrollPosition($scroller)
       // the page is counted when a swipe ends: changing it mid-swipe would redraw the chart under the finger
@@ -281,8 +317,18 @@ struct ChartView: View {
       } action: { _, now in
         settled = now
       }
-      .onScrollPhaseChange { _, phase in
+      .onScrollGeometryChange(for: CGFloat.self) { g in
+        let end = max(0, g.contentSize.width - g.containerSize.width)
+        return g.contentOffset.x < 0 ? g.contentOffset.x : max(0, g.contentOffset.x - end)
+      } action: { _, now in
+        overscroll = now
+      }
+      .onScrollPhaseChange { old, phase in
         if phase == .idle, page != settled { page = settled }
+        // Play Set: a swipe that pulled well past the last (or first) page turns to the next (or previous) song
+        if old == .interacting, let playSet {
+          if overscroll > 70 { playSet.turn(1) } else if overscroll < -70 { playSet.turn(-1) }
+        }
       }
       .onAppear { pageWidth = geo.size.width }
       .onChange(of: geo.size.width) { _, now in pageWidth = now }
@@ -321,7 +367,7 @@ struct ChartView: View {
   @ViewBuilder private var bottomBar: some View {
     if source != nil && (pages || showsKeyBar) {
       HStack(spacing: 12) {
-        if pages && pageCount > 1 { pageBar }
+        if pages && (pageCount > 1 || playSet != nil) { pageBar }
         if showsKeyBar { keyBar }
       }
       .padding(.bottom, 8)
@@ -332,11 +378,11 @@ struct ChartView: View {
   private var pageBar: some View {
     HStack(spacing: 0) {
       Button { turn(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-        .disabled(page <= 0)
+        .disabled(page <= 0 && playSet == nil)
         .accessibilityLabel("Previous page")
       Text("\(min(page, pageCount - 1) + 1) / \(pageCount)").font(.subheadline.monospacedDigit()).frame(minWidth: 44)
       Button { turn(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-        .disabled(page >= pageCount - 1)
+        .disabled(page >= pageCount - 1 && playSet == nil)
         .accessibilityLabel("Next page")
     }
     .buttonStyle(.plain)
@@ -345,6 +391,8 @@ struct ChartView: View {
   }
 
   private func turn(_ by: Int) {
+    // Play Set: past the last page is the next song, before the first the previous one
+    if let playSet, page + by > pageCount - 1 || page + by < 0 { playSet.turn(by); return }
     let next = min(pageCount - 1, max(0, page + by))
     withAnimation { scroller.scrollTo(x: CGFloat(next) * pageWidth) }
   }
@@ -361,14 +409,31 @@ struct ChartView: View {
 
   private var settings: some View {
     Menu {
+      // the same Appearance as in Account, here too: on stage the light in the room changes while a chart is open
+      Picker(selection: Binding(get: { theme.mode }, set: { theme.choose($0) })) {
+        ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
+      } label: {
+        Label("Appearance", systemImage: "circle.lefthalf.filled")
+      }
+      .pickerStyle(.menu)
       Picker("Chords", selection: Binding(get: { numbers }, set: { numbers = $0; SongPrefs.numbers = $0 })) {
         Text("Letters").tag(false)
         Text("Numbers").tag(true)
       }
       .disabled(!display.canNumber)
-      Picker("Layout", selection: Binding(get: { pages }, set: { pages = $0; SongPrefs.pages = $0; page = 0 })) {
+      if playSet == nil {
+      Picker("Layout", selection: Binding(get: { pagesPref }, set: { pagesPref = $0; SongPrefs.pages = $0; page = 0 })) {
         Label("Scroll", systemImage: "arrow.up.and.down.text.horizontal").tag(false)
         Label("Pages", systemImage: "book.pages").tag(true)
+      }
+      }
+      // columns only mean something in pages, and only where there is room for more than one
+      if pages && sizeClass == .regular {
+        Picker("Columns", selection: Binding(get: { columns }, set: { columns = $0; SongPrefs.columns = $0; page = 0 })) {
+          Text("Automatic").tag(0)
+          ForEach(1...4, id: \.self) { Text("\($0) \($0 == 1 ? "Column" : "Columns")").tag($0) }
+        }
+        .pickerStyle(.menu)
       }
       Section("Text Size (or pinch the chart)") {
         Button("Larger", systemImage: "textformat.size.larger") { resize(1.2) }.disabled(scale >= Self.scaleRange.upperBound)
@@ -413,6 +478,8 @@ struct ChartView: View {
   }
 
   private var savedKey: Int {
+    // a set is played in the service's keys, whatever the person last chose for the song
+    if playSet != nil { return serviceShift ?? 0 }
     let saved = SongPrefs.key(song.id)
     return saved != 0 ? saved : (serviceShift ?? 0)
   }
@@ -522,4 +589,9 @@ private struct Tracker: View {
       line = now.line
     }
   }
+}
+
+/// What a chart in a Play Set does at either end: goes to the next (+1) or previous (-1) song of the set.
+struct PlaySetTurn {
+  let turn: (Int) -> Void
 }

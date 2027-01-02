@@ -47,6 +47,11 @@ enum SongPrefs {
   }
 
   /// text size of charts, 1 = normal
+  /// columns on a page: 0 = automatic (two on a wide screen, else one), or 1 to 4; kept on the device for every chart
+  static var columns: Int {
+    get { min(4, max(0, store.integer(forKey: "chart.columns"))) }
+    set { store.set(min(4, max(0, newValue)), forKey: "chart.columns") }
+  }
   static var scale: Double {
     get { store.object(forKey: "chart.scale") as? Double ?? 1 }
     set { store.set(newValue, forKey: "chart.scale") }
