@@ -303,8 +303,12 @@ struct ChartView: View {
           }
         }
         .coordinateSpace(.named("sheet"))
+        // the scroll view below ignores the safe area (a horizontal scroll view otherwise pushes its content down by the top bar's
+        // height and cuts the bottom of every column off): the columns start where the safe area starts
+        .padding(.top, geo.safeAreaInsets.top)
       }
       .scrollTargetBehavior(.paging)
+      .ignoresSafeArea(.container, edges: .vertical)
       .scrollIndicators(.hidden)
       .scrollPosition($scroller)
       // the page is counted when a swipe ends: changing it mid-swipe would redraw the chart under the finger
