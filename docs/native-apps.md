@@ -6,8 +6,9 @@ system bars and Liquid Glass; Android: Material 3, see "Platform look"), but the
 the ones below. When a decision changes, change it here in the same pull request.
 
 v1 is for the worship team: practise with the stems, read charts, see services, and use all of it offline. Editing
-(chords, sections, lyrics, charts, services, members) stays on the web; the apps edit only songs On This Device (charts, the
-song's own info, and its beat and chords files), and church songs are read-only in them.
+(chords, sections, lyrics, charts, members) stays on the web; the apps edit only songs On This Device (charts, the
+song's own info, and its beat and chords files), and church songs are read-only in them. The exception is planning
+services (editors and up), see "Planning services".
 
 ## Building against the API
 
@@ -60,7 +61,8 @@ song's own info, and its beat and chords files), and church songs are read-only 
   already saved for the song.
 - **Services**: "Coming Up" and "Earlier", each service with its name (title, or the day) and "Sun, Jan 3, 2027 ·
   9:30 AM · 3 songs". A service: its order (headers, songs with the key they are played in and their notes and links,
-  other items) and its assignments apart. A song line opens the song page.
+  other items) and its assignments apart. A song line opens the song page. Editors and up also get Add Service and Edit
+  (see "Planning services"); members see neither.
 - **Docked player**: while a song is open, a bar docked above the tab bar on every screen: the song's name, its key and
   tempo (or "Downloading stems 3 of 12"), back 5 s and play/pause. A tap opens the full player. The song open when the app
   closed comes back to the dock (not playing) the next time it starts.
@@ -73,6 +75,41 @@ song's own info, and its beat and chords files), and church songs are read-only 
   mute, solo and volume; the parts of a combined stem set in under it), key and tempo steppers, and the click.
 - Words are short; no explaining paragraphs on screens. Touch targets at least 44 pt (iOS) / 48 dp (Android). Nothing
   needs a long press or a gesture without a visible button as well.
+
+## Planning services (editors and up; iOS, Android follows)
+Editors, admins and owners add a service, change its details, change its order and change who serves, in both apps. Members
+only read. The server decides on every write; what the app shows or hides is cosmetic.
+- **Who may**: the app asks the server, `POST /api/auth/organization/has-permission` with `{"permissions":{"service":["plan"]}}`
+  (answer `{success}`), so no role name or permission table is copied into an app. The answer is kept per church (saved key
+  `<church>/permission.service.plan`) and asked again whenever the church's services load online. Unknown is no: no edit
+  controls. A write the server answers 403 turns the controls off at once ("You can't plan services here.").
+- **What can be done**: add a service (date, optional time, title, notes) and open it; edit those details; edit the order
+  (songs, items, headers: add, reorder, remove, a song's key and notes, an item's name and notes) and the assignments (a
+  place from the suggestions or any name, up to 8 people each, a member of the church or a typed name). **Not included**:
+  deleting a service, copying a service, adding a song to the church (songs stay read-only here; the picker lists the
+  church's songs, archived ones are not offered), editing a song line's links (links are kept as they are).
+- **Words and limits** are the web's: date a real `YYYY-MM-DD`, time `HH:MM` or none (a time can be removed), title up to 120
+  letters, notes up to 1000, a line's notes up to 4000, a key up to 12 letters (empty is the song's own), 100 lines, 8 people
+  per assignment. The suggestions are `DEFAULT_ASSIGNMENTS` of `apps/web/src/shared/assignments.ts` (keep both lists the same);
+  a suggestion already used by an assignment is hidden (same name: trimmed, spaces collapsed, case ignored). The server's own
+  messages are shown as they are (for example "There is already a service at that date and time").
+- **Draft and save**: each editor works on a draft and sends it with Save (the details with a change of only the fields that
+  differ, the order and assignments as one whole list, because the server replaces the whole setlist). The draft starts from
+  every line of the service and keeps what the person did not touch (line ids, keys, notes, links, people by user id).
+  Cancel, Esc or a swipe down with changes asks "Save your changes?" (Save / Don't Save / Cancel). Reordering works only inside
+  the order or inside the assignments. Each move, add and remove has a visible button; a swipe is extra.
+- **People** come from `GET /api/church/services/people` (names only, loaded when the editor opens, online only); a typed
+  name works without it. Copies saved before the apps knew user ids have no ids for the people: such a service can't be edited
+  until it has been loaded again from the server.
+- **Offline**: every edit control is disabled and the screen says "You're offline." next to it (the same word as Refresh Song).
+  Nothing is queued; a write that can't reach the server says the same and keeps the draft.
+- **Saved copies**: the answer of a write (the server's service) is saved as `<church>/service/<id>`, the services list and the
+  next service are loaded again and saved (`<church>/services`, `<church>/next`), all under the church captured BEFORE the
+  request and only while that church is still the one on screen. A switch mid-request saves nothing under the other church
+  and asks the server nothing more.
+- **The web API**: `createService`, `updateService`, `saveServiceItems`, `listServicePeople`, `hasPermission`. The generated
+  body cannot say `"time": null`, so removing a time is sent by hand (PATCH with `time: null`, same gate and token). No
+  delete or copy call exists in either app.
 
 ## Practice player
 

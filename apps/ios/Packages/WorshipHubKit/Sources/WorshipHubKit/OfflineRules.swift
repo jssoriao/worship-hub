@@ -5,6 +5,8 @@ public enum SavedKey {
   public static let songs = "songs"
   public static let services = "services"
   public static let next = "next"
+  /// whether the person may plan services in the church (a Bool)
+  public static let planServices = "permission.service.plan"
   public static func service(_ id: String) -> String { "service/\(id)" }
   public static func songs(church: String) -> String { "\(church)/\(songs)" }
   public static func prefix(church: String) -> String { "\(church)/" }
